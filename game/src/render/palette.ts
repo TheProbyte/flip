@@ -13,12 +13,18 @@ const LAYERS: { at: number; p: Palette }[] = [
   { at: 21, p: { sky: ['#060b1f', '#0e1740', '#292d6e', '#6b4f93'], hills: ['#4a417f', '#322f68', '#212352', '#14173a'], sun: '#ff8f6b', cloud: '#8f8cc4' } },
 ];
 
+/** Front and back are different colours, so a half twist is easy to see. */
 export const BODY = {
-  skin: '#f0a77c', skinFar: '#c97f5e', shirt: '#fff3d6', shirtFar: '#d9c9a8',
-  shorts: '#e8443a', shortsFar: '#b5302c', hair: '#0f2233',
+  skin: '#f0a77c', skinFar: '#b96f52', front: '#fff3d6', frontFar: '#cdbb98', back: '#ff5d4d', backFar: '#b83a35',
+  shorts: '#1d4f63', shortsFar: '#143a4c', stripe: '#ffb14a', shoe: '#fff3d6', shoeFar: '#c3b391',
+  hair: '#12202f', band: '#ffb14a', eye: '#12202f',
 };
-export const BED = { mat: '#0f2233', matGlow: '#ffb14a', gap: '#0b1826', rim: '#ff5d4d', leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#ff5d4d' };
-export const RIBBON = ['#fff3d6', '#ffb14a', '#ff5d4d'];
+export const BED = {
+  mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',
+  leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#f4d9b8', light: '#fff3d6', now: '#ffc55c',
+};
+/** The ribbon has two sides as well. Young to old. */
+export const RIBBON = [['#fff3d6', '#ffb14a', '#ff8a4a'], ['#ff5d4d', '#e8436a', '#a8407a']];
 
 const parse = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
 export function mixColor(a: string, b: string, t: number): string {

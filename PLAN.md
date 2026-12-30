@@ -22,11 +22,11 @@ Portrait, one thumb, anywhere on the screen.
 
 | Where you are | Do this | What happens |
 |---|---|---|
-| On the bed | Hold, then release at the lowest point | Load the springs. The ring lights up at the moment to let go; perfects chain |
-| On the bed | Slide left or right while holding | Lean, which sets a back or front flip and how hard it spins |
-| On the bed | Tiny swipe | Drop to your back or front; bounce back up, or flip out of it |
+| Coming down | Hold, any time before landing | Get ready: arms go back and the springs load. Two lights run along the frame and meet at the moment to go |
+| On the bed | Swipe sideways when the lights meet | The arms throw a flip that way. Better timing throws harder and bounces higher; perfects chain |
+| On the bed | Slide a little and let go | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
-| In the air | Hold and slide down, or up | Pike, or split (a flash kick when flipping back). Hold a pike to the bed for a seat drop |
+| In the air | Hold and slide down | Pike. Hold a pike to the bed for a seat drop |
 | In the air | Hold and slide sideways | Snap straight with arms in: twist |
 | In the air | Release | Open up: spin slows, ready to land |
 
@@ -52,7 +52,7 @@ Real rules, softened gravity. In the air your angular momentum is fixed, so body
 | 5 m | 2.6 s | 1.3 | 3.1 | 4.6 |
 | 12 m | 4.0 s | 1.9 | 4.9 | 7.3 |
 
-- The game uses 3.2x rather than 4.6x, which is easier to time. Every swipe spins enough for a full flip even at the lowest bounce.
+- The game uses 3.2x rather than 4.6x, which is easier to time. Low flips need a tuck; high ones have room for a layout. Wrapping up for a twist quickens the flip a little.
 - Up to about 15° of hidden landing help, less as you get better.
 - Fixed 240 Hz physics step, so it feels the same on 60, 90 and 120 Hz screens.
 - Twisting is simplified: you twist when straight and flip fast when tucked, so each trick is a choice between them.
@@ -100,9 +100,10 @@ Each step ends in an APK you can install.
 
 1. **0.1 Feel (built).** Bounce, tuck, twist, land and flop with the real figure and a simple background, **plus the updater**, so every later version arrives through the button. *Move on only when plain bouncing is fun by itself.*
 2. **0.2 Bounce (built).** From playing 0.1: timing you can see and feel, drops, pike and split, names a tricker would use, a trampoline that stretches.
-3. **0.3 Tricks.** Combos, trick book, unlocks, ribbon poster, more life in the sky.
-4. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-5. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+3. **0.3 Swing (built).** From playing 0.2: flips thrown by the arms, lights to time it by, a jumper you can see twist, harder flat landings.
+4. **0.4 Tricks.** Combos, trick book, unlocks, ribbon poster, more life in the sky.
+5. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+6. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

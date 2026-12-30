@@ -4,7 +4,7 @@ import { play, tally } from './bot';
 const rows: Record<string, string | number>[] = [];
 for (const [name, plan] of [
   ['just bouncing', { lean: 0, flips: 0 }], ['back flip', { lean: -1, flips: 1 }],
-  ['small swipe', { lean: -0.45, flips: 1 }], ['drops', { lean: -0.25, flips: 0 }], ['pikes', { lean: 1, flips: 1, shape: 'pike' }], ['fulls', { lean: -1, flips: 1, twist: true }], ['double', { lean: 1, flips: 2 }], ['triple', { lean: 1, flips: 3 }],
+  ['small swipe', { lean: -0.45, flips: 1 }], ['drops', { lean: -0.25, flips: 0 }], ['pikes', { lean: 1, flips: 1, pike: true }], ['fulls', { lean: -1, flips: 1, twist: true }], ['double', { lean: 1, flips: 2 }], ['triple', { lean: 1, flips: 3 }],
 ] as const) for (const ms of [0, 60, 120, 180]) {
   if (process.argv[2] && process.argv[2] !== name) continue;
   const { lands, peak, calls } = play(90, plan, ms);

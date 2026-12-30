@@ -1,13 +1,15 @@
 import type { Vec } from '../sim/body';
-import { STEP, type Trampoline } from '../sim/trampoline';
+import { STEP, type Timing, type Trampoline } from '../sim/trampoline';
 import type { Surface } from '../sim/tricks';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
-const BED_R = 1.75;
-const RIM_V = 0.3; // half-depth of the rim as we see it, and of the mat
-const MAT_V = 0.225;
+const BED_R = 1.72; // m, half the length of the frame
+const RIM_V = 0.3; // half-depth of the frame as we see it, and of the mat
+const MAT_V = 0.215;
+const MAT_U = 0.86; // the mat's share of the length
+const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 
 interface Spot { x: number; y: number; s: number; depth: number }
@@ -25,7 +27,7 @@ export class Scene {
   private scale = 0; // px per metre, 0 until the first frame or a resize
   private camY = 3;
   private figure = new Figure();
-  private ribbon: (Vec & { at: number })[] = [];
+  private ribbon: (Vec & { at: number; side: number })[] = []; // side: cosine of the twist, + or - by which way it faces
   private clock = 0; // game time, for the ribbon
   private traced = 0;
   private time = 0;
@@ -38,7 +40,9 @@ export class Scene {
   private trees: Spot[][] = [];
   private kick = 0;
   private press = { x: 0, sag: 0, wide: 0 };
-  private pulses: { age: number; color: string }[] = [];
+  private lift = 0; // the body's thickness: keeps skin on top of the mat instead of in it
+  private called: { at: number; age: number; call: Timing } | null = null; // where the lights stopped
+  private sparks: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d', { alpha: false })!;
@@ -66,7 +70,7 @@ export class Scene {
     if (sim.phase === 'bed' || this.clock - this.traced < 1 / 85) return;
     this.traced = this.clock;
     const j = sim.drawJoints();
-    this.ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, at: this.clock });
+    this.ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, at: this.clock, side: Math.cos(sim.twist) });
   }
 
   /** A small camera nudge, e.g. on a hard landing. */
@@ -89,14 +93,18 @@ export class Scene {
     const sag = this.bedSag(sim, dt);
     const want = opts.glow ? sim.landingOutlook() : 0;
     this.glow += (want - this.glow) * Math.min(1, dt * 16);
-    for (const p of this.pulses) p.age += dt;
-    this.pulses = this.pulses.filter((p) => p.age < 0.55);
-    this.bed(sim.x, sag, sim.sweetness, sim.surface);
-    const joints = sim.drawJoints();
-    this.trail();
-    this.figure.draw(c, joints, sim.twist, dt);
-    this.bedFront(sag, sim.sweetness);
+    if (this.called && (this.called.age += dt) > 0.7) this.called = null;
+    const flat = sim.surface !== 'feet' && sim.phase === 'bed';
+    this.lift += ((flat ? 0.1 : 0.05) - this.lift) * Math.min(1, dt * 20);
 
+    this.bed(sim.x, sag, sim.surface);
+    this.trail();
+    c.save();
+    c.translate(0, this.lift);
+    this.figure.draw(c, sim.drawJoints(), sim.twist, dt);
+    c.restore();
+    this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
+    this.drawSparks(dt);
   }
 
   private follow(sim: Trampoline, dt: number, calm: boolean): void {
@@ -210,125 +218,226 @@ export class Scene {
     return 0;
   }
 
-  /** Height of the mat at a point on it. u runs left to right, v front to back, both -1..1. */
+  /** Height of the mat at a point on it. u runs left to right, v near to far, both -1..1. */
   private matY(u: number, v: number): number {
     // Flat-bottomed under a lying body, close to a point under the feet.
-    const d = Math.hypot(Math.max(0, Math.abs(u - this.press.x) - this.press.wide), v * 0.8);
-    const edge = 1 - Math.min(1, Math.hypot(u, v)) ** 5; // held level at the rim
-    const pouch = this.press.sag * (this.press.wide > 0.3 ? Math.max(0, 1 - d * 1.1) : Math.max(0, 1 - d * 0.82) ** 1.5) * edge;
-    const ring = this.wobble * Math.cos(d * 5 - this.time * 9) * edge * 0.5;
-    return v * MAT_V - pouch + ring;
+    const { x, sag, wide } = this.press;
+    const d = Math.hypot(Math.max(0, Math.abs(u - x) - wide), v * 0.8);
+    const edge = (1 - Math.abs(u) ** 5) * (1 - Math.abs(v) ** 5); // held level at the springs
+    const pouch = sag * (wide > 0.3 ? Math.max(0, 1 - d * 1.1) : Math.max(0, 1 - d * 0.82) ** 1.5) * edge;
+    const ripple = this.wobble * Math.cos(d * 5 - this.time * 9) * edge * 0.5;
+    return v * MAT_V - pouch + ripple;
+  }
+  private matX(u: number, v: number): number {
+    return u * BED_R * MAT_U * (1 - v * SPLAY);
   }
 
-  private bed(x: number, sag: number, sweetness: number, surface: Surface): void {
+  /** A rectangle lying level, seen from a little above. */
+  private slab(color: string, u: number, v: number): void {
+    const { c } = this;
+    const near = u * BED_R * (1 + SPLAY), away = u * BED_R * (1 - SPLAY);
+    c.fillStyle = c.strokeStyle = color;
+    c.lineWidth = 0.05; // rounds the corners
+    c.beginPath();
+    c.moveTo(-near, -v);
+    c.lineTo(near, -v);
+    c.lineTo(away, v);
+    c.lineTo(-away, v);
+    c.closePath();
+    c.fill();
+    c.stroke();
+  }
+
+  private bed(x: number, sag: number, surface: Surface): void {
     const { c } = this;
     // The mat dips under whatever is on it and keeps the spot while it springs back.
-    const wide = { feet: 0.07, seat: 0.24, back: 0.5, front: 0.5 }[surface];
-    const reach = 0.78 - wide;
-    if (sag > 0) this.press = { x: Math.max(-reach, Math.min(reach, x / (BED_R * 0.8))), sag, wide };
+    const wide = { feet: 0.07, seat: 0.22, back: 0.46, front: 0.46 }[surface];
+    const reach = 0.8 - wide;
+    if (sag > 0) this.press = { x: Math.max(-reach, Math.min(reach, x / (BED_R * MAT_U))), sag, wide };
     else this.press.sag = 0;
     const flex = Math.max(0, sag) * 0.05; // the frame gives a little too
     c.lineCap = 'round';
     c.lineJoin = 'round';
-
-    // Legs: two W shapes, the back one darker.
-    for (const back of [true, false]) {
-      c.strokeStyle = back ? BED.legFar : BED.leg;
-      c.lineWidth = 0.07;
-      const top = back ? 0.14 : -0.16, foot = GROUND + (back ? 0.14 : -0.04), wide = back ? 0.84 : 0.9;
-      c.beginPath();
-      for (const side of [-1, 1]) {
-        c.moveTo(side * BED_R * wide, top - flex);
-        c.lineTo(side * BED_R * (wide + 0.03), foot);
-        c.lineTo(side * BED_R * 0.36, foot);
-        c.lineTo(side * BED_R * 0.33, top - flex - (back ? 0 : 0.07));
-      }
-      c.stroke();
-    }
+    this.legs(true, flex);
 
     c.save();
     c.translate(0, -flex);
-    // Pad ring, then the dark gap the springs stretch across.
-    c.fillStyle = mixColor(BED.rim, BED.matGlow, Math.max(this.glow, sweetness) * 0.9);
-    c.beginPath();
-    c.ellipse(0, 0, BED_R, RIM_V, 0, 0, 7);
-    c.fill();
-    c.fillStyle = BED.gap;
-    c.beginPath();
-    c.ellipse(0, 0, BED_R * 0.9, RIM_V * 0.86, 0, 0, 7);
-    c.fill();
+    this.slab(mixColor(BED.padFar, BED.pad, 0.35), 0.985, RIM_V * 0.95);
+    this.slab(BED.gap, 0.9, RIM_V * 0.76);
 
-    const pull = Math.max(0, sag) * 0.035; // springs stretch as the mat goes down
-    const r = BED_R * (0.815 - pull);
+    // Springs, longer and thinner as the mat pulls away from them.
     c.strokeStyle = BED.spring;
-    c.lineWidth = 0.016;
+    c.lineWidth = 0.017;
     c.beginPath();
-    for (let i = 0; i < 44; i++) {
-      const a = (i / 44) * Math.PI * 2, u = Math.cos(a), v = Math.sin(a);
-      c.moveTo(u * r, v * MAT_V);
-      c.lineTo(u * BED_R * 0.89, v * RIM_V * 0.85);
+    const pull = Math.max(0, sag) * 0.03;
+    for (let i = 0; i <= 30; i++) {
+      const u = (i / 15 - 1) * 0.98;
+      c.moveTo(this.matX(u, 1), MAT_V - pull);
+      c.lineTo(u * BED_R * 0.9 * (1 - SPLAY), RIM_V * 0.82);
+    }
+    for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) {
+      const v = i / 3 - 1;
+      c.moveTo(this.matX(s, v) - s * pull, v * MAT_V);
+      c.lineTo(s * BED_R * 0.915 * (1 - v * SPLAY), v * RIM_V * 0.8);
     }
     c.stroke();
 
-    // Mat: the far edge, and for each column whichever part of the surface hangs lowest.
-    const N = 36;
-    c.fillStyle = mixColor(BED.mat, BED.matGlow, this.glow * 0.8);
+    // The mat itself, down to whichever part of each column hangs lowest.
+    const N = 40;
+    const mat = mixColor(BED.mat, BED.matLand, this.glow * 0.75);
+    c.fillStyle = mat;
     c.beginPath();
-    for (let i = 0; i <= N; i++) {
-      const u = -Math.cos((i / N) * Math.PI);
-      c.lineTo(u * r, Math.sqrt(Math.max(0, 1 - u * u)) * MAT_V);
-    }
+    c.moveTo(this.matX(-1, 1), MAT_V);
+    c.lineTo(this.matX(1, 1), MAT_V);
     for (let i = N; i >= 0; i--) {
-      const u = -Math.cos((i / N) * Math.PI), edge = Math.sqrt(Math.max(0, 1 - u * u));
-      let low = Infinity;
-      for (let k = 0; k <= 6; k++) low = Math.min(low, this.matY(u, edge * (k / 3 - 1)));
-      c.lineTo(u * r, low);
+      const u = (i / N) * 2 - 1;
+      c.lineTo(this.matX(u, -1), this.lowAt(u));
     }
     c.fill();
 
-    // Markings stretch with the mat, which is what makes the dip read as depth.
-    c.strokeStyle = mixColor(BED.mark, BED.matGlow, Math.max(this.glow, sweetness));
-    c.lineWidth = 0.028;
-    for (const size of [0.34, 0.74]) {
+    // The lines stretch with it, which is what makes the dip read as depth.
+    c.strokeStyle = mixColor(BED.mark, BED.mat, this.glow * 0.6);
+    c.lineWidth = 0.026;
+    const path = (u0: number, v0: number, u1: number, v1: number) => {
       c.beginPath();
-      for (let i = 0; i <= 40; i++) {
-        const a = (i / 40) * Math.PI * 2, u = Math.cos(a) * size, v = Math.sin(a) * size;
-        c.lineTo(u * r, this.matY(u, v));
+      for (let i = 0; i <= 24; i++) {
+        const t = i / 24, u = u0 + (u1 - u0) * t, v = v0 + (v1 - v0) * t;
+        c.lineTo(this.matX(u, v), this.matY(u, v));
       }
       c.stroke();
-    }
-    c.beginPath();
-    for (let i = -6; i <= 6; i++) c.lineTo((i / 40) * r, this.matY(i / 40, 0));
-    c.moveTo(0, this.matY(0, -0.16));
-    c.lineTo(0, this.matY(0, 0.16));
-    c.stroke();
+    };
+    path(-0.94, 0.8, 0.94, 0.8);
+    path(-0.94, -0.8, 0.94, -0.8);
+    for (const u of [-0.94, -0.42, 0.42, 0.94]) path(u, -0.8, u, 0.8);
+    path(-0.12, 0, 0.12, 0);
+    path(0, -0.28, 0, 0.28);
     c.restore();
+  }
 
-    for (const p of this.pulses) {
-      const t = p.age / 0.55;
-      c.globalAlpha = 1 - t;
-      c.strokeStyle = p.color;
-      c.lineWidth = 0.1 * (1 - t) + 0.01;
+  /** The lowest the mat hangs at this point along it, from the near edge to the far one. */
+  private lowAt(u: number): number {
+    let low = Infinity;
+    for (let k = 0; k <= 8; k++) low = Math.min(low, this.matY(u, k / 6 - 1));
+    return low;
+  }
+
+  private legs(far: boolean, flex: number): void {
+    const { c } = this;
+    c.strokeStyle = far ? BED.legFar : BED.leg;
+    c.lineWidth = far ? 0.06 : 0.075;
+    const top = (far ? RIM_V : -RIM_V) * 0.9 - flex, foot = GROUND + (far ? 0.2 : -0.06);
+    const k = BED_R * (far ? 1 - SPLAY : 1 + SPLAY);
+    c.beginPath();
+    for (const s of [-1, 1]) {
+      c.moveTo(s * k * 0.9, top);
+      c.lineTo(s * k * 0.8, foot);
+      c.moveTo(s * k * 0.66, top);
+      c.lineTo(s * k * 0.76, foot);
+      c.moveTo(s * k * 0.9, foot);
+      c.lineTo(s * k * 0.66, foot);
+    }
+    c.stroke();
+  }
+
+  /** Everything between us and the jumper: the near slope of a stretched mat, then the near pad with its lights. */
+  private bedFront(sag: number, count: number, window: number): void {
+    const { c } = this;
+    c.save();
+    c.translate(0, -Math.max(0, sag) * 0.05);
+    // From the side a deep dip hides whatever is in it. It is a mesh, so a hint still shows through.
+    if (this.press.sag > 0) {
+      const N = 48;
+      c.globalAlpha = 0.86;
+      c.fillStyle = BED.under;
       c.beginPath();
-      c.ellipse(0, 0, BED_R * (1 + t * 0.55), RIM_V * (1 + t * 0.9), 0, 0, 7);
+      c.moveTo(this.matX(-1, -1), -MAT_V);
+      for (let i = 0; i <= N; i++) {
+        const u = (i / N) * 2 - 1;
+        c.lineTo(this.matX(u, -1), Math.min(-MAT_V, this.lowAt(u)));
+      }
+      c.lineTo(this.matX(1, -1), -MAT_V);
+      c.fill();
+      // Threads pulled toward the dip.
+      c.globalAlpha = 0.35;
+      c.strokeStyle = BED.leg;
+      c.lineWidth = 0.012;
+      c.beginPath();
+      for (let i = -9; i <= 9; i++) {
+        const u = i / 10, to = this.press.x + (u - this.press.x) * 0.8;
+        const low = this.lowAt(to);
+        if (low > -MAT_V - 0.02) continue;
+        c.moveTo(this.matX(u, -1), -MAT_V);
+        c.lineTo(this.matX(to, -1), low);
+      }
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+    this.legs(false, 0);
+
+    // The near pad.
+    const y = -RIM_V * 0.98, half = BED_R * (1 + SPLAY);
+    const bar = (color: string, x0: number, x1: number, w: number) => {
+      c.strokeStyle = color;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(x0, y);
+      c.lineTo(x1, y);
+      c.stroke();
+    };
+    const hit = this.called?.call === 'perfect' ? 1 - this.called.age / 0.7 : 0;
+    bar(BED.padDark, -half, half, 0.2);
+    c.translate(0, 0.02);
+    bar(mixColor(BED.pad, BED.now, hit), -half, half, 0.165);
+
+    // Two lights run in from the ends and meet at the moment to swing. Gold in the middle is the perfect
+    // window, drawn to scale: inside it counts.
+    const run = half * 0.93, gate = Math.max(0.05, run * window);
+    bar(BED.padDark, -run, run, 0.05);
+    bar(BED.now, -gate, gate, 0.085);
+    const at = this.called ? this.called.at : count;
+    if (at > 0) {
+      const p = run * (1 - at); // goes negative once late: the lights have crossed
+      c.globalAlpha = this.called ? Math.min(1, (0.7 - this.called.age) * 4) : 1;
+      const good = Math.abs(p) <= gate;
+      for (const s of [-1, 1]) {
+        if (p > 0) bar(BED.light, s * run, s * p, 0.05);
+        else bar(BED.light, s * run, 0, 0.05);
+        c.fillStyle = good ? BED.now : BED.light;
+        c.beginPath();
+        c.arc(s * p, y, good ? 0.115 : 0.09, 0, 7);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+    c.restore();
+  }
+
+  /** The thumb swung or let go: stop the lights there, so early and late can be seen as well as read. */
+  swing(call: Timing, at: number, x: number): void {
+    this.called = { at, age: 0, call };
+    if (call !== 'perfect') return;
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI * (0.12 + (0.76 * i) / 11), v = 2.6 + (i % 3) * 0.9;
+      this.sparks.push({ x: x + Math.cos(a) * 0.3, y: 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0 });
+    }
+  }
+
+  private drawSparks(dt: number): void {
+    const { c } = this;
+    c.strokeStyle = BED.now;
+    for (const s of this.sparks) {
+      s.age += dt;
+      s.vy -= 6 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const t = Math.max(0, 1 - s.age / 0.5);
+      c.lineWidth = 0.045 * t + 0.002;
+      c.beginPath();
+      c.moveTo(s.x, s.y);
+      c.lineTo(s.x - s.vx * 0.06 * t, s.y - s.vy * 0.06 * t);
       c.stroke();
     }
-    c.globalAlpha = 1;
-  }
-
-  /** The near side of the pad, drawn over the jumper so they sink into the bed. */
-  private bedFront(sag: number, sweetness: number): void {
-    const { c } = this;
-    c.strokeStyle = mixColor(BED.rim, BED.matGlow, Math.max(this.glow, sweetness) * 0.9);
-    c.lineWidth = 0.075;
-    c.beginPath();
-    c.ellipse(0, -Math.max(0, sag) * 0.05, BED_R * 0.95, RIM_V * 0.93, 0, Math.PI, Math.PI * 2);
-    c.stroke();
-  }
-
-  /** A ring thrown off the frame, for a well-timed release. */
-  pulse(color: string): void {
-    this.pulses.push({ age: 0, color });
+    this.sparks = this.sparks.filter((s) => s.age < 0.5);
   }
 
   /** Where the middle of the trampoline is on screen, in css px. */
@@ -341,16 +450,30 @@ export class Scene {
     const { c, ribbon } = this;
     while (ribbon.length && this.clock - ribbon[0].at > LIFE) ribbon.shift();
     c.lineCap = 'round';
+    // Average each point with its neighbours in the same stroke, so quick kicks curve instead of kinking.
+    const soft = ribbon.map((p, i) => {
+      let x = p.x, y = p.y, n = 1;
+      for (let k = 1; k <= 5; k++) {
+        const a = ribbon[i - k], b = ribbon[i + k];
+        if (!a || !b || b.at - a.at > k * 0.03) break;
+        x += a.x + b.x;
+        y += a.y + b.y;
+        n += 2;
+      }
+      return { x: x / n, y: y / n };
+    });
     for (let i = 1; i < ribbon.length; i++) {
-      const a = ribbon[i - 1], b = ribbon[i];
-      if (b.at - a.at > 0.05) continue; // lifted off again: a new stroke
+      const a = soft[i - 1], q = soft[i], b = ribbon[i];
+      if (b.at - ribbon[i - 1].at > 0.05) continue; // lifted off again: a new stroke
       const age = (this.clock - b.at) / LIFE;
       const z = Math.min(1.999, age * 2);
-      c.strokeStyle = mixColor(RIBBON[Math.floor(z)], RIBBON[Math.floor(z) + 1], z % 1);
-      c.lineWidth = 0.14 * (1 - age) ** 0.8 + 0.004;
+      const face = RIBBON[b.side >= 0 ? 0 : 1];
+      c.strokeStyle = mixColor(face[Math.floor(z)], face[Math.floor(z) + 1], z % 1);
+      // Edge-on halfway through a half twist, then the other side shows.
+      c.lineWidth = 0.15 * (1 - age) ** 0.8 * (0.22 + 0.78 * Math.abs(b.side)) + 0.004;
       c.beginPath();
       c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
+      c.lineTo(q.x, q.y);
       c.stroke();
     }
   }

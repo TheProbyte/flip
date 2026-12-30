@@ -16,13 +16,18 @@ export const POSES = {
   open: { hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0 },
   tuck: { hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0 },
   pike: { hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0 },
-  kick: { hip: 0.15, knee: 0.12, shoulder: 1.75, elbow: 0.15, spine: -0.18, split: 1.05 },
   twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0 },
   arch: { hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06 }, // back layout
   hollow: { hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05 }, // front layout
+  // The throw into a flip: arms up and back, or up and over.
+  setBack: { hip: -0.2, knee: 0.1, shoulder: 3.25, elbow: 0.1, spine: -0.24, split: 0 },
+  setFront: { hip: 0.45, knee: 0.1, shoulder: 1.9, elbow: 0.3, spine: 0.42, split: 0 },
+  // Coming down with the arms back, ready to swing.
+  ready: { hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0 },
+  heels: { hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0 }, // a kaboom's kick into the bed
   sides: { hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08 }, // coming down from a jump
   stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0 },
-  crouch: { hip: 1.15, knee: 1.45, shoulder: -0.7, elbow: 0.35, spine: 0.5, split: 0 },
+  crouch: { hip: 1.1, knee: 1.35, shoulder: -0.95, elbow: 0.35, spine: 0.5, split: 0 },
   seat: { hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0 },
   onBack: { hip: 0.75, knee: 0.25, shoulder: 1.35, elbow: 0.2, spine: 0.12, split: 0 },
   onFront: { hip: -0.12, knee: 0.5, shoulder: 2.3, elbow: 0.9, spine: -0.18, split: 0 },
@@ -39,9 +44,9 @@ export function mixPose(a: Pose, b: Pose, t: number): Pose {
 }
 
 /** Ease each joint toward a target at its own pace. `amount` is speed x time. */
-export function easePose(a: Pose, b: Pose, amount: number): Pose {
+export function easePose(a: Pose, b: Pose, amount: number, armPace = PACE.shoulder): Pose {
   const out = { ...a };
-  for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * (1 - Math.exp(-amount * PACE[k]));
+  for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * (1 - Math.exp(-amount * (k === 'shoulder' ? armPace : PACE[k])));
   return out;
 }
 

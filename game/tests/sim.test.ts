@@ -132,10 +132,97 @@ describe('drops', () => {
     expect(play(30, { lean: 0.25, flips: 0 }, 0).lands.some((l) => l.trick === 'Front drop')).toBe(true);
   });
 
-  it('splits and pikes name a plain jump', () => {
-    const during = (dy: number) => (s: Trampoline) => ({ down: s.airTime > 0.3 && s.airTime < 0.8, dx: 0, dy: s.airTime > 0.32 ? dy : 0 });
-    expect(jump(() => {}, during(-60)).trick).toBe('Split jump');
-    expect(jump(() => {}, during(60)).trick).toBe('Pike jump');
+  it('names a plain pike jump', () => {
+    const pike = (s: Trampoline) => ({ down: s.airTime > 0.3 && s.airTime < 0.8, dx: 0, dy: s.airTime > 0.32 ? 60 : 0 });
+    expect(jump(() => {}, pike).trick).toBe('Pike jump');
+  });
+
+  it('landing flat out of a flip is rare, and never clean', () => {
+    const { lands } = play(120, { lean: -1, flips: 1 }, 260, 11);
+    const flat = lands.filter((l) => l.surface === 'back' || l.surface === 'front');
+    expect(flat.length / lands.length).toBeLessThan(0.15);
+    expect(flat.every((l) => l.grade === 'sketchy')).toBe(true);
+  });
+
+  it('a kaboom drives the heels into the bed', () => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    let gap = Infinity, seenBack = false, trick = '', kicks = 0;
+    for (let i = 0; i < 9 / STEP && !trick; i++) {
+      const bed = sim.phase === 'bed', onBack = bed && sim.surface === 'back';
+      seenBack ||= onBack;
+      const swing = onBack ? sim.bedProgress >= 0.57 : bed && sim.bedProgress < 0.57;
+      sim.step({ down: bed && (onBack || swing), dx: swing ? (onBack ? -70 : -18) : 0, dy: 0 });
+      if (onBack && sim.phase === 'bed') gap = Math.min(gap, Math.min(sim.joints.ankleL.y, sim.joints.toeL.y) + sim.sag);
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'touch' && onBack && sim.bedProgress > 0.3) kicks++;
+        if (e.type === 'launch' && onBack) trick = 'gone';
+      }
+    }
+    expect(seenBack).toBe(true);
+    expect(gap).toBeLessThan(0.03); // the feet reach the mat
+    expect(kicks).toBe(1);
+  });
+});
+
+describe('swing', () => {
+  /** Holds from `press` s before touching down and swipes at a point in the bounce. */
+  const swing = (press: number, at: number, dx = -70, hold = 0) => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    let call = '', held = false, launched = false;
+    for (let i = 0; i < 6 / STEP && !launched; i++) {
+      const g = sim.tuning.gravity;
+      const left = sim.phase === 'air' && sim.vy < 0 ? (sim.vy + Math.sqrt(sim.vy ** 2 + 2 * g * sim.height)) / g : 9;
+      held ||= left < press || sim.phase === 'bed';
+      sim.step({ down: held, dx: held ? hold + (sim.phase === 'bed' && sim.bedProgress >= at ? dx : 0) : 0, dy: 0 });
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'timing') call = e.call;
+        if (e.type === 'launch') launched = true;
+      }
+    }
+    return { sim, call };
+  };
+
+  it('works however early the hold starts', () => {
+    for (const press of [0, 0.1, 0.25, 0.45, 0.8]) {
+      const { sim, call } = swing(press, 0.57);
+      expect([press, call]).toEqual([press, 'perfect']);
+      expect(sim.momentum).toBeLessThan(-2);
+    }
+  });
+
+  it('a well-timed swing spins harder than a poor one', () => {
+    const good = swing(0.2, 0.57), poor = swing(0.2, 0.05);
+    expect(poor.call).toBe('early');
+    expect(Math.abs(good.sim.momentum)).toBeGreaterThan(Math.abs(poor.sim.momentum) * 1.05);
+  });
+
+  it('the thumb can stay down from the swing into the tuck without changing the flip', () => {
+    const { sim } = swing(0.2, 0.57);
+    const spin = sim.momentum;
+    for (let i = 0; i < 100; i++) sim.step({ down: true, dx: -70, dy: 0 });
+    expect(sim.momentum).toBeCloseTo(spin, 5);
+    expect(sim.pose.hip).toBeGreaterThan(1.8);
+  });
+
+  it('a long swipe does not turn into a twist, a second slide does', () => {
+    const { sim } = swing(0.2, 0.57, -50);
+    for (let i = 0; i < 160; i++) sim.step({ down: true, dx: -50 - Math.min(90, i * 1.5), dy: 0 });
+    expect(Math.abs(sim.twist)).toBeLessThan(0.05);
+    for (let i = 0; i < 60; i++) sim.step({ down: true, dx: -80, dy: 0 });
+    expect(Math.abs(sim.twist)).toBeGreaterThan(0.8);
+  });
+
+  it('counts down to the moment without jumping about', () => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    let last = 0, at = -1;
+    for (let i = 0; i < 3 / STEP; i++) {
+      sim.step(idle);
+      const now = sim.countdown;
+      if (now > 0 && last > 0) expect(Math.abs(now - last)).toBeLessThan(0.06);
+      if (at < 0 && now >= 1) at = sim.bedProgress;
+      last = now;
+    }
+    expect(at).toBeCloseTo(DEFAULTS.sweetSpot, 1);
   });
 });
 
@@ -158,12 +245,22 @@ describe('saves', () => {
   });
 });
 
+describe('saves from 0.2', () => {
+  it('folds the confusing names into the drops they were', () => {
+    const now = upgrade({ version: 2, lessons: 6, tricks: {
+      'Back drop': 1, '¾ front': 2, 'Back layout to back': 1, 'Full to stomach': 3, '1¼ back, full twist': 1, 'Flash kick': 2, 'Back layout': 1, 'Split jump': 4, Full: 5,
+    } } as unknown as Save);
+    expect(now.tricks).toEqual({ 'Back drop': 5, 'Front drop': 3, 'Back layout': 3, Full: 5 });
+    expect(now.lessons).toBe(0);
+  });
+});
+
 describe('trick names', () => {
   const n = (dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', o: Partial<TrickInput> = {}) =>
     nameTrick({ from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...o });
   it.each([
     ['Back tuck', n('back', [0])], ['Back pike', n('back', [0], 'pike')], ['Back layout', n('back', [0], 'layout')],
-    ['Flash kick', n('back', [0], 'kick')], ['Back half', n('back', [1])], ['Full', n('back', [2])],
+    ['Back half', n('back', [1])], ['Full', n('back', [2])],
     ['Back 1½', n('back', [3])], ['Double full', n('back', [4])], ['Triple full', n('back', [6])],
     ['Front tuck', n('front', [0])], ['Barani', n('front', [1])], ['Front full', n('front', [2])],
     ['Rudi', n('front', [3])], ['Randi', n('front', [5])],
@@ -181,8 +278,10 @@ describe('trick names', () => {
     expect(q(5, 'front', 'back', 'feet', 1)).toBe('Barani ball-out');
     expect(q(5, 'back', 'front', 'feet')).toBe('Cody');
     expect(q(3, 'back', 'back', 'feet')).toBe('Kaboom');
-    expect(q(3, 'front', 'feet', 'back')).toBe('¾ front');
-    expect(q(5, 'back', 'feet', 'back')).toBe('1¼ back');
+    expect(q(3, 'front', 'feet', 'back')).toBe('Back drop');
+    expect(q(5, 'back', 'feet', 'front', 2)).toBe('Front drop');
+    expect(q(9, 'front', 'back', 'feet')).toBe('Double ball-out');
+    expect(q(5, 'back', 'front', 'feet', 2)).toBe('Full cody');
     expect(q(0, 'back', 'seat', 'seat', 1)).toBe('Swivel hips');
     expect(q(1, 'front', 'back', 'feet')).toBe('');
     expect(q(0, 'back', 'feet', 'feet', 2)).toBe('Full turn');

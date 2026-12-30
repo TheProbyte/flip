@@ -22,15 +22,16 @@ const callout = $('#callout'), hint = $('#hint'), timing = $('#timing');
 let playing = false;
 let streak = 0;
 let hidden = false;
+let timingShown = -1e9;
 
 /** First-play lessons, one at a time. Each is ticked off by doing it. */
 const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
-  { text: 'Hold as you land. Let go when the ring lights up', done: (e) => e.type === 'timing' && e.call === 'perfect' },
-  { text: 'Swipe left or right as you press to lean into a flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
-  { text: 'In the air: hold to tuck and spin, let go when the trampoline glows', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
-  { text: 'Hold and slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
-  { text: 'Hold and slide down in the air to pike, or up to split', done: (e) => e.type === 'land' && /pike|split|kick|seat/i.test(e.trick) },
-  { text: 'A tiny swipe on the trampoline drops you onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
+  { text: 'Hold before you land. Let go when the two lights meet', done: (e) => e.type === 'timing' && e.call === 'perfect' },
+  { text: 'Now swipe sideways when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
+  { text: 'Keep holding to tuck and spin. Let go when the mat turns green', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
+  { text: 'Slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+  { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
+  { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
 ];
 
 function applySettings(): void {
@@ -60,7 +61,7 @@ function say(title: string, sub: string): void {
 function callTiming(call: Timing, row: number): void {
   timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late' }[call];
   timing.className = call;
-  timing.style.top = `${Math.min(scene.bedOnScreen() + 46, innerHeight - 90)}px`;
+  timingShown = performance.now();
   void timing.offsetWidth;
   timing.classList.add('show');
 }
@@ -73,9 +74,9 @@ function handle(e: GameEvent): void {
   if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
   if (e.type === 'timing') {
     callTiming(e.call, e.row);
+    scene.swing(e.call, sim.countdown, sim.x);
     if (e.call === 'perfect') {
       sound.perfect(e.row);
-      scene.pulse('#ffb14a');
       buzz(16);
       save.perfects = Math.max(save.perfects, e.row);
     }
@@ -193,6 +194,7 @@ function frame(now: number): void {
   }
   sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
   scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing });
+  if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }

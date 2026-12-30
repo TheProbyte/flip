@@ -2,7 +2,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 2;
+const VERSION = 3;
 
 export interface Save {
   version: number;
@@ -34,6 +34,17 @@ const RENAMED: Record<string, string> = {
   'Back flip, half twist': 'Back half', 'Front flip, full twist': 'Front full',
 };
 
+/** 0.3 names a drop for the landing alone, and has no splits. '' drops the entry. */
+function since03(name: string): string {
+  if (/ to seat$/.test(name)) return 'Seat drop';
+  if (/ to back$/.test(name)) return 'Back drop';
+  if (/ to (stomach|front)$/.test(name)) return 'Front drop';
+  const part = /^\d*([¼¾]) (back|front)/.exec(name);
+  if (part) return (part[1] === '¼') === (part[2] === 'back') ? 'Back drop' : 'Front drop';
+  if (/ to feet$/.test(name) || /^\d*½ /.test(name) || name === 'Split jump') return '';
+  return name.replace(/flash kick/i, (m) => (m[0] === 'F' ? 'Back layout' : 'layout')).replace(/front split/i, (m) => (m[0] === 'F' ? 'Front layout' : 'front layout'));
+}
+
 export function upgrade(old: Save): Save {
   if (old.version < 2) {
     const tricks: Record<string, number> = {};
@@ -42,6 +53,15 @@ export function upgrade(old: Save): Save {
       tricks[name] = (tricks[name] ?? 0) + t.count;
     }
     old.tricks = tricks;
+  }
+  if (old.version < 3) {
+    const tricks: Record<string, number> = {};
+    for (const [name, n] of Object.entries(old.tricks)) {
+      const now = since03(name);
+      if (now) tricks[now] = (tricks[now] ?? 0) + n;
+    }
+    old.tricks = tricks;
+    old.lessons = 0; // flips are thrown differently now
   }
   return { ...old, version: VERSION };
 }

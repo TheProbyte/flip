@@ -1,6 +1,6 @@
 /** What touched the bed. */
 export type Surface = 'feet' | 'seat' | 'back' | 'front';
-export type AirShape = 'tuck' | 'pike' | 'kick' | 'layout';
+export type AirShape = 'tuck' | 'pike' | 'layout';
 
 export interface TrickInput {
   from: Surface;
@@ -36,7 +36,6 @@ function flipName(flips: number, forward: boolean, twists: number[], shape: AirS
       if (forward) return FRONT_ODD[total] ?? `front ${twistWord(total)}`;
       return total % 2 ? `back ${twistWord(total)}` : twistWord(total);
     }
-    if (shape === 'kick') return forward ? 'front split' : 'flash kick';
     return `${dir} ${shape}`;
   }
 
@@ -64,37 +63,25 @@ function flipName(flips: number, forward: boolean, twists: number[], shape: AirS
 export function nameTrick(t: TrickInput): string {
   const { from, to, quarters: q, forward, shape } = t;
   const h = sum(t.twists);
-  const dir = forward ? 'front' : 'back';
+
+  // Down onto the bed is named for the landing alone, however it got there.
+  if (to === 'seat') return from === 'seat' && q === 0 && h === 1 ? 'Swivel hips' : 'Seat drop';
+  if (to !== 'feet') return from === 'back' && to === 'back' && q === 2 && h === 1 ? 'Cradle' : to === 'back' ? 'Back drop' : 'Front drop';
 
   if (q === 0) {
-    if (from === 'seat' && to === 'seat') return h === 1 ? 'Swivel hips' : h ? cap(`${twistWord(h)} to seat`) : 'Seat drop';
-    if (to === 'seat') return h ? cap(`${twistWord(h)} to seat`) : 'Seat drop';
-    if (to !== 'feet') return h ? cap(`${twistWord(h)} to ${to}`) : '';
     if (h) return cap(`${twistWord(h).replace(/ full$/, '')} turn`);
-    return { tuck: 'Tuck jump', pike: 'Pike jump', kick: 'Split jump', layout: '' }[shape];
+    return { tuck: 'Tuck jump', pike: 'Pike jump', layout: '' }[shape];
   }
 
-  // Out of a drop, back up to the feet.
-  if (to === 'feet' && from === 'back') {
-    if (forward && q === 1) return h ? cap(`${twistWord(h)} to feet`) : '';
-    if (forward && q % 4 === 1) {
-      const n = (q - 1) / 4;
-      return cap(`${n > 1 ? `${count(n)} ` : ''}${h ? `${partWord(h, true)} ` : ''}ball-out`);
-    }
-    if (!forward && q % 4 === 3) return cap(`${q > 3 ? `${count((q + 1) / 4)} ` : ''}${h ? `${twistWord(h)} ` : ''}kaboom`);
+  // Up out of a drop. A quarter turn is just standing up again.
+  if (from === 'back' || from === 'front') {
+    if (q === 1) return '';
+    const home = (from === 'back') === forward; // the short way round to the feet
+    const flips = home ? (q - 1) / 4 : (q + 1) / 4;
+    const many = flips > 1 ? `${count(flips)} ` : '';
+    const twist = h ? `${partWord(h, forward)} ` : '';
+    if (from === 'front') return cap(`${many}${twist}${forward ? 'front out' : 'cody'}`);
+    return cap(`${many}${twist}${forward ? 'ball-out' : 'kaboom'}`);
   }
-  if (to === 'feet' && from === 'front') {
-    if (!forward && q === 1) return h ? cap(`${twistWord(h)} to feet`) : '';
-    if (!forward && q % 4 === 1) {
-      const n = (q - 1) / 4;
-      return cap(`${n > 1 ? `${count(n)} ` : ''}${h ? `${twistWord(h)} ` : ''}cody`);
-    }
-  }
-  if (from === 'back' && to === 'back' && q === 2 && h === 1) return 'Cradle';
-
-  const ends = to === 'feet' ? '' : ` to ${to === 'front' ? 'stomach' : to}`;
-  if (q % 4 === 0) return cap(flipName(q / 4, forward, t.twists, shape) + ends);
-  if (q === 1 && !h) return to === 'back' ? 'Back drop' : to === 'front' ? 'Front drop' : '';
-  const amount = `${q >= 4 ? Math.floor(q / 4) : ''}${['', '¼', '½', '¾'][q % 4]}`;
-  return cap(`${amount} ${dir}${h ? `, ${twistWord(h)} twist` : ''}${q === 1 ? ends : ''}`);
+  return cap(flipName(Math.round(q / 4), forward, t.twists, shape));
 }

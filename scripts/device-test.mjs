@@ -77,6 +77,9 @@ try {
   open(PKG);
   await until('the page loads and checks for an update by itself', () => checks > 0);
   await until('the update dot shows', () => page(`!document.querySelector('#update-dot').hidden`));
+  // Android explains full screen once per phone, over the app, until it is dismissed.
+  await until('the full screen notice can be dismissed', () => tapNative(/^got it$/i));
+  await sleep(800);
   shot('1-title');
 
   const [w, h] = adb('shell', 'wm', 'size').match(/(\d+)x(\d+)/).slice(1).map(Number);

@@ -11,7 +11,7 @@ export interface Group {
   entries: Entry[];
 }
 
-type More = Partial<Pick<TrickInput, 'from' | 'to' | 'quarters' | 'stalls'>>;
+type More = Partial<Pick<TrickInput, 'from' | 'to' | 'quarters' | 'stalls' | 'style'>>;
 function entry(how: string, dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', more: More = {}): Entry {
   const t: TrickInput = { from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...more };
   return { name: nameTrick(t), how, t };
@@ -20,6 +20,9 @@ const jump = (how: string, h: number, shape: AirShape = 'layout', to: Surface = 
   entry(how, 'back', [h], shape, { quarters: 0, to, from });
 const out = (how: string, from: Surface, dir: 'back' | 'front', quarters: number, twists: number[], shape: AirShape = 'tuck') =>
   entry(how, dir, twists, shape, { from, quarters });
+
+const cork = (how: string, dir: 'back' | 'front', twists: number[]) => entry(how, dir, twists, 'layout', { style: 'cork' });
+const kick = (how: string, dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck') => entry(how, dir, twists, shape, { style: 'gainer' });
 
 export const BOOK: Group[] = [
   { title: 'Jumps', entries: [
@@ -69,6 +72,25 @@ export const BOOK: Group[] = [
     entry('A front with two and a half twists. Slide far.', 'front', [5]),
     entry('A front with three and a half twists. Slide all the way.', 'front', [7]),
     entry('A front with four and a half twists. Go high and wrap up at once.', 'front', [9]),
+  ] },
+  { title: 'Off axis', entries: [
+    cork('Swipe back and down at a slant, then let go. The twist comes with it.', 'back', [2]),
+    cork('Throw a cork, then slide sideways for a second twist.', 'back', [4]),
+    cork('Throw a cork and slide right across for three twists.', 'back', [6]),
+    cork('Swipe forward and down at a slant, then let go.', 'front', [2]),
+    cork('Throw a B-twist, then slide sideways for a second twist.', 'front', [4]),
+    cork('Throw a B-twist and slide right across for three.', 'front', [6]),
+  ] },
+  { title: 'Gainers and websters', entries: [
+    kick('Swipe back and up at a slant to kick one leg through. Hold to tuck.', 'back', [0]),
+    kick('Swipe back and up, let go and stay long.', 'back', [0], 'layout'),
+    kick('A gainer with one twist.', 'back', [2]),
+    kick('A gainer with two twists.', 'back', [4]),
+    kick('Keep the tuck and let go at Double.', 'back', [0, 0]),
+    kick('Swipe forward and up at a slant. Hold to tuck.', 'front', [0]),
+    kick('A webster with half a twist.', 'front', [1]),
+    kick('A webster with one twist.', 'front', [2]),
+    kick('Keep the tuck and let go at Double.', 'front', [0, 0]),
   ] },
   { title: 'Double backs', entries: [
     entry('Keep holding the tuck and let go at Double.', 'back', [0, 0]),

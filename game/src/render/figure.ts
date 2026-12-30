@@ -67,13 +67,14 @@ export class Figure {
   }
 
   private torso(c: Ctx, j: Joints, up: Vec, across: Vec, ct: number, st: number): void {
-    // Half-widths side-on and front-on, from hips to shoulders.
+    // Half-widths side-on and front-on, from hips to shoulders. Tipped toward us, the whole of it looks shorter.
+    const k = Math.min(1, Math.max(0.3, Math.hypot(j.neck.x - j.pelvis.x, j.neck.y - j.pelvis.y) / 0.5));
     const rows = [[-0.09, 0.09, 0.11], [0.04, 0.115, 0.145], [0.2, 0.1, 0.12], [0.36, 0.125, 0.165], [0.47, 0.1, 0.17], [0.53, 0.05, 0.09]]
-      .map(([h, deep, wide]) => ({ at: off(j.pelvis, up, h), half: Math.hypot(deep * ct, wide * st), wide }));
+      .map(([h, deep, wide]) => ({ at: off(j.pelvis, up, h * k), half: Math.hypot(deep * ct, wide * st), wide }));
     const n = rows.length;
-    const edge = (k: number, d: number) => off(rows[k].at, across, d * rows[k].half);
+    const edge = (i: number, d: number) => off(rows[i].at, across, d * rows[i].half);
     // Where the side seam shows: the middle when side-on, sliding to an edge as the body turns.
-    const seam = (k: number) => off(rows[k].at, across, st * Math.sign(ct || 1) * Math.min(rows[k].wide, rows[k].half));
+    const seam = (i: number) => off(rows[i].at, across, st * Math.sign(ct || 1) * Math.min(rows[i].wide, rows[i].half));
     const outline = [...rows.map((_, k) => edge(k, 1)), ...rows.map((_, k) => edge(n - 1 - k, -1))];
 
     c.save();
@@ -95,14 +96,14 @@ export class Figure {
     // A stripe across the chest and a panel down the back, each centred on its own side.
     const mark = (color: string, z: number, x: number, lo: number, hi: number, w: number) => {
       if (z < 0.08) return;
-      limb(c, color, off(off(j.pelvis, up, lo), across, x), off(off(j.pelvis, up, hi), across, x), w * z, w * z);
+      limb(c, color, off(off(j.pelvis, up, lo * k), across, x), off(off(j.pelvis, up, hi * k), across, x), w * z, w * z);
     };
     mark(BODY.stripe, -st, ct * 0.11, 0.33, 0.37, 0.05);
     mark(BODY.front, st, -ct * 0.11, 0.17, 0.4, 0.028);
     // Shorts, with the waistband showing the body's roundness.
     c.fillStyle = BODY.shorts;
     c.beginPath();
-    const l = off(off(j.pelvis, up, 0.075), across, -0.3), r = off(off(j.pelvis, up, 0.075), across, 0.3);
+    const l = off(off(j.pelvis, up, 0.075 * k), across, -0.3), r = off(off(j.pelvis, up, 0.075 * k), across, 0.3);
     const lb = off(l, up, -0.4), rb = off(r, up, -0.4);
     for (const [k, p] of [l, r, rb, lb].entries()) if (k) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y);
     c.fill();

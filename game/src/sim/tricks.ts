@@ -1,5 +1,6 @@
 /** What touched the bed. */
 export type Surface = 'feet' | 'seat' | 'back' | 'front';
+export type Style = 'cork' | 'gainer';
 export type AirShape = 'tuck' | 'pike' | 'layout';
 
 export interface TrickInput {
@@ -13,6 +14,8 @@ export interface TrickInput {
   shape: AirShape;
   /** Times the body opened right up and hung there between two tucks or pikes. */
   stalls?: number;
+  /** Thrown at a slant: tipped off axis, or kicked up one leg first. */
+  style?: Style;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -65,6 +68,21 @@ function flipName(flips: number, forward: boolean, twists: number[], shape: AirS
   return flips === 2 ? parts : `${parts} ${base}`;
 }
 
+/** Corks and B-twists are counted by their twists; gainers and websters by what follows the kick. */
+function styled(t: TrickInput, style: Style, flips: number): string {
+  const { forward, shape } = t, h = sum(t.twists);
+  const plain = nameTrick({ ...t, style: undefined });
+  const inner = plain === 'Coca-Cola' ? plain : plain.charAt(0).toLowerCase() + plain.slice(1);
+  if (style === 'cork') {
+    if (flips > 1 || !h || h % 2) return `Corked ${inner}`;
+    return cap(`${count(h / 2)} ${forward ? 'B-twist' : 'cork'}`.trim());
+  }
+  const kick = forward ? 'Webster' : 'Gainer';
+  if (flips > 1) return forward && !h && shape === 'tuck' && !t.stalls ? `${cap(count(flips))} ${kick}` : `${kick} ${inner}`;
+  if (!h) return shape === 'tuck' ? kick : `${kick} ${shape}`;
+  return `${kick} ${twistWord(h)}`;
+}
+
 /** The trick's name, or '' for an ordinary bounce. */
 export function nameTrick(t: TrickInput): string {
   const { from, to, quarters: q, forward, shape } = t;
@@ -90,6 +108,7 @@ export function nameTrick(t: TrickInput): string {
     return cap(`${many}${twist}${forward ? 'ball-out' : 'kaboom'}`);
   }
   const flips = Math.round(q / 4);
+  if (t.style && flips) return styled(t, t.style, flips);
   if (t.stalls && flips > 1 && !h) {
     // Flip, open and hang, flip again.
     const kind = `${forward ? 'front ' : ''}${shape === 'pike' ? 'pike ' : ''}coca-cola`;

@@ -25,6 +25,8 @@ Portrait, one thumb, anywhere on the screen.
 | Coming down | Hold, any time before landing | Get ready: arms go back and the springs load. Two lights run along the frame and meet at the moment to go |
 | On the bed | Swipe sideways when the lights meet | The arms throw a flip that way. Better timing throws harder and bounces higher; perfects chain |
 | On the bed | Swipe extra far | A bigger throw, enough for a double layout |
+| On the bed | Swipe back or forward and down at a slant | Tip off axis: a cork or a B-twist, with its first twist thrown in |
+| On the bed | Swipe back or forward and up at a slant | Kick one leg through: a gainer or a webster |
 | On the bed | Slide a little and let go | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
 | In the air | Hold and slide down | Pike. Hold a pike to the bed for a seat drop |
@@ -107,7 +109,7 @@ Each step ends in an APK you can install.
 4. **0.4 Control (built).** From playing 0.3: you choose how many flips at any height, combos, no jolts and full screen refresh rate, solid ground.
 5. **0.5 Twist (built).** From playing 0.4: twist speed by thumb, swipes that are never lost, Coca-Cola and Frydolph, easier kabooms and codys, a slower climb back after a flop, mountains and balloons.
 6. **0.6 Trick book (built).** Every trick played out with the thumb that does it, a line of three tricks each day, outfits and trampolines to earn, a long swipe for a bigger throw.
-7. **0.7 Off axis.** Corks and gainers.
+7. **0.7 Off axis (built).** Corks, B-twists, gainers and websters, thrown by slanting the swipe.
 8. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 9. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 

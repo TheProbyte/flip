@@ -28,6 +28,10 @@ export const POSES = {
   setFront: { hip: 0.55, knee: 0.08, shoulder: 1.3, elbow: 0.04, spine: 0.5, split: 0, look: 0.4 }, // then the arms shoot forward
   // Coming down with the arms back, ready to swing.
   ready: { hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0, look: 0.3 },
+  // Off axis and one-legged: wrapped loosely with the legs apart, and the kick into a gainer or a webster.
+  cork: { hip: 0.12, knee: 0.3, shoulder: 1.05, elbow: 1.7, spine: -0.1, split: 0.4, look: -0.3 },
+  gainer: { hip: 0.25, knee: 0.22, shoulder: 2.5, elbow: 0.2, spine: -0.24, split: 0.85, look: -0.5 },
+  webster: { hip: 0.3, knee: 0.3, shoulder: 0.9, elbow: 0.3, spine: 0.35, split: 0.95, look: 0.3 },
   heels: { hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0, look: -0.3 }, // a kaboom's kick into the bed
   sides: { hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08, look: 0.2 }, // coming down from a jump
   stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0, look: 0 },
@@ -142,14 +146,34 @@ export function relativeInertia(shape: Shape, tuckRatio: number): number {
 const HIP_HALF = 0.085;
 const SHOULDER_HALF = 0.17;
 
+type V3 = [x: number, y: number, z: number]; // z toward us
+
+/**
+ * Turns something clockwise on screen by `angle`, about an axis that points at us. `tilt` leans that axis
+ * upward, which is what makes a cork: the body goes round without ever being straight upside down.
+ */
+function tumble([x, y, z]: V3, angle: number, tilt: number): V3 {
+  const c = Math.cos(angle), s = Math.sin(angle), ky = Math.sin(tilt), kz = Math.cos(tilt);
+  const along = (ky * y + kz * z) * (1 - c);
+  return [x * c + s * (kz * y - ky * z), y * c - s * kz * x + ky * along, z * c + s * ky * x + kz * along];
+}
+
+/** The twist an untilted body would need to look the same from here. Equal to `twist` when there is no tilt. */
+export function seenTwist(angle: number, twist: number, tilt: number): number {
+  if (!tilt) return twist;
+  const up = tumble([0, 1, 0], angle, tilt), fwd = tumble([Math.cos(twist), 0, -Math.sin(twist)], angle, tilt);
+  const len = Math.hypot(up[0], up[1]) || 1;
+  const seen = Math.atan2(-fwd[2], (fwd[0] * up[1] - fwd[1] * up[0]) / len);
+  return twist + Math.atan2(Math.sin(seen - twist), Math.cos(seen - twist));
+}
+
 /** World joints. `angle` is clockwise on screen, `twist` turns about the spine (0 faces right). */
-export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number): Joints {
-  const ca = Math.cos(angle), sa = Math.sin(angle);
+export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number, tilt = 0): Joints {
   const ct = Math.cos(twist), st = Math.sin(twist);
   const put = (p: P, side: number): Vec => {
-    const up = p[0] - s.comUp;
-    const across = (p[1] - s.comFwd) * ct + side * st;
-    return { x: x + across * ca + up * sa, y: y + up * ca - across * sa };
+    const fwd = p[1] - s.comFwd;
+    const v = tumble([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st], angle, tilt);
+    return { x: x + v[0], y: y + v[1] };
   };
   const h = HIP_HALF, sh = SHOULDER_HALF;
   return {

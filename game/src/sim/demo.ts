@@ -8,6 +8,7 @@ export type Hold = [from: number, to: number, kind: 't' | 'p' | 'x', px?: number
 export interface Script {
   h: number;
   swipe: number;
+  slant?: number; // px the swipe goes down, or up if negative
   holds: Hold[];
 }
 
@@ -23,6 +24,7 @@ export class Demo {
   private thrown = false;
   private swung = 0; // s since the swipe began
   private seated: boolean;
+  private dy = 0; // where the thumb got to on the bed
 
   constructor(private script: Script, from: Entry['t']['from']) {
     const { sim } = this, { gravity } = sim.tuning;
@@ -58,7 +60,8 @@ export class Demo {
       this.thrown = true;
       this.swung += STEP;
       const small = Math.abs(script.swipe) < 30, dx = script.swipe * Math.min(1, this.swung / RAMP);
-      return set(script.swipe !== 0 && (!small || this.swung < RAMP * 1.3), dx);
+      this.dy = (script.slant ?? 0) * Math.min(1, this.swung / RAMP);
+      return set(script.swipe !== 0 && (!small || this.swung < RAMP * 1.3), dx, this.dy);
     }
     if (sim.phase !== 'air') return set(false);
     if (!this.thrown) {
@@ -70,7 +73,8 @@ export class Demo {
     if (!hold) return set(false);
     const slid = Math.min(1, (t - hold[0]) / RAMP);
     const kept = hold[0] === 0 ? script.swipe : 0; // the thumb never left since the swipe
-    if (hold[2] === 'x') set(true, kept + (hold[3] ?? 80) * slid);
-    else set(true, kept, hold[2] === 'p' ? 60 * Math.min(1, Math.max(0, t - 0.2) / RAMP + (hold[0] ? slid : 0)) : 0);
+    const low = hold[0] === 0 ? this.dy : 0;
+    if (hold[2] === 'x') set(true, kept + (hold[3] ?? 80) * slid, low);
+    else set(true, kept, low + (hold[2] === 'p' ? 60 * Math.min(1, Math.max(0, t - 0.2) / RAMP + (hold[0] ? slid : 0)) : 0));
   }
 }

@@ -3,7 +3,7 @@ import { ENTRIES } from '../src/sim/book';
 import { Demo } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
 import { describe, expect, it } from 'vitest';
-import { JOINTS, lowest, placeJoints, POSES, relativeInertia, shapeOf } from '../src/sim/body';
+import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf } from '../src/sim/body';
 import { upgrade, type Save } from '../src/save';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from '../src/sim/tricks';
 import { offUpright, STEP, Trampoline, type Controls } from '../src/sim/trampoline';
@@ -503,5 +503,31 @@ describe('book', () => {
       return d.landed;
     };
     expect([go(-60), go(-120)]).toEqual(['Back layout', 'Double layout']);
+  });
+});
+
+describe('off axis', () => {
+  it('a tipped flip never goes straight upside down, and starts and ends upright', () => {
+    const s = shapeOf(POSES.open), head = (a: number, tilt: number) => { const j = placeJoints(s, 0, 0, a, 0, tilt); return j.head.y - j.pelvis.y; };
+    expect(head(Math.PI, 0)).toBeLessThan(-0.6);
+    expect(head(Math.PI, 0.6)).toBeGreaterThan(-0.3);
+    for (const a of [0, Math.PI * 2]) {
+      const flat = placeJoints(s, 0, 0, a, 0), tipped = placeJoints(s, 0, 0, a, 0, 0.6);
+      for (const k of JOINTS) expect(Math.hypot(flat[k].x - tipped[k].x, flat[k].y - tipped[k].y)).toBeLessThan(1e-9);
+    }
+    expect(seenTwist(1, 2.5, 0)).toBe(2.5);
+  });
+
+  /** Throws one jump with a swipe of this shape, lets go, and says what it was. */
+  const throwOne = (dx: number, dy: number) => {
+    const d = new Demo({ h: 4, swipe: dx, slant: dy, holds: [] }, 'feet');
+    for (let i = 0; i < 3000 && !d.landed; i++) d.step();
+    return d.landed;
+  };
+  it('the slant of the swipe picks the throw, and an ordinary curved swipe stays an ordinary flip', () => {
+    expect(throwOne(-70, 62)).toBe('Cork');
+    expect(throwOne(70, 62)).toBe('B-twist');
+    expect(throwOne(-70, -62)).toBe('Gainer layout');
+    for (const arc of [-38, -20, 0, 20, 38]) expect(throwOne(-70, arc)).toBe('Back layout');
   });
 });

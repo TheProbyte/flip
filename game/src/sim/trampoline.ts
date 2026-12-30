@@ -1,4 +1,4 @@
-import { CLIFF, CLOSE, nameDive, scoreDive, type Dive, type Entry } from './dive';
+import { CLIFF, CLOSE, nameDive, OUT, scoreDive, UP_AT, type Dive, type Entry } from './dive';
 import {
   easePose, lowest, mixJoints, mixPose, placeJoints, POSES, relativeInertia, seenTwist, shapeOf, springPose, STILL, type Joints, type Pose,
 } from './body';
@@ -53,7 +53,6 @@ export type GameEvent =
 /** A bad landing: what hit first and how hard, 0..1. */
 export interface Crash { hit: 'head' | 'front' | 'back' | 'ball' | 'feet'; force: number }
 
-const UP_AT = 2.1; // s in the water before going back up
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** Signed distance from upright, -PI..PI. */
 export const offUpright = (a: number) => a - TAU * Math.round(a / TAU);
@@ -194,11 +193,6 @@ export class Trampoline {
   /** Where a dive will go in. */
   get splashX(): number {
     return this.x + (this.phase === 'air' ? this.vx * this.timeToBed() : 0);
-  }
-
-  /** Out of the water and on the way back to the top. */
-  get leaving(): boolean {
-    return this.phase === 'water' && this.wet >= UP_AT;
   }
 
   /** s since going into the water. */
@@ -737,7 +731,7 @@ export class Trampoline {
       this.joints = this.place();
     }
     if (pressed && this.wet > 0.6) this.wet = Math.max(this.wet, UP_AT);
-    if (this.wet > UP_AT + 0.3) this.restart();
+    if (this.wet > UP_AT + OUT) this.restart();
   }
 
   /** Dropped in above the bed again. */
@@ -752,7 +746,7 @@ export class Trampoline {
     this.style = undefined;
     this.surface = 'feet';
     this.jumpHeight = this.tuning.recoverHeight;
-    this.y = STAND_COM + this.jumpHeight * 0.8;
+    this.y = STAND_COM + 5; // time for the view to get back up here first
     this.pose = { ...POSES.sides };
     this.poseVel = { ...STILL };
     this.airTime = 1;

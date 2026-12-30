@@ -16,7 +16,7 @@ export interface Palette {
 
 /** The climb passes from golden hour through sunset into the night. Blended by altitude in metres. */
 export const LAYERS: { at: number; p: Palette }[] = [
-  { at: 2, p: { sky: ['#0f6a94', '#33a3b8', '#8fd6c4', '#fbe3a6', '#ffbf7a'], sun: ['#fffbe0', '#ffa347'], haze: '#ffdca0', rock: ['#8ec4c6', '#3f8fa3', '#1f6f7e'], lit: ['#ffd9a6', '#ffbd83'], snow: ['#fffaf0', '#b5dfe6'],
+  { at: 3, p: { sky: ['#0f6a94', '#33a3b8', '#8fd6c4', '#fbe3a6', '#ffbf7a'], sun: ['#fffbe0', '#ffa347'], haze: '#ffdca0', rock: ['#8ec4c6', '#3f8fa3', '#1f6f7e'], lit: ['#ffd9a6', '#ffbd83'], snow: ['#fffaf0', '#b5dfe6'],
     water: ['#ffd99b', '#6fc3bd', '#1f7c96'], bank: ['#0f4653', '#2f8a6e'], lawn: ['#8fc75e', '#1f6b54'], cloud: ['#ffffff', '#ffe9c4', '#a9d8d6'] } },
   { at: 7, p: { sky: ['#1b4f9a', '#4f94d4', '#a9c8e8', '#ffcfb0', '#ff9d76'], sun: ['#fff6c8', '#ff8a45'], haze: '#ffc6a0', rock: ['#a3a7d6', '#5c79bd', '#345a94'], lit: ['#ffc9ad', '#ffa886'], snow: ['#fffaf2', '#bccdf2'],
     water: ['#ffc39c', '#b69ac4', '#3f6fae'], bank: ['#163a66', '#3a7a92'], lawn: ['#74ad78', '#1c5566'], cloud: ['#fffdf6', '#ffd9c0', '#a6b4e4'] } },
@@ -76,11 +76,19 @@ export function blend(x: string, y: string, t: number): string {
     .map((v) => Math.round(255 * Math.max(0, Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055))).toString(16).padStart(2, '0')).join('');
 }
 
-export function paletteAt(altitude: number): Palette {
+/** Which two times of day we are between, and how far. */
+export interface Hour { from: number; mix: number }
+/** Each time of day holds for a stretch before the next comes in, so most of the time one painting of it is enough. */
+export function hourAt(altitude: number): Hour {
   let i = 0;
   while (i < LAYERS.length - 2 && altitude > LAYERS[i + 1].at) i++;
-  const a = LAYERS[i], b = LAYERS[i + 1];
-  const t = Math.max(0, Math.min(1, (altitude - a.at) / (b.at - a.at)));
+  const t = (altitude - LAYERS[i].at) / (LAYERS[i + 1].at - LAYERS[i].at);
+  return { from: i, mix: Math.max(0, Math.min(1, (t - 0.18) / 0.64)) };
+}
+
+export function paletteAt(altitude: number): Palette {
+  const { from, mix: t } = hourAt(altitude), a = LAYERS[from], b = LAYERS[from + 1];
+  if (!t) return a.p;
   const out = {} as Record<string, string | string[]>;
   for (const k of Object.keys(a.p) as (keyof Palette)[]) {
     const x = a.p[k], y = b.p[k];

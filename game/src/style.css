@@ -22,7 +22,6 @@ body {
   -webkit-user-select: none;
 }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
-#grain { position: fixed; inset: 0; pointer-events: none; }
 
 #hud {
   position: fixed; inset: calc(var(--top) + 14px) 18px auto;
@@ -38,7 +37,7 @@ body {
 }
 #hud button:active { transform: scale(0.9); }
 #hud svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-.dot { position: absolute; top: 1px; right: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--coral); animation: beat 1.6s ease-in-out infinite; }
+.dot { position: absolute; top: 1px; right: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--coral); animation: beat 1.6s ease-in-out 4; }
 @keyframes beat { 50% { transform: scale(1.25); } }
 
 #callout {
@@ -111,8 +110,6 @@ body {
 #jump:active { transform: scale(0.94); }
 #jump.armed { background: var(--amber); color: var(--ink); animation: go 0.7s ease-in-out infinite alternate; }
 @keyframes go { to { transform: translateX(6px); } }
-#wipe { position: fixed; inset: 0; background: #0f4653; pointer-events: none; opacity: 0; transition: opacity 0.28s; }
-#wipe.on { opacity: 1; }
 #hud button[aria-pressed='true'] { background: var(--amber); color: var(--ink); }
 
 /* What the last swipe was taken as. */

@@ -27,7 +27,7 @@ const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
 const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
 
-const jump = $<HTMLButtonElement>('#jump'), wipe = $('#wipe');
+const jump = $<HTMLButtonElement>('#jump');
 const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), coach = $('#coach');
 
 let playing = false;
@@ -60,12 +60,14 @@ function diveHint(): string {
 }
 
 let place = save.cliff;
-/** Moves between the meadow and the cliff. */
+/** Looks out to the cliff at the end of the meadow, or back to the trampoline. */
 function moveTo(cliff: boolean): void {
   if (place === cliff) return;
   place = cliff;
   scene.high = cliff;
-  sim.restart();
+  if (sim.diving) sim.restart();
+  else if (cliff && playing) scene.reveal();
+  sim.armed = false;
   showBest();
 }
 function showBest(): void {
@@ -77,7 +79,6 @@ function showBest(): void {
 let jumpWas = '';
 function showJump(): void {
   const state = !save.cliff || lesson || sim.diving || sim.phase === 'flop' ? '' : sim.armed ? 'armed' : 'ready';
-  wipe.classList.toggle('on', sim.leaving);
   if (state === jumpWas) return;
   jumpWas = state;
   jump.hidden = !state;
@@ -88,6 +89,7 @@ function showJump(): void {
 }
 
 function applySettings(): void {
+  bridge()?.smooth?.(save.smooth);
   moveTo(save.cliff);
   Object.assign(sim.tuning, tuningOf(save));
   sound.setEnabled(save.sound);
@@ -282,7 +284,7 @@ function handle(e: GameEvent): void {
     buzz(12 + 25 * e.force);
     scene.bump(0.1 * e.force);
   }
-  if (e.type === 'back') scene.cut();
+  if (e.type === 'back') scene.rise();
   if (e.type === 'dive') goIn(e);
   if (e.type === 'kick') { sound.kick(); buzz(6); }
   if (!playing) return;
@@ -400,21 +402,6 @@ document.addEventListener('visibilitychange', () => window.flipPause!(document.h
 addEventListener('resize', () => scene.resize());
 addEventListener('contextmenu', (e) => e.preventDefault());
 
-// Print grain: one small noise tile, repeated by the browser, so it costs nothing per frame.
-{
-  const t = document.createElement('canvas');
-  t.width = t.height = 192;
-  const c = t.getContext('2d')!, d = c.createImageData(192, 192);
-  for (let i = 0; i < d.data.length; i += 4) {
-    d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() < 0.5 ? 0 : 255;
-    d.data[i + 3] = Math.random() * 12;
-  }
-  c.putImageData(d, 0, 0);
-  const grain = $('#grain');
-  grain.style.backgroundImage = `url(${t.toDataURL()})`;
-  grain.style.backgroundSize = '96px';
-}
-
 const version = appVersion();
 if (version && save.lastVersion && save.lastVersion !== version) say(`Now on ${version}`, 'Update installed');
 if (version && save.lastVersion !== version) {
@@ -458,7 +445,7 @@ function showMoves(): void {
   if (threwWas && !word) threwAt = Math.max(threwAt, now);
   threwWas = word;
   if (phase === 'water' || (!word && now - threwAt > 500)) threw.classList.remove('show');
-  threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
+  if (word || now - threwAt < 700) threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
 
   const wanted = lesson ? twoThumbs(lesson.entry) : save.guides && save.twoHands;
   let place = !wanted ? '' : phase === 'air' && !sim.nearBed && !(input.state.down && sim.airTime < 0.1) ? 'Kick' : phase === 'flop' ? '' : 'Side flip';
@@ -474,9 +461,14 @@ function showMoves(): void {
 let lifted = false, frozen = 0, slowed = 0; // s left of a crash's stop and slow motion
 let last = performance.now();
 let owed = 0;
+let touchedAt = last;
 let shown = '';
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  // Drawing is what warms a phone. 60 frames a second is plenty for most, and 30 when nobody is playing.
+  if (input.state.down) touchedAt = now;
+  const gap = now - touchedAt > 40000 ? 30 : save.smooth ? 0 : 10.5;
+  if (now - last < gap) return;
   // The first frame can be stamped slightly before `last` was read, so never go backwards.
   const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;

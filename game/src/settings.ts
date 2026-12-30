@@ -11,7 +11,7 @@ const FAILED: Record<string, string> = {
   cancelled: 'Update cancelled. It will still be here when you want it.',
 };
 
-const SWITCHES: [keyof Save & ('cliff' | 'sound' | 'vibration' | 'glow' | 'guides' | 'showLine' | 'calm' | 'autoCheck'), string][] = [
+const SWITCHES: [keyof Save & ('cliff' | 'sound' | 'vibration' | 'glow' | 'guides' | 'showLine' | 'calm' | 'smooth' | 'autoCheck'), string][] = [
   ['cliff', 'Cliff diving'],
   ['sound', 'Sound'],
   ['vibration', 'Vibration'],
@@ -19,6 +19,7 @@ const SWITCHES: [keyof Save & ('cliff' | 'sound' | 'vibration' | 'glow' | 'guide
   ['guides', 'Show moves on screen'],
   ['showLine', 'Daily line on screen'],
   ['calm', 'Steady camera'],
+  ['smooth', '120 frames a second (warmer phone)'],
 ];
 
 const SLIDERS: [keyof Tuning, string, number, number, number][] = [

@@ -8,6 +8,10 @@ export const EDGE = 2.75;
 /** s before the water: fold later than `late` and it's perfect, later than `good` still fine. Under about 0.1 there is no time. */
 export const CLOSE = { late: 0.3, good: 0.56, from: 1.15 };
 
+/** s in the water before going back up, and s that takes. */
+export const UP_AT = 2;
+export const OUT = 0.35;
+
 /** How a dive met the water. */
 export type Entry = 'perfect' | 'good' | 'early' | 'ball' | 'slap';
 

@@ -1,3 +1,4 @@
+import { hourAt } from '../src/render/palette';
 import { dive } from './dives';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
@@ -810,4 +811,15 @@ describe('cliff', () => {
     }
     expect(lands).toBeGreaterThan(1);
   });
+});
+
+it('blends one time of day into the next without a jump, and rests on each', () => {
+  let was = hourAt(-20), resting = 0, n = 0;
+  for (let y = -20; y < 60; y += 0.05, n++) {
+    const now = hourAt(y);
+    expect(Math.abs(now.from + now.mix - was.from - was.mix)).toBeLessThan(0.1);
+    if (now.mix === 0 || now.mix === 1) resting++;
+    was = now;
+  }
+  expect(resting / n).toBeGreaterThan(0.3);
 });

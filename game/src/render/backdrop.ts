@@ -1,5 +1,5 @@
-import { blend, mixColor, type Palette } from './palette';
-import { hourAt, Plate, type Hour } from './plates';
+import { blend, hourAt, mixColor, type Hour, type Palette } from './palette';
+import { Plate } from './plates';
 
 type Ctx = CanvasRenderingContext2D;
 type P = [number, number];
@@ -9,7 +9,7 @@ export interface View {
   scale: number; // px per metre
   camY: number; // m, the height at the middle of the screen
   up: number; // px the view has climbed
-  cliff?: boolean; // high over open water: no near shore, and the view can go down to it
+  open?: number; // 0..1 how far the view has moved out to the cliff, where there is no near shore
 }
 
 const RISE = 0.34; // share of the screen the mountains take up
@@ -130,12 +130,7 @@ export class Backdrop {
   private size = '';
   // Sky and glows are worked out point by point and kept as small images. As live gradients with this many
   // colours they crashed the graphics of Google's Android emulator, and they cost more.
-  private air = new Plate(2, 512, (c, p) => dots(c, 2, 512, (_, y) => {
-    const at = [0, 0.27, 0.52, 0.78, 1];
-    let i = 0;
-    while (i < 3 && y > at[i + 1]) i++;
-    return [blend(p.sky[i], p.sky[i + 1], clamp((y - at[i]) / (at[i + 1] - at[i]))), 1];
-  }));
+  private air!: Plate;
   private halo = new Plate(256, 256, (c, p) => light(c, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]]));
   private glow = new Plate(256, 256, (c, p) => light(c, [[0, p.sun[1], 0.34], [0.3, p.sun[1], 0.24], [0.6, p.sun[1], 0.09], [1, p.sun[1], 0]]));
   private hills!: Plate;
@@ -191,6 +186,16 @@ export class Backdrop {
   private prepare(w: number, h: number): void {
     if (this.size === `${w}x${h}`) return;
     this.size = `${w}x${h}`;
+    // Half size is plenty for a smooth sky, and leaves the grain about as coarse as print.
+    this.air = new Plate(w / 2, h * 0.36, (c, p) => {
+      const at = [0, 0.27, 0.52, 0.78, 1], tall = c.canvas.height;
+      for (let i = 0, y = 0; y < tall; y++) {
+        const u = (y + 0.5) / tall;
+        while (i < 3 && u > at[i + 1]) i++;
+        c.fillStyle = blend(p.sky[i], p.sky[i + 1], clamp((u - at[i]) / (at[i + 1] - at[i])));
+        c.fillRect(0, y, c.canvas.width, 1);
+      }
+    }, true);
     this.hills = new Plate(w, h * RISE, (c, p) => {
       const shore = h * RISE;
       this.range(c, w, h, this.far, FAR, shore - h * 0.012, 0, p, 0.5, false);
@@ -203,8 +208,8 @@ export class Backdrop {
       c.fill(this.foothills[0]);
       c.fillStyle = p.rock[2];
       c.fill(this.foothills[1]);
-    });
-    this.bankPlate = new Plate(w, h * 0.3, (c, p) => this.paintBank(c, w, h, p));
+    }, true);
+    this.bankPlate = new Plate(w, h * 0.3, (c, p) => this.paintBank(c, w, h, p), true);
     const unit = w * 0.2;
     this.cloudPlates = this.shapes.map((q) => new Plate(unit * 2.4, unit * 0.95, (c, p) => {
       c.translate(unit * 1.2, unit * 0.8);
@@ -215,7 +220,7 @@ export class Backdrop {
     // The night is a long way up, so there is time to paint it between frames.
     const jobs: (() => void)[] = [];
     for (let k = 0; k < 5; k++) {
-      jobs.push(() => this.hills.at(k));
+      jobs.push(() => this.air.at(k), () => this.hills.at(k));
       if (k < 3) jobs.push(() => this.bankPlate.at(k));
       for (const q of this.cloudPlates) jobs.push(() => q.at(k));
       if (k) for (const q of this.seaPlates) jobs.push(() => q.at(k));
@@ -243,8 +248,8 @@ export class Backdrop {
     this.drawClouds(c, v, hour, title);
     this.balloons(c, v, p);
     this.cloudSea(c, v, p, hour);
-    const base = h - 1.62 * v.scale + v.up * 0.5;
-    if (!v.cliff && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 2.5;
+    if ((v.open ?? 0) < 0.9 && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
   }
 
   private sunAt(v: View): { x: number; y: number; R: number } {

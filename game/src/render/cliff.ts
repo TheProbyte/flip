@@ -1,10 +1,11 @@
 import type { Vec } from '../sim/body';
 import { CLIFF, EDGE } from '../sim/dive';
-import { mixColor, type Palette } from './palette';
-import { Plate, type Hour } from './plates';
+import { mixColor, type Hour, type Palette } from './palette';
+import { Plate } from './plates';
 
 type Ctx = CanvasRenderingContext2D;
-const TOP = -1.45; // m, where the turf ends and the rock begins
+const TOP = -1.45; // m, the top of the rock
+const LIP = -1.75; // where the turf hanging over it ends
 const LEFT = -6;
 const RIGHT = EDGE + 1.1;
 const FOOT = -CLIFF - 0.7;
@@ -39,7 +40,7 @@ export class Cliff {
     this.rock = new Plate(w, h, (c, p) => {
       c.setTransform(q, 0, 0, -q, -LEFT * q, TOP * q);
       this.paint(c, p);
-    });
+    }, true);
   }
 
   /** Flat-shaded slabs, lit from the right like the mountains. */
@@ -116,14 +117,20 @@ export class Cliff {
     c.restore();
   }
 
-  /** The turf's outline on the cliff top, to clip the lawn with. */
-  turf(c: Ctx): void {
+  /** The turf's outline on the cliff top, to clip the lawn with. It draws in to its edges as the view opens out to them. */
+  turf(c: Ctx, open: number): void {
+    const EDGE = this.edge(open), TOP = LIP - Math.max(0, 1 - open * 6) * 2;
     c.beginPath();
     c.moveTo(LEFT - 2, 1);
     c.lineTo(EDGE + 0.12, 1);
     c.quadraticCurveTo(EDGE + 0.16, TOP + 0.55, EDGE + 0.05, TOP + 0.12);
     for (let x = EDGE; x > LEFT - 2; x -= 0.16) c.quadraticCurveTo(x - 0.06, TOP - 0.13 - 0.07 * Math.sin(x * 5.3), x - 0.16, TOP + 0.05 * Math.sin(x * 2.1));
     c.closePath();
+  }
+
+  /** Where the ground ends. */
+  edge(open: number): number {
+    return EDGE + Math.max(0, 1 - open * 6) * 2;
   }
 
   draw(c: Ctx, hour: Hour, time: number, p: Palette): void {

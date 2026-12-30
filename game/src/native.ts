@@ -14,6 +14,7 @@ interface Bridge {
   checkForUpdate(): void;
   startUpdate(): void;
   openInstallSettings(): void;
+  smooth?(on: boolean): void; // since 0.15
 }
 
 declare global {

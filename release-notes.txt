@@ -1,6 +1,4 @@
-Cliff diving: tap the new button at the top to put the trampoline on a cliff over the water
-Tap Jump off when you're ready, and the next bounce goes over the edge
-Stay spread out all the way down, then hold just before the water to fold. Later scores higher
-Flip and twist on the way: let go and you open up flat again
-Swipes: short, fast, late or crooked ones now all throw the flip, with either thumb
-Full screen, so swipes near the edges stay in the game
+The meadow and the cliff are now one place: the view slowly pulls back over the edge, looks down at the water and returns
+After a dive, the view climbs back up the rock to the trampoline
+Made to keep your phone cooler: each frame takes about half the painting, and there are 60 of them a second instead of 120
+Want 120 back? Settings, 120 frames a second

@@ -37,7 +37,6 @@ class MainActivity : Activity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
-        useFastestScreenMode()
 
         web = WebView(this).apply {
             setBackgroundColor(Color.rgb(0x0f, 0x6a, 0x94))
@@ -90,17 +89,15 @@ class MainActivity : Activity() {
         if (focused) hideBars()
     }
 
-    /** Many phones hold apps at 60 frames a second unless they ask for more. Keeps the resolution as it is. */
-    private fun useFastestScreenMode() {
+    /** The screen's fastest rate, or 60 a second, which keeps the phone cooler. Keeps the resolution as it is. */
+    private fun useScreenRate(fastest: Boolean) {
         @Suppress("DEPRECATION")
         val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
         val now = screen.mode
-        val best = screen.supportedModes
+        val modes = screen.supportedModes
             .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-            .maxByOrNull { it.refreshRate } ?: return
-        if (best.refreshRate > now.refreshRate) {
-            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-        }
+        val best = (if (fastest) modes.maxByOrNull { it.refreshRate } else modes.filter { it.refreshRate > 59 }.minByOrNull { it.refreshRate }) ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
     override fun onResume() {
@@ -149,6 +146,9 @@ class MainActivity : Activity() {
     private inner class Bridge {
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun smooth(on: Boolean) = runOnUiThread { useScreenRate(on) }
 
         @JavascriptInterface
         fun checkForUpdate() = Updater.check()

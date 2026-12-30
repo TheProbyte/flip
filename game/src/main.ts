@@ -45,6 +45,8 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
+  { text: 'Coming down high, swipe down and then across: the height turns into a fast flip', done: (e) => e.type === 'launch' && e.fast },
+  { text: 'Tucked? Slide up while you hold to squeeze tight and spin faster', done: (e) => e.type === 'land' && e.tight && e.grade !== 'flop' },
 ];
 
 function applySettings(): void {
@@ -54,7 +56,7 @@ function applySettings(): void {
   sound.pause(panelOpen() || hidden);
 }
 
-function buzz(ms: number): void {
+function buzz(ms: number | number[]): void {
   if (save.vibration) navigator.vibrate?.(ms);
 }
 
@@ -191,8 +193,8 @@ function endCombo(title: string): void {
 }
 
 /** Says how the release was, right at the trampoline where the eyes are. */
-function callTiming(call: Timing, row: number): void {
-  timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late', soft: 'Soft' }[call];
+function callTiming(call: Timing, row: number, loaded = false): void {
+  timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late', soft: loaded ? 'Loaded' : 'Soft' }[call];
   timing.className = call;
   timingShown = performance.now();
   void timing.offsetWidth;
@@ -205,12 +207,18 @@ function handle(e: GameEvent): void {
     scene.puff(Math.min(1, e.speed / 14));
   }
   if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
+  if (e.type === 'slam' && playing) {
+    sound.slam(e.force);
+    buzz(12 + 25 * e.force);
+    scene.slam(e.force * 0.6, sim.drawJoints());
+    scene.bump(0.1 * e.force);
+  }
   if (e.type === 'kick') { sound.kick(); buzz(6); }
   if (!playing) return;
 
   if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
   if (e.type === 'timing') {
-    callTiming(e.call, e.row);
+    callTiming(e.call, e.row, e.loaded);
     scene.swing(e.call, sim.countdown, sim.x);
     if (e.call === 'perfect') {
       sound.perfect(e.row);
@@ -222,10 +230,14 @@ function handle(e: GameEvent): void {
   if (e.type === 'land') {
     scene.feel({ stomped: 1, clean: 0.7, sketchy: -0.3, flop: -1 }[e.grade]);
     if (e.grade === 'flop') {
-      sound.flop();
-      buzz(45);
-      scene.bump(0.12);
-      endCombo('Flop');
+      const { hit, force } = e.crash!, inFront = hit === 'front' || (hit === 'head' && !e.did.forward);
+      sound.crash(force);
+      buzz([40 + 70 * force, 35, 30 + 30 * force]);
+      scene.crash(force, sim.drawJoints(), sim.vx);
+      lifted = false;
+      slowed = 0.12 + 0.42 * force;
+      frozen = 0.035 + 0.075 * force;
+      endCombo(hit === 'head' ? (inFront && force > 0.6 ? 'Scorpion' : 'Lawn dart') : { front: 'Face plant', back: 'Back slap', ball: 'Cannonball', feet: 'Cased it' }[hit]);
     } else {
       buzz(e.grade === 'stomped' ? 22 : 10);
       if (e.trick) {
@@ -363,6 +375,7 @@ function showMoves(): void {
   if (place) pad.innerHTML = place === 'Kick' ? '<b>Tap</b>kick' : '<b>Hold</b>side flip';
 }
 
+let lifted = false, frozen = 0, slowed = 0; // s left of a crash's stop and slow motion
 let last = performance.now();
 let owed = 0;
 let shown = '';
@@ -372,7 +385,17 @@ function frame(now: number): void {
   const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (panelOpen() || hidden) return;
-  owed += real;
+  // A crash stops for a blink, then plays slowly and picks up speed. A tap skips it.
+  let passed = real;
+  if (frozen > 0) {
+    frozen -= real;
+    passed = 0;
+  } else if (slowed > 0) {
+    lifted ||= !input.state.down; // a thumb still down from the trick doesn't count
+    slowed = (lifted && input.state.down) || sim.phase !== 'flop' ? 0 : slowed - real;
+    passed = real * (slowed > 0.15 ? 0.28 : 1 - 4.8 * Math.max(0, slowed));
+  }
+  owed += passed;
   while (owed >= STEP) {
     owed -= STEP;
     sim.step(input.state);
@@ -381,7 +404,7 @@ function frame(now: number): void {
   }
   sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
   if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
-  scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
+  scene.draw(sim, passed, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
   if (playing) showMoves();
   const text = sim.height.toFixed(1);

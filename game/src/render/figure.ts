@@ -19,6 +19,30 @@ export class Figure {
   private flat = ''; // one colour for everything: the light round the edge
   private clock = 1;
   mood = 0; // -1 worried .. 1 beaming
+  dazed = false; // crossed-out eyes and a round mouth
+  bare = false; // whatever was on the head has come off
+
+  private get wearing(): typeof BODY.hatStyle {
+    return this.bare ? 'none' : BODY.hatStyle;
+  }
+
+  /** Can what's on the head fly off? A tied band stays. */
+  get loose(): boolean {
+    return !['none', 'band', 'ninja'].includes(BODY.hatStyle);
+  }
+
+  /** The headwear on its own, turned any way round. */
+  drawHat(c: Ctx, p: Vec, angle: number, twist: number): void {
+    const up = { x: Math.sin(angle), y: Math.cos(angle) }, across = { x: up.y, y: -up.x }, ct = Math.cos(twist), st = Math.sin(twist);
+    const at = (x: number, y: number): Vec => off(off(p, across, x * HEAD), up, y * HEAD);
+    const spot = (turn: number) => ({ x: ct * Math.cos(turn) + st * Math.sin(turn), z: -st * Math.cos(turn) + ct * Math.sin(turn) });
+    c.lineCap = c.lineJoin = 'round';
+    const bare = this.bare;
+    this.bare = false;
+    this.hatBehind(c, at, spot, HEAD);
+    this.hat(c, at, spot, HEAD);
+    this.bare = bare;
+  }
 
   /** Units are metres. `twist` 0 faces right; a quarter turn on faces away from us. */
   draw(c: Ctx, j: Joints, twist: number, dt: number, rim = '#fff0c4'): void {
@@ -272,7 +296,7 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const up = { x: dx / d, y: dy / d }, across = { x: up.y, y: -up.x };
     const R = HEAD;
     const at = (x: number, y: number): Vec => off(off(j.head, across, x * R), up, y * R);
-    const hair: Hair = HAIR[BODY.hairStyle], hat = BODY.hatStyle, roof = hat === 'beanie' || hat === 'cap' || hat === 'back';
+    const hair: Hair = HAIR[BODY.hairStyle], hat = this.wearing, roof = hat === 'beanie' || hat === 'cap' || hat === 'back';
     /** A spot on the ball: x across and how squarely it faces us. */
     const spot = (turn: number) => ({ x: ct * Math.cos(turn) + st * Math.sin(turn), z: -st * Math.cos(turn) + ct * Math.sin(turn) });
     /** The same with a height, and further out than the ball if asked. */
@@ -364,17 +388,31 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
       const e = spot(turn), seen = Math.min(1, Math.max(0, e.z / 0.3)); // closes to nothing at the edge
       if (!seen) continue;
       const p = at(e.x * 0.88, -0.05), tilt = Math.atan2(up.y, up.x);
-      c.fillStyle = BODY.eye;
-      c.beginPath();
-      c.ellipse(p.x, p.y, 0.026 * blink, 0.0165 * seen, tilt, 0, 7);
-      c.fill();
+      if (this.dazed) {
+        const a = off(off(p, up, 0.024), across, 0.022 * seen), b = off(off(p, up, -0.024), across, -0.022 * seen);
+        const d = off(off(p, up, 0.024), across, -0.022 * seen), e = off(off(p, up, -0.024), across, 0.022 * seen);
+        c.strokeStyle = BODY.eye;
+        c.lineWidth = 0.014;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.moveTo(d.x, d.y);
+        c.lineTo(e.x, e.y);
+        c.stroke();
+      } else {
+        c.fillStyle = BODY.eye;
+        c.beginPath();
+        c.ellipse(p.x, p.y, 0.026 * blink, 0.0165 * seen, tilt, 0, 7);
+        c.fill();
+      }
       const q = spot(turn * 1.7), cheek = Math.max(0, q.z);
       c.globalAlpha = 0.5 * Math.min(1, cheek * 2);
       dot(c, '#f07a5e', at(q.x * 0.84, -0.36), 0.026 * Math.min(1, cheek * 1.6));
       c.globalAlpha = 1;
     }
     const lips = spot(0);
-    if (lips.z > -0.15) { // a small mouth that bends with the mood
+    if (this.dazed && lips.z > 0) dot(c, mixColor(BODY.skinFar, BODY.eye, 0.5), at(lips.x * 0.86, -0.56), 0.026 * Math.min(1, lips.z * 2));
+    else if (lips.z > -0.15) { // a small mouth that bends with the mood
       const l = spot(-0.2), r = spot(0.2), bend = 0.1 * this.mood + 0.05;
       const p = at(l.x * 0.86, -0.5 + bend * 0.6), q = at(lips.x * 0.88, -0.54 - bend), t = at(r.x * 0.86, -0.5 + bend * 0.6);
       c.strokeStyle = mixColor(BODY.skinFar, BODY.eye, 0.35);
@@ -396,14 +434,14 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
 
   /** The part of the headwear on the far side of the head. */
   private hatBehind(c: Ctx, at: (x: number, y: number) => Vec, spot: (t: number) => { x: number; z: number }, R: number): void {
-    const { hatStyle: hat } = BODY, dim = this.flat || mixColor(BODY.hat, SHADE, 0.4);
+    const { wearing: hat } = this, dim = this.flat || mixColor(BODY.hat, SHADE, 0.4);
     if (hat === 'cap' || hat === 'back') this.bill(c, at, spot, R, false);
     if (hat === 'ears') this.ears(c, at, spot, false);
     if (hat === 'crown') this.points(c, dim, at, spot, false);
   }
 
   private hat(c: Ctx, at: (x: number, y: number) => Vec, spot: (t: number) => { x: number; z: number }, R: number): void {
-    const { hatStyle: hat } = BODY, color = this.flat || BODY.hat, dark = this.flat || mixColor(BODY.hat, SHADE, 0.28);
+    const { wearing: hat } = this, color = this.flat || BODY.hat, dark = this.flat || mixColor(BODY.hat, SHADE, 0.28);
     /** Cloth over the top of the ball down to a height. */
     const dome = (tone: string, low: number, size: number, shift = 0) => {
       const m = at(0, 0), t = at(0, 1), a0 = Math.atan2(t.y - m.y, t.x - m.x), a = Math.acos(low / size);
@@ -572,14 +610,14 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
   /** Lets the loose hair, and the ends of a headband, swing. */
   private swingHair(j: Joints, twist: number, dt: number): void {
     const hair: Hair = HAIR[BODY.hairStyle];
-    if (hair.ropes !== this.hairRopes || BODY.hatStyle !== this.hatWas) {
+    if (hair.ropes !== this.hairRopes || this.wearing !== this.hatWas) {
       this.hairRopes = hair.ropes;
-      this.hatWas = BODY.hatStyle;
-      this.all = [...(hair.ropes ?? []), ...(BODY.hatStyle === 'ninja' ? KNOT : [])];
+      this.hatWas = this.wearing;
+      this.all = [...(hair.ropes ?? []), ...(this.wearing === 'ninja' ? KNOT : [])];
     }
     const ct = Math.cos(twist), st = Math.sin(twist), len = Math.hypot(j.head.x - j.neck.x, j.head.y - j.neck.y) || 1;
     const up = { x: (j.head.x - j.neck.x) / len, y: (j.head.y - j.neck.y) / len }, across = { x: up.y, y: -up.x };
-    const roof = BODY.hatStyle === 'beanie' || BODY.hatStyle === 'cap' || BODY.hatStyle === 'back';
+    const roof = this.wearing === 'beanie' || this.wearing === 'cap' || this.wearing === 'back';
     this.ropes.swing(this.all, ({ at: [turn, high] }) => {
       const h = roof ? Math.min(high, 0.12) : high; // comes out from under a hat
       const x = (ct * Math.cos(turn) + st * Math.sin(turn)) * Math.cos(h);

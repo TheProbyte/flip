@@ -3,6 +3,8 @@ export const DEFAULTS = {
   gravity: 5.9, // m/s², about 60% of real
   spin: 2.1, // rad/s in an open body at full lean, the same at every height; low jumps need a tuck
   tuckRatio: 3.2, // how many times faster a tuck spins (real bodies manage about 4.6)
+  whip: 0.2, // how much more spin a fast, perfectly timed swipe throws
+  trade: 0.95, // the most extra spin that giving up height can add, as a share of the usual
   assist: 24, // how much an open body can stretch or hurry its last turn to land on its feet
   bedTime: 1, // multiplier on how long the bed holds you
 

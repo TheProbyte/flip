@@ -7,7 +7,7 @@ import type { TrickInput } from './sim/tricks';
 
 /** What to do with your thumbs, one step at a time. */
 export interface Step {
-  icon: 'down' | 'both' | 'up' | 'swipe' | 'across' | 'low' | 'other' | 'body';
+  icon: 'down' | 'both' | 'up' | 'swipe' | 'across' | 'low' | 'other' | 'body' | 'whip';
   text: string;
   /** Finished, so the next step lights up. Only asked in the air. */
   done?: (s: Trampoline) => boolean;
@@ -127,6 +127,7 @@ const PATHS: Record<Step['icon'], string> = {
   low: '<path d="M12 4v15M6 13l6 6 6-6"/>',
   other: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/><circle cx="7.5" cy="12" r="1.8" class="full"/>',
   both: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/><circle cx="7.5" cy="12" r="1.8" class="full"/><circle cx="16.5" cy="12" r="1.8" class="full"/>',
+  whip: '<path d="M19 4v9q0 4-4 4H5M10 12l-5 5 5 5"/>',
   body: '<path d="M12 20V5M6 11l6-6 6 6"/>',
 };
 /** A line drawing of a step. Swipes point the way the thumb really goes on this screen. */
@@ -173,7 +174,7 @@ export function advice(e: Entry, did: TrickInput, grade: string): string {
   }
   if (grade === 'flop') return t.shape === 'layout' ? 'So close. Let go a little sooner' : `Let go when you see ${MANY[Math.max(1, flips)]} by the jumper`;
   if (t.to === 'feet' && did.to !== 'feet') return 'Open up sooner, so your feet come round';
-  if (have < flips) return t.twists.some(Boolean) ? 'One flip short. Tuck once the twist is done, or bounce higher' : t.shape === 'layout' ? 'One flip short. Make the swipe longer, or bounce higher' : 'One flip short. Hold the tuck longer, or bounce higher';
+  if (have < flips) return t.twists.some(Boolean) ? 'One flip short. Tuck once the twist is done, or bounce higher' : t.shape === 'layout' ? 'One flip short. Make the swipe longer, or bounce higher' : 'One flip short. Slide up to tuck tighter, or bounce higher';
   if (have > flips) return 'One flip too many. Let go sooner';
   if (sum(did.twists) < sum(t.twists)) return 'Not enough twist. Slide sooner, or further';
   if (sum(did.twists) > sum(t.twists)) return 'Too much twist. Let go of the slide sooner';

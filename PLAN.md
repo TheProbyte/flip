@@ -115,8 +115,9 @@ Each step ends in an APK you can install.
 8. **0.8 Movement (built).** From playing 0.7: every throw choreographed with its own arms, legs and toes, and height you choose.
 9. **0.9 Scenery (built).** From playing 0.8: a lake, mountains and a night sky as you climb, a new jumper, movement checked against film and coaching notes, a picture trick book.
 10. **0.10 Character (published).** From playing 0.9: B-twists rebuilt, a character maker, and an optional second finger for aerials, raiz, butterfly kicks and kicks in the air.
-11. **0.11 Clearer (built).** From playing 0.10: the other thumb is always the opposite side of the screen, a marker shows where, each swipe says what it was taken as, tricks can be practised step by step with advice after each go, and every control is listed under How to play.
-12. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+11. **0.11 Clearer (published).** From playing 0.10: the other thumb is always the opposite side of the screen, a marker shows where, each swipe says what it was taken as, tricks can be practised step by step with advice after each go, and every control is listed under How to play.
+12. **0.12 Fast and brutal (built).** From playing 0.11: height given up turns into spin, quick well-timed arms throw harder, a loose and a tight tuck, and crashes with an impact, slow motion, a second slam and a flying hat.
+13. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 12. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**

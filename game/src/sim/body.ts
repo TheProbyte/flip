@@ -24,6 +24,7 @@ export const POSES = {
   // Reaching up, ready to land. Everything else is measured against this one.
   open: pose({ hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0, look: 0.12 }),
   tuck: pose({ hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0, look: 0.35, point: 1 }),
+  tight: pose({ hip: 2.62, knee: 2.62, shoulder: 0.42, elbow: 1.6, spine: 0.92, split: 0, look: 0.75, point: 1 }), // squeezed into a ball
   pike: pose({ hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3, point: 1 }),
   twist: pose({ hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0, swing: 0.15, point: 1 }), // wrapped up tight: fast
   twistWide: pose({ hip: 0.02, knee: 0.03, shoulder: 0.42, elbow: 0.25, spine: -0.03, split: 0.02, look: -0.05, swing: 0.2, wide: 0.15, point: 1 }), // arms long at the sides: slow

@@ -75,11 +75,13 @@ export class Book extends Panel {
   private how(): Node {
     const MOVES: [Pick<Step, 'icon' | 'way'>, string, string][] = [
       [{ icon: 'down' }, 'Hold as you come down', 'Then swipe or let go when the two lights meet'],
-      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left or right', 'Flip that way. Swipe further for a bigger throw'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left or right', 'Flip that way. Further is a bigger throw, and a quick swipe on Perfect spins faster'],
       [{ icon: 'swipe', way: [-1, 1] }, 'Swipe slanting down', 'Backwards a cork, forwards a B-twist'],
       [{ icon: 'swipe', way: [-1, -1] }, 'Swipe slanting up', 'Backwards a gainer, forwards a webster'],
-      [{ icon: 'low' }, 'Swipe straight down', 'Stay low. Straight up jumps higher'],
-      [{ icon: 'down' }, 'Hold in the air', 'Tuck. Let go when you see Single or Double'],
+      [{ icon: 'low' }, 'Swipe straight down', 'Stay low, and your next flip spins faster. Straight up jumps higher'],
+      [{ icon: 'whip' }, 'Swipe down, then across', 'A low, fast flip. The higher you came from, the faster it spins'],
+      [{ icon: 'down' }, 'Hold in the air', 'Loose tuck. Let go when you see Single or Double'],
+      [{ icon: 'body' }, 'Slide up while tucked', 'Tight tuck. Spins about a third faster'],
       [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster'],
       [{ icon: 'low' }, 'Slide down in the air', 'Pike'],
     ];

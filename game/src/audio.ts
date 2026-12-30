@@ -6,6 +6,7 @@ export class Sound {
   private out!: GainNode;
   private wind!: GainNode;
   private windTone!: BiquadFilterNode;
+  private noise!: AudioBuffer;
   enabled = true;
 
   /** Browsers only allow audio after a touch, so call this from one. */
@@ -20,6 +21,7 @@ export class Sound {
     this.out.gain.value = this.enabled ? 0.55 : 0;
     this.out.connect(ctx.destination);
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    this.noise = noise;
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const src = ctx.createBufferSource();
@@ -77,8 +79,36 @@ export class Sound {
     this.tone(520, 170, 0.1, 0.1, 'triangle');
   }
 
-  flop(): void {
-    this.tone(190, 60, 0.4, 0.3, 'triangle');
+  /** A slap, a boom under it, and the springs complaining. */
+  crash(force: number): void {
+    this.slap(0.09 + 0.05 * force, 2600, 0.55 + 0.4 * force);
+    this.slap(0.4, 420, 0.5 * force);
+    this.tone(150, 30, 0.55 + 0.25 * force, 0.5 + 0.3 * force, 'sine');
+    this.tone(210, 58, 0.22, 0.25, 'triangle');
+    for (let i = 0; i < 2 + Math.round(4 * force); i++) {
+      const f = 330 + ((i * 197) % 260);
+      this.tone(f, f * (i % 2 ? 1.5 : 0.62), 0.16, 0.05 * (1 - i / 8), 'triangle', 0.09 + i * 0.075);
+    }
+  }
+
+  /** Down again, softer. */
+  slam(force: number): void {
+    this.slap(0.08, 1500, 0.3 + 0.4 * force);
+    this.tone(120, 34, 0.35, 0.25 + 0.3 * force, 'sine');
+  }
+
+  private slap(len: number, cut: number, vol: number): void {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), low = this.ctx.createBiquadFilter();
+    s.buffer = this.noise;
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(cut, t);
+    low.frequency.exponentialRampToValueAtTime(cut / 5, t + len);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+    s.connect(low).connect(g).connect(this.out);
+    s.start(t, Math.random());
+    s.stop(t + len + 0.02);
   }
 
   private tone(from: number, to: number, len: number, vol: number, type: OscillatorType, delay = 0): void {

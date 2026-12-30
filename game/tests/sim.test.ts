@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf } from '../src/sim/body';
 import { upgrade, type Save } from '../src/save';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from '../src/sim/tricks';
-import { offUpright, STEP, Trampoline, type Controls } from '../src/sim/trampoline';
+import { offUpright, STEP, Trampoline, type Controls, type GameEvent } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
 import { play, rng, tally } from './bot';
 
@@ -382,7 +382,7 @@ describe('twist', () => {
     const go = (gap: number) => {
       const sim = new Trampoline({ ...DEFAULTS });
       Object.assign(sim, { vy: -10, jumpHeight: 9, y: 1.2 });
-      let thrown = false, second = -1;
+      let thrown = false, second = -1, dx = 0;
       for (let i = 0; i < 3000; i++) {
         thrown ||= sim.phase === 'bed' && sim.bedProgress >= 0.57;
         const turned = Math.abs(sim.angle) / (Math.PI * 2);
@@ -391,13 +391,99 @@ describe('twist', () => {
         const o = sim.outlook();
         const down = !air || second < 0 || (sim.airTime > second && !(o.flips >= 2 && o.good > 0.8));
         if (air && sim.airTime > second && second > 0 && !down) second = 99; // done: stay open
-        sim.step({ down, dx: thrown && second < 0 ? -70 : 0, dy: 0 });
+        sim.step({ down, dx: (dx = thrown && second < 0 ? Math.max(-70, dx - 3) : 0), dy: 0 });
         for (const e of sim.events.splice(0)) if (e.type === 'land' && thrown) return `${e.trick} ${e.grade}`;
       }
       return '';
     };
     expect(go(0.45)).toMatch(/^Coca-Cola (stomped|clean)/);
     expect(go(0)).toMatch(/^Double back (stomped|clean)/);
+  });
+});
+
+describe('spin', () => {
+  /** One jump from `height`: come down, move the thumb, hold the tuck. `path` gives the thumb at each point of the bounce. */
+  const jump = (height: number, path: (p: number) => [dx: number, dy: number], after: (sim: Trampoline) => [number, number] = () => [0, 0]) => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    Object.assign(sim, { vy: -Math.sqrt(2 * DEFAULTS.gravity * height), jumpHeight: height, y: 1.2 });
+    const events: GameEvent[] = [];
+    let at: [number, number] = [0, 0], peak = 0;
+    const go = (down = true) => { sim.step({ down, dx: at[0], dy: at[1] }); events.push(...sim.events.splice(0)); };
+    while (sim.phase === 'air' && sim.vy < 0) go();
+    while (sim.phase === 'bed') { at = path(sim.bedProgress); go(); }
+    const up = sim.jumpHeight, end = at;
+    while (sim.phase === 'air' && sim.airTime < 0.9) {
+      const [x, y] = after(sim);
+      at = [end[0] + x, end[1] + y];
+      go();
+      peak = Math.max(peak, Math.abs(sim.spinRate));
+    }
+    return { sim, events, up, peak };
+  };
+  const slow = (p: number): [number, number] => [-clamp01((p - 0.5) / 0.2) * 72, 0], quick = (p: number): [number, number] => [-clamp01((p - 0.55) / 0.06) * 72, 0];
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+  it('quick arms at the right moment spin faster than slow ones', () => {
+    expect(jump(6, quick).peak).toBeGreaterThan(jump(6, slow).peak * 1.08);
+  });
+
+  it('down and then across gives up height for a much faster flip, more so from higher', () => {
+    const whip = (p: number): [number, number] => [-clamp01((p - 0.5) / 0.1) * 72, clamp01((p - 0.1) / 0.2) * 60];
+    const usual = jump(8, slow), low = jump(3, whip), mid = jump(8, whip), high = jump(14, whip);
+    expect(mid.up).toBeLessThan(usual.up * 0.5);
+    expect(mid.peak).toBeGreaterThan(usual.peak * 1.35);
+    expect(high.peak).toBeGreaterThan(mid.peak);
+    expect(mid.peak).toBeGreaterThan(low.peak);
+    expect(mid.events.some((e) => e.type === 'launch' && e.fast)).toBe(true);
+    expect(usual.events.some((e) => e.type === 'launch' && e.fast)).toBe(false);
+  });
+
+  it('staying low saves the height for the next flip, and only the next one', () => {
+    const { sim, events } = jump(9, (p) => [0, clamp01((p - 0.1) / 0.2) * 60]);
+    expect(events.some((e) => e.type === 'timing' && e.loaded)).toBe(true);
+    const flip = () => {
+      let peak = 0, dx = 0;
+      while (sim.phase === 'air') sim.step({ down: sim.vy < 0 && sim.height < 0.6, dx: 0, dy: 0 });
+      while (sim.phase === 'bed') sim.step({ down: true, dx: (dx = sim.bedProgress > 0.5 ? Math.max(-72, dx - 3) : 0), dy: 0 });
+      for (let i = 0; i < 80; i++) { sim.step({ down: true, dx, dy: 0 }); peak = Math.max(peak, Math.abs(sim.momentum)); }
+      while (!(sim.outlook().good > 0.9) && sim.airTime < 9) sim.step({ down: true, dx, dy: 0 });
+      return peak;
+    };
+    const first = flip(), next = flip();
+    expect(first).toBeGreaterThan(next * 1.35);
+  });
+
+  it('sliding up while tucked squeezes tighter and spins about a third faster', () => {
+    const loose = jump(6, slow), tight = jump(6, slow, (s) => [0, s.airTime > 0.45 ? -80 : 0]);
+    expect(tight.peak / loose.peak).toBeGreaterThan(1.25);
+    expect(tight.peak / loose.peak).toBeLessThan(1.5);
+  });
+});
+
+describe('crashes', () => {
+  const crash = (height: number, angle: number) => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    Object.assign(sim, { jumpHeight: height, vy: -Math.sqrt(2 * DEFAULTS.gravity * height), y: 1.5, angle, momentum: 2 });
+    let hit = '', force = 0, top = 0, slams = 0, time = 0;
+    for (; time < 5; time += STEP) {
+      sim.step(idle);
+      for (const e of sim.events.splice(0)) {
+        if (e.type === 'land' && e.crash) ({ hit, force } = e.crash);
+        if (e.type === 'slam') slams++;
+        if (e.type === 'recover') return { hit, force, top, slams, time };
+      }
+      if (sim.phase === 'flop') top = Math.max(top, sim.y);
+      for (const j of Object.values(sim.drawJoints())) expect(Number.isFinite(j.x + j.y) && Math.abs(j.x) < 2.6).toBe(true);
+    }
+    throw new Error('never got up');
+  };
+  it('a harder fall hits harder, is thrown back up, and always gets up again', () => {
+    const soft = crash(2.5, 3), hard = crash(16, 3);
+    for (const c of [soft, hard, crash(8, 2.2), crash(8, -2.2), crash(26, 3), crash(26, 3.7)]) expect(c.time).toBeLessThan(3);
+    expect(hard.force).toBeGreaterThan(soft.force);
+    expect(hard.top).toBeGreaterThan(soft.top);
+    expect(hard.slams).toBeGreaterThan(0);
+    expect(hard.hit).toBe('head');
   });
 });
 

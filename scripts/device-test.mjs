@@ -11,7 +11,11 @@ const PKG = 'com.theprobyte.flip.debug';
 mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const shot = (name) => writeFileSync(`${out}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 90000 }));
+const shot = (name) => {
+  const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 90000 });
+  writeFileSync(`${out}/${name}.png`, png);
+  return png.length;
+};
 const ok = (what) => console.log(`ok  ${what}`);
 async function until(what, test, seconds = 40) {
   let last;
@@ -132,8 +136,10 @@ try {
   adb('install', release);
   adb('logcat', '-c');
   open('com.theprobyte.flip');
-  await sleep(6000);
-  shot('6-release-build');
+  const started = Date.now();
+  // An empty screen makes a small picture file, the game a large one.
+  await until('the release build shows the game', () => shot('6-release-build') > 8e5, 60);
+  console.log(`    after ${((Date.now() - started) / 1000).toFixed(0)} s`);
   const crash = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'chromium:E');
   if (/FATAL|crash detected|Uncaught/.test(crash)) throw new Error(crash);
   await until('the release build runs', () => adb('shell', 'pidof', 'com.theprobyte.flip').trim());

@@ -122,7 +122,7 @@ export class Backdrop {
   private clouds: { x: number; y: number; s: number; depth: number; kind: number }[] = [];
   private seaRows: Path2D[][] = [];
   private stars: { x: number; y: number; s: number; at: number }[] = [];
-  private heaven: HTMLCanvasElement;
+  private heaven?: HTMLCanvasElement; // painted a little after the start, it is only seen from high up
   private curtain: HTMLCanvasElement;
   private veil = document.createElement('canvas');
   private time = 0;
@@ -183,7 +183,6 @@ export class Backdrop {
       }));
     }
     for (let i = 0; i < 44; i++) this.stars.push({ x: r(), y: r(), s: 0.5 + r() ** 3 * 1.9, at: r() * 20 });
-    this.heaven = milkyWay(r);
     this.curtain = strip([[0, 0], [0.18, 0.1], [0.66, 0.6], [0.84, 1], [1, 0]]);
   }
 
@@ -220,6 +219,7 @@ export class Backdrop {
       for (const q of this.cloudPlates) jobs.push(() => q.at(k));
       if (k) for (const q of this.seaPlates) jobs.push(() => q.at(k));
     }
+    jobs.push(() => (this.heaven ??= milkyWay(seeded(5))));
     const size = this.size, next = () => {
       if (this.size !== size || !jobs.length) return;
       jobs.shift()!();
@@ -274,7 +274,7 @@ export class Backdrop {
     if (deep > 0) {
       c.globalAlpha = deep * 0.9;
       const size = Math.max(w * 1.5, h * 0.95);
-      c.drawImage(this.heaven, w * 0.5 - size / 2, h * 0.3 - size / 2 + slide - h * 0.12, size, size);
+      if (this.heaven) c.drawImage(this.heaven, w * 0.5 - size / 2, h * 0.3 - size / 2 + slide - h * 0.12, size, size);
       this.aurora(c, v, deep);
     }
     c.globalCompositeOperation = 'source-over';

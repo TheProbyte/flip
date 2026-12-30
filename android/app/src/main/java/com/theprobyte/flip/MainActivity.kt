@@ -38,7 +38,7 @@ class MainActivity : Activity() {
         useFastestScreenMode()
 
         web = WebView(this).apply {
-            setBackgroundColor(Color.rgb(0x17, 0x32, 0x4d))
+            setBackgroundColor(Color.rgb(0x0f, 0x6a, 0x94))
             isVerticalScrollBarEnabled = false
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isHapticFeedbackEnabled = false

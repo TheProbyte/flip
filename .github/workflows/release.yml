@@ -1,9 +1,8 @@
-# Publishes a version when version.properties changes on main. Does nothing if it's already out.
+# Publishes the version in version.properties on every push to main. Does nothing if it's already out.
 name: Release
 on:
   push:
     branches: [main]
-    paths: [version.properties]
   workflow_dispatch:
 permissions:
   contents: write

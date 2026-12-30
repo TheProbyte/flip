@@ -289,7 +289,7 @@ describe('swing', () => {
     expect(thrown(0.3, (p) => (p > 0.6 ? -60 : 0), undefined, 0.6)).toBeLessThan(-0.9);
   });
   it('a flip is never lost: holding early while coming down from a flip', () => {
-    for (const early of [0.9, 0.7, 0.5, 0.3]) {
+    for (const early of [1.1, 1, 0.9, 0.8, 0.7, 0.5, 0.3]) {
       const sim = new Trampoline({ ...DEFAULTS });
       Object.assign(sim, { vy: -7, jumpHeight: 5, y: 1.2 });
       let stage = 0, spin = 0, let_go = false;
@@ -529,5 +529,46 @@ describe('off axis', () => {
     expect(throwOne(70, 62)).toBe('B-twist');
     expect(throwOne(-70, -62)).toBe('Gainer layout');
     for (const arc of [-38, -20, 0, 20, 38]) expect(throwOne(-70, arc)).toBe('Back layout');
+  });
+});
+
+describe('choosing a height', () => {
+  /** Bounces from `h` with this thumb path at the lights, `n` times. Returns the height each jump left at. */
+  const heights = (h: number, dx: number, dy: number, n = 1, at = 0.57) => {
+    const s = new Trampoline({ ...DEFAULTS }), out: number[] = [], calls: string[] = [];
+    Object.assign(s, { jumpHeight: h, vy: -Math.sqrt(2 * DEFAULTS.gravity * h), y: 1.4 });
+    let since = 0;
+    for (let i = 0; i < 9000 && out.length < n; i++) {
+      since = s.phase === 'bed' && s.bedProgress >= at ? since + STEP : 0;
+      const k = Math.min(1, since / 0.05), swiping = dx || dy;
+      s.step({ down: s.phase === 'bed' && (swiping ? since < 0.08 : !since), dx: dx * k, dy: dy * k });
+      for (const e of s.events.splice(0)) {
+        if (e.type === 'launch') out.push(e.height);
+        if (e.type === 'timing') calls.push(e.call);
+      }
+    }
+    return { out, calls, spin: (s as unknown as { momentum: number }).momentum };
+  };
+  it('swiping straight down soaks the bounce up, from any height and at any moment', () => {
+    expect(heights(12, 0, 60, 2).out[1]).toBeLessThan(2.6);
+    for (const at of [0.1, 0.4, 0.57, 0.8]) {
+      const low = heights(6, 0, 60, 1, at);
+      expect(low.out[0]).toBeLessThan(3);
+      expect(low.calls).toEqual(['soft']);
+      expect(Math.abs(low.spin)).toBeLessThan(0.1);
+    }
+    expect(heights(2, 0, 60).out[0]).toBeLessThanOrEqual(2.01); // already low: no higher
+  });
+  it('an ordinary flip holds the height, a long swipe climbs, and so does a plain bounce', () => {
+    const flip = heights(5, -65, 0).out[0], long = heights(5, -120, 0).out[0], plain = heights(5, 0, 0).out[0], up = heights(5, 0, -60).out[0];
+    expect(flip).toBeGreaterThan(4.9);
+    expect(flip).toBeLessThan(5.2);
+    expect(long).toBeGreaterThan(5.3);
+    expect(plain).toBeGreaterThan(5.3);
+    expect(up).toBeGreaterThan(plain + 0.2);
+  });
+  it('a wobbly thumb does not soak the bounce by accident', () => {
+    expect(heights(6, 8, 22).out[0]).toBeGreaterThan(5);
+    expect(heights(6, -70, 40).calls).toEqual(['perfect']);
   });
 });

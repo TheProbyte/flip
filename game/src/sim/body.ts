@@ -10,40 +10,48 @@ export interface Pose {
   spine: number;
   split: number; // one leg forward, the other back
   look: number; // head: forward to the chin, or back
+  swing: number; // left arm this much higher, right arm lower
+  kick: number; // right knee this much more bent, left less
+  wide: number; // arms: 0 swinging front to back, 1 straight out to the sides
+  point: number; // toes: 0 flat for the bed, 1 pointed
 }
+
+/** A pose with anything not mentioned left at rest. */
+export const pose = (p: Partial<Pose>): Pose => ({ hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0, look: 0, swing: 0, kick: 0, wide: 0, point: 0, ...p });
 
 export const POSES = {
   // Reaching up, ready to land. Everything else is measured against this one.
-  open: { hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0, look: 0.12 },
-  tuck: { hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0, look: 0.35 },
-  pike: { hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3 },
-  twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0 }, // wrapped up tight: fast
-  twistWide: { hip: 0.05, knee: 0.05, shoulder: 1.45, elbow: 0.7, spine: -0.03, split: 0.05, look: 0 }, // arms out: slow
-  stall: { hip: -0.2, knee: 0.12, shoulder: 1.75, elbow: 0.08, spine: -0.22, split: 0.05, look: -0.35 }, // hung open mid-air
-  arch: { hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06, look: -0.38 }, // back layout
-  hollow: { hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05, look: 0.25 }, // front layout
+  open: pose({ hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0, look: 0.12 }),
+  tuck: pose({ hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0, look: 0.35, point: 1 }),
+  pike: pose({ hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3, point: 1 }),
+  twist: pose({ hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0, swing: 0.15, point: 1 }), // wrapped up tight: fast
+  twistWide: pose({ hip: 0.05, knee: 0.05, shoulder: 1.45, elbow: 0.7, spine: -0.03, split: 0.05, look: 0, swing: 0.45, wide: 0.6, point: 1 }), // arms out: slow
+  stall: pose({ wide: 0.45, hip: -0.2, knee: 0.12, shoulder: 1.75, elbow: 0.08, spine: -0.22, split: 0.05, look: -0.35, point: 1 }), // hung open mid-air
+  arch: pose({ hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06, look: -0.38, point: 1 }), // back layout
+  hollow: pose({ hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05, look: 0.25, point: 1 }), // front layout
   // The throw into a flip: arms up and back, or tall and then shot forward.
-  setBack: { hip: -0.2, knee: 0.1, shoulder: 3.25, elbow: 0.1, spine: -0.24, split: 0, look: -0.5 },
-  reachUp: { hip: 0, knee: 0.05, shoulder: 3.05, elbow: 0.12, spine: -0.1, split: 0, look: -0.2 }, // tall, before a front
-  setFront: { hip: 0.55, knee: 0.08, shoulder: 1.3, elbow: 0.04, spine: 0.5, split: 0, look: 0.4 }, // then the arms shoot forward
+  setBack: pose({ hip: -0.2, knee: 0.1, shoulder: 3.25, elbow: 0.1, spine: -0.24, split: 0, look: -0.5, point: 1 }),
+  reachUp: pose({ hip: 0, knee: 0.05, shoulder: 3.05, elbow: 0.12, spine: -0.1, split: 0, look: -0.2, point: 1 }), // tall, before a front
+  setFront: pose({ hip: 0.55, knee: 0.08, shoulder: 1.3, elbow: 0.04, spine: 0.5, split: 0, look: 0.4, point: 1 }), // then the arms shoot forward
   // Coming down with the arms back, ready to swing.
-  ready: { hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0, look: 0.3 },
-  // Off axis and one-legged: wrapped loosely with the legs apart, and the kick into a gainer or a webster.
-  cork: { hip: 0.12, knee: 0.3, shoulder: 1.05, elbow: 1.7, spine: -0.1, split: 0.4, look: -0.3 },
-  gainer: { hip: 0.25, knee: 0.22, shoulder: 2.5, elbow: 0.2, spine: -0.24, split: 0.85, look: -0.5 },
-  webster: { hip: 0.3, knee: 0.3, shoulder: 0.9, elbow: 0.3, spine: 0.35, split: 0.95, look: 0.3 },
-  heels: { hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0, look: -0.3 }, // a kaboom's kick into the bed
-  sides: { hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08, look: 0.2 }, // coming down from a jump
-  stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0, look: 0 },
-  crouch: { hip: 1.1, knee: 1.35, shoulder: -0.95, elbow: 0.35, spine: 0.5, split: 0, look: 0.15 },
-  seat: { hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0, look: 0 },
-  onBack: { hip: 0.75, knee: 0.25, shoulder: 1.35, elbow: 0.2, spine: 0.12, split: 0, look: 0.25 },
-  onFront: { hip: -0.12, knee: 0.5, shoulder: 2.3, elbow: 0.9, spine: -0.18, split: 0, look: -0.45 },
+  ready: pose({ hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0, look: 0.3 }),
+  // The arms sweep low past the hips before a slanted throw, one knee already lifting.
+  sweep: pose({ hip: 0.55, knee: 0.6, shoulder: 0.35, elbow: 0.15, spine: 0.12, split: 0.45, look: 0.1, swing: -0.5, kick: -0.3 }),
+  meet: pose({ wide: 0.3, hip: 0.26, knee: 0.3, shoulder: 2.2, elbow: 0.25, spine: 0.02, look: 0.4 }), // soft knees, eyes on the bed
+  heels: pose({ hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0, look: -0.3 }), // a kaboom's kick into the bed
+  sides: pose({ wide: 0.4, hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08, look: 0.2 }), // coming down from a jump
+  stand: pose({ hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0, look: 0 }),
+  crouch: pose({ hip: 1.1, knee: 1.35, shoulder: -0.95, elbow: 0.35, spine: 0.5, split: 0, look: 0.15 }),
+  seat: pose({ hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0, look: 0 }),
+  onBack: pose({ hip: 0.75, knee: 0.25, shoulder: 1.35, elbow: 0.2, spine: 0.12, split: 0, look: 0.25 }),
+  onFront: pose({ hip: -0.12, knee: 0.5, shoulder: 2.3, elbow: 0.9, spine: -0.18, split: 0, look: -0.45 }),
 } satisfies Record<string, Pose>;
 
-const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'look'] as const;
+const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'look', 'swing', 'kick', 'wide', 'point'] as const;
 /** Arms trail a little behind the body, which keeps the movement loose. */
-const PACE: Pose = { hip: 1, knee: 1.1, shoulder: 0.72, elbow: 0.8, spine: 1.15, split: 0.9, look: 0.6 };
+const PACE: Pose = { hip: 1, knee: 1.1, shoulder: 0.72, elbow: 0.8, spine: 1.15, split: 0.9, look: 0.6, swing: 0.7, kick: 1, wide: 0.75, point: 0.8 };
+/** Arms and head carry on a touch past where they are going, then settle. */
+const LOOSE: Partial<Pose> = { shoulder: 1.45, elbow: 1.5, look: 1.5, swing: 1.4 };
 
 export function mixPose(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
@@ -58,13 +66,13 @@ export function easePose(a: Pose, b: Pose, amount: number, armPace = PACE.should
   return out;
 }
 
-export const STILL: Pose = { hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0, look: 0 };
+export const STILL: Pose = pose({});
 
 /** Like `easePose` but with weight: joints pick up speed and slow down instead of jerking. Changes both poses. */
 export function springPose(a: Pose, vel: Pose, b: Pose, speed: number, dt: number, armPace = PACE.shoulder): void {
   for (const k of KEYS) {
     const w = 2 * speed * (k === 'shoulder' ? armPace : PACE[k]);
-    vel[k] += ((b[k] - a[k]) * w * w - 2 * w * vel[k]) * dt;
+    vel[k] += ((b[k] - a[k]) * w * w - (LOOSE[k] ?? 2) * w * vel[k]) * dt;
     a[k] += vel[k] * dt;
   }
 }
@@ -90,6 +98,7 @@ interface Shape {
   comUp: number;
   comFwd: number;
   inertia: number;
+  wide: number;
 }
 
 const along = (o: P, angle: number, len: number): P => [
@@ -105,9 +114,10 @@ export function shapeOf(p: Pose): Shape {
   const limbs = (side: number): Limbs => {
     const leg = Math.PI - p.hip - p.split * side;
     const knee = along(pelvis, leg, 0.43);
-    const ankle = along(knee, leg + p.knee, 0.42);
-    const toe = along(ankle, leg + p.knee - 0.9, 0.14);
-    const arm = Math.PI + p.spine - p.shoulder + p.split * side * 0.55; // arms swing opposite the legs
+    const bend = Math.max(0, p.knee - p.kick * side);
+    const ankle = along(knee, leg + bend, 0.42);
+    const toe = along(ankle, leg + bend - 0.9 + 0.62 * p.point, 0.14);
+    const arm = Math.PI + p.spine - p.shoulder + p.split * side * 0.55 - p.swing * side; // arms swing opposite the legs
     const elbow = along(neck, arm, 0.28);
     return { knee, ankle, toe, elbow, hand: along(elbow, arm - p.elbow, 0.27) };
   };
@@ -132,7 +142,7 @@ export function shapeOf(p: Pose): Shape {
     const len2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
     inertia += w * (du * du + df * df + len2 / 12);
   }
-  return { pelvis, neck, head, left, right, comUp: up, comFwd: fwd, inertia };
+  return { pelvis, neck, head, left, right, comUp: up, comFwd: fwd, inertia, wide: p.wide };
 }
 
 const OPEN_INERTIA = shapeOf(POSES.open).inertia;
@@ -176,12 +186,16 @@ export function placeJoints(s: Shape, x: number, y: number, angle: number, twist
     return { x: x + v[0], y: y + v[1] };
   };
   const h = HIP_HALF, sh = SHOULDER_HALF;
+  // Opening the arms sideways shortens them from the side and spreads them toward and away from us.
+  const open = Math.max(0, Math.min(1, s.wide)) * 1.45, inwards = Math.cos(open), out = Math.sin(open);
+  const arm = (p: P, reach: number, side: number): Vec =>
+    put([s.neck[0] + (p[0] - s.neck[0]) * inwards, s.neck[1] + (p[1] - s.neck[1]) * inwards], side * (sh + out * reach));
   return {
     pelvis: put(s.pelvis, 0), neck: put(s.neck, 0), head: put(s.head, 0),
     kneeL: put(s.left.knee, -h), ankleL: put(s.left.ankle, -h), toeL: put(s.left.toe, -h),
-    elbowL: put(s.left.elbow, -sh), handL: put(s.left.hand, -sh),
+    elbowL: arm(s.left.elbow, 0.27, -1), handL: arm(s.left.hand, 0.5, -1),
     kneeR: put(s.right.knee, h), ankleR: put(s.right.ankle, h), toeR: put(s.right.toe, h),
-    elbowR: put(s.right.elbow, sh), handR: put(s.right.hand, sh),
+    elbowR: arm(s.right.elbow, 0.27, 1), handR: arm(s.right.hand, 0.5, 1),
   };
 }
 

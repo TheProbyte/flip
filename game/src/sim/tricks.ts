@@ -1,6 +1,7 @@
+import type { Style } from './moves';
+
 /** What touched the bed. */
 export type Surface = 'feet' | 'seat' | 'back' | 'front';
-export type Style = 'cork' | 'gainer';
 export type AirShape = 'tuck' | 'pike' | 'layout';
 
 export interface TrickInput {

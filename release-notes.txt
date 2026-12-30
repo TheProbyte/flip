@@ -1,4 +1,6 @@
-New: corks. Swipe back and down at a slant to tip off axis. The first twist comes with it; slide sideways for a double or triple cork
-New: B-twists. The same slant, forward
-New: gainers and websters. Slant the swipe up instead to kick one leg through
-15 new tricks in the book, each one played out with the thumb that does it
+You choose your height now. Swipe straight down as you land to stay low, straight up to go higher
+Flips hold the height you have instead of always climbing. Plain bounces and extra long swipes still climb
+Low single flips are much easier to land
+All new movement: corks, B-twists, gainers and websters kick a leg through, swing the arms and wrap in with a foot up
+Arms and legs now move separately, toes point, and the body gets ready before landing instead of freezing
+Fixed: holding early after a flip could tuck again and flop

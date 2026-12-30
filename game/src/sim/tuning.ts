@@ -24,6 +24,11 @@ export const DEFAULTS = {
   minHeight: 1.3, // m, the gentle idle bounce
   startHeight: 2.1, // where a new game starts, and the least you come back with after a flop
   recoverHeight: 3.2, // the most you come back with, so a flop costs you the climb
+  flipLift: 0.2, // share of that a flip gets with an ordinary swipe, so flipping holds your height
+  flipHeight: 2.5, // a flip always gets at least this much room
+  lowSpin: 0.9, // share of a flip an open body can turn in a low jump
+  soak: 0.42, // height kept when the bounce is soaked up
+  lowHeight: 2.3, // and the least it leaves
   maxHeight: 26,
   sweetSpot: 0.57, // where in the bounce to let go: 0 touch, 0.5 lowest, 1 take-off
   perfect: 0.115, // how far either side of that is perfect

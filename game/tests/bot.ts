@@ -22,7 +22,7 @@ export function play(seconds: number, plan: Plan, errorMs: number, seed = 7, tun
   const rand = rng(seed);
   const jitter = () => ((rand() + rand() + rand()) / 1.5 - 1) * (errorMs / 1000);
   const lands: Land[] = [];
-  const calls = { perfect: 0, good: 0, early: 0, late: 0 };
+  const calls = { perfect: 0, good: 0, early: 0, late: 0, soft: 0 };
   let t = 0, press = 0.02, letGoBed = 0, letGoAir = -1, down = false, dx = 0, dy = 0, airPress = 0.25;
   let bedTime = 0, prev = sim.phase, launchTwist = 0;
   let bounced = false; // the first fall is just a fall

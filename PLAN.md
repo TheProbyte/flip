@@ -27,6 +27,8 @@ Portrait, one thumb, anywhere on the screen.
 | On the bed | Swipe extra far | A bigger throw, enough for a double layout |
 | On the bed | Swipe back or forward and down at a slant | Tip off axis: a cork or a B-twist, with its first twist thrown in |
 | On the bed | Swipe back or forward and up at a slant | Kick one leg through: a gainer or a webster |
+| On the bed | Swipe straight down | Soak the bounce up and stay low |
+| On the bed | Swipe straight up | Push for a higher jump |
 | On the bed | Slide a little and let go | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
 | In the air | Hold and slide down | Pike. Hold a pike to the bed for a seat drop |
@@ -38,7 +40,7 @@ Portrait, one thumb, anywhere on the screen.
 
 **Learning the timing.** The bed glows softly when opening up *now* would land you on your feet. It can be switched off.
 
-**Height is the progress.** Clean landings carry you from the garden, past the treetops, through the clouds and up to the stars. Each layer has its own palette, sound and passers-by (birds, kites, a balloon, satellites).
+**Height is the progress.** A normal flip holds the height you have; plain bounces and long swipes climb; a swipe straight down brings you low again. Climbing carries you from the garden, past the treetops, through the clouds and up to the stars. Each layer has its own palette, sound and passers-by (birds, kites, a balloon, satellites).
 
 **Things to come back for**
 - **Trick book:** each trick plays in the real physics with the thumb shown, and fills in as you land things, using real names, built from where in the flip the twist happened (Full-in, Full-out, Half-in half-out, Barani-out) and what you started from (Ball-out, Cody, Kaboom).
@@ -110,8 +112,9 @@ Each step ends in an APK you can install.
 5. **0.5 Twist (built).** From playing 0.4: twist speed by thumb, swipes that are never lost, Coca-Cola and Frydolph, easier kabooms and codys, a slower climb back after a flop, mountains and balloons.
 6. **0.6 Trick book (built).** Every trick played out with the thumb that does it, a line of three tricks each day, outfits and trampolines to earn, a long swipe for a bigger throw.
 7. **0.7 Off axis (built).** Corks, B-twists, gainers and websters, thrown by slanting the swipe.
-8. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-9. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+8. **0.8 Movement (built).** From playing 0.7: every throw choreographed with its own arms, legs and toes, and height you choose.
+9. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+10. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

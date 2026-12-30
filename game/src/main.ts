@@ -39,6 +39,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
   { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
+  { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
 ];
 
 function applySettings(): void {
@@ -129,7 +130,7 @@ function endCombo(title: string): void {
 
 /** Says how the release was, right at the trampoline where the eyes are. */
 function callTiming(call: Timing, row: number): void {
-  timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late' }[call];
+  timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late', soft: 'Soft' }[call];
   timing.className = call;
   timingShown = performance.now();
   void timing.offsetWidth;

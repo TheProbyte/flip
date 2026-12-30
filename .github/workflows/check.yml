@@ -3,6 +3,9 @@ on:
   push:
     branches-ignore: [main]
   pull_request:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -21,6 +24,8 @@ jobs:
   device:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd # avdmanager and the emulator otherwise disagree on where this is
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,10 +39,12 @@ jobs:
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
           image="system-images;android-34;default;x86_64"
           (yes || true) | $tools/sdkmanager emulator "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | $tools/avdmanager create avd -n t -k "$image" -d pixel_5
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          sleep 10; cat emulator.log; kill -0 $!
       - run: npm ci && npm run build
         working-directory: game
       - name: Build version 1, version 2 and a release build with a throwaway key
@@ -57,6 +64,8 @@ jobs:
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global hide_error_dialogs 1
           node scripts/device-test.mjs v1.apk v2.apk android/app/build/outputs/apk/release/app-release.apk shots
+      - if: failure()
+        run: tail -40 emulator.log
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: device-shots, path: shots, if-no-files-found: ignore }

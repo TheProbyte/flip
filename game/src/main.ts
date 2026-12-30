@@ -27,7 +27,7 @@ const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
 const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
 
-const threw = $('#threw'), pad = $('#pad'), coach = $('#coach');
+const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), coach = $('#coach');
 
 let playing = false;
 let combo: string[] = [];
@@ -45,7 +45,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
-  { text: 'Coming down high, swipe down and then across: the height turns into a fast flip', done: (e) => e.type === 'launch' && e.fast },
+  { text: 'Coming down high, curve your swipe down and then across. The height turns into a fast flip', done: (e) => e.type === 'launch' && e.fast },
   { text: 'Tucked? Slide up while you hold to squeeze tight and spin faster', done: (e) => e.type === 'land' && e.tight && e.grade !== 'flop' },
 ];
 
@@ -210,7 +210,6 @@ function handle(e: GameEvent): void {
   if (e.type === 'slam' && playing) {
     sound.slam(e.force);
     buzz(12 + 25 * e.force);
-    scene.slam(e.force * 0.6, sim.drawJoints());
     scene.bump(0.1 * e.force);
   }
   if (e.type === 'kick') { sound.kick(); buzz(6); }
@@ -347,13 +346,25 @@ showHint();
 applySettings();
 checkLooks();
 
+let spotWas = '';
+/** Marks the thumb's middle, the place to slide back to for a tuck, and what each way from it does. */
+function showSpot(): void {
+  const from = save.guides ? input.origin : null, t = from && sim.thumb;
+  const kind = !t ? '' : t.now || 'still';
+  if (t) spot.style.transform = `translate(${from!.x + t.x}px, ${from!.y + t.y}px)`;
+  if (kind === spotWas) return;
+  spotWas = kind;
+  spot.className = kind && `show ${kind}`;
+}
+
 let threwWas = '', threwAt = 0, padWas = '';
 /** Says what each swipe was taken as, marks where the other thumb goes, and keeps the steps in time. */
 function showMoves(): void {
   const { phase } = sim, now = performance.now();
+  showSpot();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const word = !save.guides || phase === 'flop' ? '' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const word = !save.guides || phase === 'flop' ? '' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   if (word && word !== threwWas) {
     threw.textContent = word;
     threw.classList.add('show');

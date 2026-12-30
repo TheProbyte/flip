@@ -79,10 +79,10 @@ export class Book extends Panel {
       [{ icon: 'swipe', way: [-1, 1] }, 'Swipe slanting down', 'Backwards a cork, forwards a B-twist'],
       [{ icon: 'swipe', way: [-1, -1] }, 'Swipe slanting up', 'Backwards a gainer, forwards a webster'],
       [{ icon: 'low' }, 'Swipe straight down', 'Stay low, and your next flip spins faster. Straight up jumps higher'],
-      [{ icon: 'whip' }, 'Swipe down, then across', 'A low, fast flip. The higher you came from, the faster it spins'],
+      [{ icon: 'whip' }, 'Curve down, then across', 'One smooth swipe for a low, fast flip. The higher you came from, the faster it spins'],
       [{ icon: 'down' }, 'Hold in the air', 'Loose tuck. Let go when you see Single or Double'],
       [{ icon: 'body' }, 'Slide up while tucked', 'Tight tuck. Spins about a third faster'],
-      [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster'],
+      [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster. Back inside the ring tucks again'],
       [{ icon: 'low' }, 'Slide down in the air', 'Pike'],
     ];
     const OTHER: typeof MOVES = [

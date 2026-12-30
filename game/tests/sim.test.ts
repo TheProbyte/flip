@@ -438,6 +438,34 @@ describe('spin', () => {
     expect(usual.events.some((e) => e.type === 'launch' && e.fast)).toBe(false);
   });
 
+  it('a curved swipe down and across counts however round the corner and whenever it starts, and straight slants stay corks', () => {
+    /** The thumb goes down `lead` s before landing and draws `path` from `at` s after it, in `len` s. */
+    const throwIt = (path: (u: number) => [number, number], at: number, len: number) => {
+      const sim = new Trampoline({ ...DEFAULTS });
+      Object.assign(sim, { vy: -9, jumpHeight: 8, y: 4 });
+      let since = -1;
+      for (let i = 0; i < 1200; i++) {
+        const g = DEFAULTS.gravity;
+        if (sim.phase === 'bed' && since < 0) since = 0;
+        const t = since >= 0 ? since : -(sim.vy + Math.sqrt(Math.max(0, sim.vy ** 2 + 2 * g * sim.height))) / g;
+        const [x, y] = path(clamp01((t - at) / len));
+        sim.step({ down: t > -0.35, dx: -x, dy: y });
+        if (since >= 0) since += STEP;
+        if (sim.events.splice(0).some((e) => e.type === 'launch')) return sim.thrown;
+      }
+      return '';
+    };
+    const bend = (round: number) => (u: number): [number, number] => {
+      const a = (u * Math.PI) / 2, sharp = u < 0.45 ? [0, (60 * u) / 0.45] : [(80 * (u - 0.45)) / 0.55, 60];
+      return [sharp[0] * (1 - round) + 80 * (1 - Math.cos(a)) * round, sharp[1] * (1 - round) + 60 * Math.sin(a) * round];
+    };
+    for (const round of [0, 0.5, 1]) for (const at of [-0.15, -0.05, 0.05, 0.15]) for (const len of [0.18, 0.28]) expect([round, at, len, throwIt(bend(round), at, len)]).toEqual([round, at, len, 'Fast back']);
+    for (const deg of [40, 45, 50]) for (const at of [-0.1, 0.1]) {
+      const r = (deg * Math.PI) / 180;
+      expect([deg, at, throwIt((u) => [95 * Math.cos(r) * u, 95 * Math.sin(r) * u], at, 0.2)]).toEqual([deg, at, 'Cork']);
+    }
+  });
+
   it('staying low saves the height for the next flip, and only the next one', () => {
     const { sim, events } = jump(9, (p) => [0, clamp01((p - 0.1) / 0.2) * 60]);
     expect(events.some((e) => e.type === 'timing' && e.loaded)).toBe(true);

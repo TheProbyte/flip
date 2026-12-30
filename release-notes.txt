@@ -1,6 +1,6 @@
-Come down high, swipe down and then across: the height turns into a low, really fast flip
-Or stay low once, and the next flip gets that speed
-Quick arms on a Perfect throw a faster flip
-Two tucks: hold for loose, slide up while holding for tight and about a third faster
-Brutal crashes: a freeze, a deep slam, thrown back up, hats flying off. Tap to get up sooner
-Scorpion, Face plant, Lawn dart and more: every bad landing has a name
+Down then across works now: any curved swipe counts, even if you start it before you land
+A ring shows where your thumb's middle is, so you can twist and slide back to tuck
+It labels what each way does: twist, tight and pike
+Crashes: no more burst, just a heavier ragdoll that folds, tumbles and smacks the frame
+New tuck animations: hands hold the shins, and a tight tuck is a proper ball
+Swiping straight down to stay low also works before you touch the bed

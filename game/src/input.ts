@@ -64,6 +64,11 @@ export class Input {
     addEventListener('keyup', (e) => this.key(e, false));
   }
 
+  /** Where on the screen the thumb went down, while it is down. */
+  get origin(): { x: number; y: number } | null {
+    return this.main && { x: this.main.startX, y: this.main.startY };
+  }
+
   /** The side of the screen for the other thumb: 1 right, -1 left. It is wherever the first one isn't. */
   get otherSide(): number {
     return (this.home < 0 ? innerWidth : this.home) > innerWidth / 2 ? -1 : 1;

@@ -20,11 +20,22 @@ export interface Pose {
 /** A pose with anything not mentioned left at rest. */
 export const pose = (p: Partial<Pose>): Pose => ({ hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0, look: 0, swing: 0, kick: 0, wide: 0, point: 0, apart: 0, ...p });
 
+/** Bends the arms so the hands hold the shins, `t` of the way from knee to ankle. */
+function grip(p: Partial<Pose>, t: number): Pose {
+  const q = pose(p), leg = Math.PI - q.hip, shin = leg + q.knee, UPPER = 0.28, LOWER = 0.31; // the hand reaches a little past the wrist
+  const up = Math.cos(leg) * 0.43 + Math.cos(shin) * 0.42 * t + Math.sin(shin) * 0.02 - Math.cos(q.spine) * 0.5;
+  const fwd = Math.sin(leg) * 0.43 + Math.sin(shin) * 0.42 * t + 0.05 - Math.sin(q.spine) * 0.5;
+  const d = Math.min(UPPER + LOWER - 0.01, Math.hypot(up, fwd));
+  const corner = (a: number, b: number, c: number) => Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - c * c) / (2 * a * b))));
+  const aim = Math.atan2(fwd, up) + corner(UPPER, d, LOWER); // elbows back, by the ribs
+  return { ...q, shoulder: Math.PI + q.spine - aim, elbow: Math.PI - corner(UPPER, LOWER, d) };
+}
+
 export const POSES = {
   // Reaching up, ready to land. Everything else is measured against this one.
   open: pose({ hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0, look: 0.12 }),
-  tuck: pose({ hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0, look: 0.35, point: 1 }),
-  tight: pose({ hip: 2.62, knee: 2.62, shoulder: 0.42, elbow: 1.6, spine: 0.92, split: 0, look: 0.75, point: 1 }), // squeezed into a ball
+  tuck: grip({ hip: 2.08, knee: 2.05, spine: 0.4, look: 0.3, point: 1 }, 0.3), // loose: knees up, hands on the shins
+  tight: grip({ hip: 2.53, knee: 2.68, spine: 0.52, look: 0.8, point: 1 }, 0.55), // pulled into a ball: heels to the seat, chin in
   pike: pose({ hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3, point: 1 }),
   twist: pose({ hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0, swing: 0.15, point: 1 }), // wrapped up tight: fast
   twistWide: pose({ hip: 0.02, knee: 0.03, shoulder: 0.42, elbow: 0.25, spine: -0.03, split: 0.02, look: -0.05, swing: 0.2, wide: 0.15, point: 1 }), // arms long at the sides: slow

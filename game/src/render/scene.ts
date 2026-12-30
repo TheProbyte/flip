@@ -65,7 +65,6 @@ export class Scene {
   private lift = 0; // the body's thickness: keeps skin on top of the mat instead of in it
   private called: { at: number; age: number; call: Timing } | null = null; // where the lights stopped
   private punch = 0; // how far the view has jumped in on a crash
-  private hits: { x: number; age: number; force: number; turn: number }[] = [];
   private cap: { x: number; y: number; vx: number; vy: number; a: number; va: number } | null = null; // the hat, once it has come off
   private sparks: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
 
@@ -155,7 +154,6 @@ export class Scene {
       .map((k) => ({ u: Math.max(-0.97, Math.min(0.97, now.joints[k].x / (BED_R * MAT_U))), deep: (k === 'head' ? 0.2 : 0.07) - now.joints[k].y * 1.05 }));
     this.bed(sim.x, sag, sim.surface, Math.max(0, now.y - 1));
     this.trail();
-    this.drawHits(dt);
     if (sim.phase === 'air') this.rush(sim, now.y);
     if (sim.phase !== 'flop') this.figure.bare = this.figure.dazed = false;
     c.save();
@@ -680,59 +678,16 @@ export class Scene {
     }
   }
 
-  /** A bad landing: a burst where it hit, the view jumps in, petals and the hat go flying. */
+  /** A bad landing: the view jumps in and shakes, and the hat goes flying. */
   crash(force: number, at: Joints, vx: number): void {
     this.punch = force;
     this.bump(0.1 + 0.28 * force);
     this.figure.dazed = true;
-    this.slam(force, at);
-    this.puff(1);
-    if (force > 0.5) this.puff(force);
     if (this.figure.loose && force > 0.45) {
       this.figure.bare = true;
       const way = Math.sign(at.head.x - at.pelvis.x) || 1;
       this.cap = { x: at.head.x, y: Math.max(0.1, at.head.y), vx: vx + way * (0.5 + 0.5 * force), vy: 3.6 + 2 * force, a: 0, va: way * (5 + 5 * force) };
     }
-  }
-
-  /** The body hits the bed again. */
-  slam(force: number, at: Joints): void {
-    const low = [...JOINTS].sort((a, b) => at[a].y - at[b].y).slice(0, 4), x = low.reduce((n, k) => n + at[k].x / 4, 0);
-    this.hits.push({ x, age: 0, force, turn: this.time * 7 });
-    for (let i = 0; i < 6 + 14 * force; i++) {
-      const a = Math.PI * (0.1 + 0.8 * Math.random()), v = (2 + Math.random() * 4) * (0.5 + force);
-      this.sparks.push({ x: x + Math.cos(a) * 0.2, y: 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0 });
-    }
-  }
-
-  /** A jagged burst, and a ring running out over the mat. */
-  private drawHits(dt: number): void {
-    const { c } = this;
-    for (const q of this.hits) {
-      q.age += dt;
-      const t = q.age / (0.1 + 0.12 * q.force), ring = q.age / 0.5;
-      if (ring < 1) {
-        c.globalAlpha = (1 - ring) * 0.8;
-        c.strokeStyle = '#fff6e0';
-        c.lineWidth = 0.06 * (1 - ring) * q.force + 0.01;
-        c.beginPath();
-        c.ellipse(q.x * (1 - ring), 0, 0.3 + 1.1 * ring, (0.3 + 1.1 * ring) * 0.15, 0, 0, 7);
-        c.stroke();
-        c.globalAlpha = 1;
-      }
-      if (t >= 1) continue;
-      for (const [color, size] of [['#ff6b57', 1], ['#ffd36b', 0.74], ['#fffaf0', 0.46]] as const) {
-        const r = (0.45 + 0.75 * q.force) * size * (0.55 + 0.45 * Math.sqrt(t)) * (1 - t ** 4 * 0.6);
-        c.fillStyle = color;
-        c.beginPath();
-        for (let i = 0; i < 22; i++) {
-          const a = q.turn + (i * Math.PI) / 11, l = r * (i % 2 ? 0.52 : 0.85 + 0.3 * Math.abs(Math.sin(i * 2.7 + q.turn)));
-          c.lineTo(q.x + Math.cos(a) * l, 0.12 + Math.sin(a) * l);
-        }
-        c.fill();
-      }
-    }
-    this.hits = this.hits.filter((q) => q.age < 0.5);
   }
 
   /** The hat tumbles off, bounces on the bed, and is back on the head when the jumper gets up. */

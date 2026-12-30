@@ -11,9 +11,14 @@ const LENGTH: Partial<Record<JointName, number>> = {
   toeL: 0.14, toeR: 0.14, elbowL: 0.28, elbowR: 0.28, handL: 0.27, handR: 0.27,
 };
 const KEEP_APART: [JointName, JointName, number][] = [
-  ['pelvis', 'head', 0.58], ['neck', 'kneeL', 0.42], ['neck', 'kneeR', 0.42],
-  ['pelvis', 'ankleL', 0.4], ['pelvis', 'ankleR', 0.4], ['kneeL', 'toeL', 0.42], ['kneeR', 'toeR', 0.42],
+  ['pelvis', 'head', 0.5], ['neck', 'kneeL', 0.34], ['neck', 'kneeR', 0.34], ['head', 'kneeL', 0.2], ['head', 'kneeR', 0.2],
+  ['pelvis', 'ankleL', 0.27], ['pelvis', 'ankleR', 0.27], ['kneeL', 'toeL', 0.38], ['kneeR', 'toeR', 0.38],
 ];
+/** Weight of each part. The hips and chest carry on through whatever has already stopped, so arms buckle and the body folds. */
+const MASS: Record<JointName, number> = {
+  pelvis: 7, neck: 6, head: 2.2, kneeL: 2, kneeR: 2, ankleL: 1, ankleR: 1, toeL: 0.5, toeR: 0.5, elbowL: 0.8, elbowR: 0.8, handL: 0.5, handR: 0.5,
+};
+const FRAME = 1.42; // m from the middle to the padded frame, which doesn't give
 
 /** A floppy body for bad landings. Bounces on the bed until the jumper gets it together. */
 export class Ragdoll {
@@ -23,9 +28,12 @@ export class Ragdoll {
   sag = 0;
   /** m/s of a fresh hit on the bed this step, or 0. */
   hit = 0;
+  /** s since it came down again after being thrown up. */
+  downFor = 0;
   private prev: Joints;
   private thrown = false;
   private way: number;
+  private quiet = 0; // s since the last hit
   private clear = 0; // s since anything touched the bed
 
   constructor(from: Joints, vx: number, vy: number, spin: number, cx: number, cy: number, dt: number, readonly force: number) {
@@ -36,7 +44,8 @@ export class Ragdoll {
       const p = from[k];
       this.joints[k] = { ...p };
       // The whole fall and the rotation carry on into it, and loose ends whip round furthest.
-      const v = { x: vx + spin * (p.y - cy) * 0.85, y: vy - spin * (p.x - cx) * 0.85 };
+      const whip = MASS[k] > 2 ? 1 : 1.35;
+      const v = { x: vx + spin * (p.y - cy) * whip, y: vy - spin * (p.x - cx) * whip };
       this.prev[k] = { x: p.x - v.x * dt, y: p.y - v.y * dt };
     }
   }
@@ -45,6 +54,7 @@ export class Ragdoll {
     this.time += dt;
     const clear = this.clear, fall = -this.velocityY(dt);
     this.sag = this.hit = 0;
+    if (this.downFor) this.downFor += dt;
     for (const k of JOINTS) {
       const p = this.joints[k], q = this.prev[k];
       let vx = (p.x - q.x) * 0.9992;
@@ -62,18 +72,27 @@ export class Ragdoll {
         }
         // Thrown back up, but never so far that getting up takes for ever.
         vy *= vy > (3 + 2.6 * this.force) * dt ? 0.95 : vy > 0 ? 0.99 : 0.996;
-        vx *= 0.985;
+        vx *= this.thrown ? 0.98 : 0.93; // the first hit digs in and holds
       }
-      const ax = -Math.sign(p.x) * Math.max(0, Math.abs(p.x) - 0.9) * 14; // stay over the bed
+      if (Math.abs(p.x) > FRAME && p.y < 0.05 && vy < 0) { // smack on to the pads
+        if (vy < -1.5 * dt) this.hit = Math.max(this.hit, -vy / dt);
+        vy *= -0.2;
+        vx *= 0.7;
+      }
+      const ax = -Math.sign(p.x) * Math.max(0, Math.abs(p.x) - 1.1) * 22; // stay over the bed
       q.x = p.x;
       q.y = p.y;
       p.x += vx + ax * dt * dt;
       p.y += vy + ay * dt * dt;
     }
     this.clear = this.sag > 0 ? 0 : clear + dt;
-    if (this.clear && !clear && !this.thrown) this.tumble(dt);
-    if (this.sag > 0 && clear > 0.12 && fall > 1.5) this.hit = fall;
-    for (let i = 0; i < 6; i++) {
+    if (!this.thrown && this.time > 0.12 && this.velocityY(dt) > 0 && (this.clear || this.joints.pelvis.y > 0.05)) this.tumble(dt);
+    if (this.sag > 0 && clear > 0.12 && fall > 1.5) this.hit = Math.max(this.hit, fall);
+    if (this.thrown && this.sag > 0 && clear > 0.12) this.downFor ||= dt;
+    this.quiet += dt;
+    if (this.hit && this.quiet < 0.18) this.hit = 0; // one smack, not a rattle
+    if (this.hit) this.quiet = 0;
+    for (let i = 0; i < 10; i++) {
       for (const [a, b] of BONES) this.hold(a, b, LENGTH[b]!, false);
       for (const [a, b, min] of KEEP_APART) this.hold(a, b, min, true);
     }
@@ -83,9 +102,11 @@ export class Ragdoll {
   private tumble(dt: number): void {
     this.thrown = true;
     const { x, y } = this.joints.pelvis, by = this.way * (2.5 + 3.5 * this.force) * dt;
+    const toss = this.way * (0.5 + 1.1 * this.force) * dt; // and across the bed
     const lift = Math.max(0, 2.4 + 2.2 * this.force - this.velocityY(dt)) * dt;
     for (const k of JOINTS) {
       this.prev[k].y -= lift;
+      this.prev[k].x -= toss;
       this.prev[k].x -= by * (this.joints[k].y - y);
       this.prev[k].y += by * (this.joints[k].x - x);
     }
@@ -96,9 +117,9 @@ export class Ragdoll {
     const dx = q.x - p.x, dy = q.y - p.y;
     const d = Math.hypot(dx, dy) || 1e-6;
     if (onlyIfCloser && d >= len) return;
-    const f = ((d - len) / d) * 0.5;
-    p.x += dx * f; p.y += dy * f;
-    q.x -= dx * f; q.y -= dy * f;
+    const f = (d - len) / d / (MASS[a] + MASS[b]), fa = f * MASS[b], fb = f * MASS[a];
+    p.x += dx * fa; p.y += dy * fa;
+    q.x -= dx * fb; q.y -= dy * fb;
   }
 
   velocityY(dt: number): number {

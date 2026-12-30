@@ -119,6 +119,26 @@ body {
 #pad.show { opacity: 0.85; }
 #pad.show.faint { opacity: 0.45; }
 #pad.show.on { opacity: 1; background: var(--amber); color: var(--ink); border-style: solid; text-shadow: none; }
+/* The thumb's middle. Inside the ring is a tuck; past it each way does what it says. The ring is exactly that size. */
+#spot { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.18s; font-size: 14px; will-change: transform; }
+#spot.show { opacity: 1; }
+#spot i { position: absolute; left: -34px; top: -34px; width: 68px; height: 68px; border-radius: 50%; border: 2.5px solid #ffffff80; background: #0b1a3a26; }
+#spot b { position: absolute; width: 60px; margin-left: -30px; line-height: 20px; text-align: center; font-weight: 700; color: #fff; text-shadow: 0 1px 5px #0b1a3a, 0 0 2px #0b1a3a; opacity: 0; transition: opacity 0.12s; }
+#spot .mid { top: -10px; }
+#spot .up { top: -64px; }
+#spot .down { top: 44px; }
+#spot .left { left: -66px; top: -10px; }
+#spot .right { left: 66px; top: -10px; }
+#spot:is(.tuck, .tight, .pike, .twist) b { opacity: 0.6; }
+#spot:is(.twist, .pike) i { border-style: dashed; border-color: var(--amber); } /* the way back */
+#spot:is(.twist, .pike) .mid { opacity: 1; color: var(--amber); }
+#spot.tight .up, #spot.pike .down { opacity: 1; color: var(--amber); }
+#spot.tuck .mid { opacity: 0; }
+/* Gone low on the bed: across is what's left to do. */
+#spot.low i { border-color: var(--amber); }
+#spot.low :is(.left, .right) { opacity: 1; color: transparent; text-shadow: none; }
+#spot.low :is(.left, .right)::after { content: '\2190'; position: absolute; inset: 0; font-size: 26px; color: var(--amber); text-shadow: 0 1px 5px #0b1a3a; }
+#spot.low .right::after { content: '\2192'; }
 /* A trick being practised. */
 #coach {
   position: fixed; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);

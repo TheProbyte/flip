@@ -1,16 +1,24 @@
 // Temporary: switches parts of the picture off to find what crashes the test phone.
 import { Plate } from './render/plates';
 export function bisect(scene: any): void {
-  const off = String(import.meta.env.VITE_OFF ?? '').split(',');
+  const v = String(import.meta.env.VITE_OFF ?? ''), b = scene.backdrop;
   const no = () => {};
-  const has = (k: string) => off.includes(k);
-  if (has('plates')) (Plate.prototype as any).draw = no;
-  if (has('light')) scene.backdrop.shine = scene.backdrop.bloom = no;
-  if (has('lake')) scene.backdrop.lake = no;
-  if (has('lawn')) scene.lawn = no;
-  if (has('figure')) scene.figure.draw = no;
-  if (has('small')) scene.drawMotes = scene.drawPetals = scene.trail = scene.backdrop.balloons = scene.backdrop.birds = no;
-  if (has('bed')) scene.bed = scene.bedFront = no;
-  if (has('backdrop')) scene.backdrop.draw = no;
-  if (has('css')) document.head.append(Object.assign(document.createElement('style'), { textContent: '*{animation:none!important;text-shadow:none!important;perspective:none!important;transition:none!important}#grain{display:none!important}' }));
+  const clear = (c: any, view: any, p: any) => { c.fillStyle = p.sky[1]; c.fillRect(0, 0, view.w, view.h); };
+  const parts = ['sky', 'lake', 'bloom', 'birds', 'drawClouds', 'balloons', 'cloudSea'];
+  const only = (...keep: string[]) => { for (const k of parts) if (!keep.includes(k)) b[k] = k === 'sky' ? clear : no; };
+  if (v === 'blankplates') (Plate.prototype as any).at = function () { return (this.z ??= Object.assign(document.createElement('canvas'), { width: 8, height: 8 })); };
+  if (v === 'flatsky') b.sky = clear;
+  if (v === 'fewstops') {
+    const o = CanvasGradient.prototype.addColorStop; let n = 0;
+    const m = CanvasRenderingContext2D.prototype.createLinearGradient;
+    const count = new WeakMap<object, number>();
+    CanvasRenderingContext2D.prototype.createLinearGradient = function (...a) { n = 0; return m.apply(this, a); };
+    CanvasGradient.prototype.addColorStop = function (...a) { count.set(this, (count.get(this) ?? 0) + 1); if (count.get(this)! <= 7) o.apply(this, a); };
+  }
+  if (v === 'onlysky') { only('sky'); (Plate.prototype as any).draw = no; b.prepare = no; }
+  if (v === 'onlyhills') only();
+  if (v === 'onlylake') { only('lake'); }
+  if (v === 'onlybloom') { only('bloom'); }
+  if (v === 'onlyclouds') { only('drawClouds'); }
+  if (v === 'noblend') Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalCompositeOperation', { set() {}, get() { return 'source-over'; } });
 }

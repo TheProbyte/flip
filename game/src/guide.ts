@@ -32,7 +32,7 @@ export function stepsFor(e: Entry): Step[] {
     const slant = script.slant ?? 0, small = Math.abs(script.swipe) < 30, long = Math.abs(script.swipe) > 100;
     out.push({
       icon: 'swipe', way: [back ? -1 : 1, Math.sign(slant)],
-      text: small ? 'Short swipe' : `${long ? 'Long swipe' : 'Swipe'}${slant > 0 ? ', slanting down' : slant < 0 ? ', slanting up' : ''}`,
+      text: small ? 'Short, slow slide' : `${long ? 'Long swipe' : 'Swipe'}${slant > 0 ? ', slanting down' : slant < 0 ? ', slanting up' : ''}`,
     });
   } else out.push({ icon: 'body', text: 'Take off' });
 

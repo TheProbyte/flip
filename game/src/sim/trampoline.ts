@@ -30,6 +30,8 @@ export interface Controls {
   second?: boolean;
   /** Counts every touch of the second finger, so a quick tap is never missed. In the air each one is a kick. */
   taps?: number;
+  /** Counts every time the thumb goes down, so lifting and pressing between two steps is never missed. */
+  presses?: number;
 }
 
 export type Timing = 'perfect' | 'good' | 'early' | 'late' | 'soft';
@@ -96,6 +98,10 @@ export class Trampoline {
   private lean = 0;
   private style: Style | undefined; // how this jump was thrown
   private slant = 0; // the swing's rise or fall over its length: down is positive
+  private presses = 0;
+  private movedFrom: [number, number] = [0, 0]; // where the thumb was before it last began to move
+  private moving = 0; // s since then
+  private kept = false; // pressed again after a swipe: the swipe stands unless this touch makes a new one
   private sinking = 0; // px/s the thumb is moving down
   private doing: '' | 'tuck' | 'pike' | 'twist' = '';
   private snap = 0; // how quickly the arms were swung, 0..1
@@ -148,7 +154,7 @@ export class Trampoline {
   private stalls = 0;
   private heeled = false;
   private kicking = false; // heels on their way into the bed
-  private meantFlat = false; // this jump was started as a drop
+  meantFlat = false; // this jump was started as a drop
   private flightTime = 1;
   private blendFrom: Joints | null = null;
   private blend = 0;
@@ -267,13 +273,17 @@ export class Trampoline {
   step(input: Controls): void {
     const j = this.drawJoints();
     this.before = { joints: this.ragdoll ? mixJoints(j, j, 0) : j, y: this.y, sag: this.sag, twist: this.seen };
-    const pressed = input.down && !this.wasDown;
+    const pressed = input.down && (!this.wasDown || (input.presses ?? 0) !== this.presses);
+    this.presses = input.presses ?? 0;
+    if (pressed) [this.lastDx, this.lastDy, this.pace, this.sinking] = [input.dx, input.dy, 0, 0]; // a new touch, not a jump of the old one
     if (this.loading || this.swingHeld) this.sideways = !!input.second || (this.swing.way !== 0 && this.sideways);
     const let_go = !input.down && this.wasDown;
     this.wasDown = input.down;
     this.pace += ((input.dx - this.lastDx) / STEP - this.pace) * (1 - Math.exp(-20 * STEP));
     this.sinking += ((input.dy - this.lastDy) / STEP - this.sinking) * (1 - Math.exp(-20 * STEP));
     this.still = Math.abs(input.dx - this.lastDx) + Math.abs(input.dy - this.lastDy) > 0.5 ? 0 : this.still + STEP;
+    this.moving += STEP;
+    if (this.still > 0.06 || pressed) [this.movedFrom, this.moving] = [[input.dx, input.dy], 0];
     if (this.phase === 'air') this.stepAir(input, pressed, let_go);
     else if (this.phase === 'bed') this.stepBed(input, pressed, let_go);
     else this.stepFlop(pressed);
@@ -465,12 +475,15 @@ export class Trampoline {
     const toBed = this.timeToBed();
 
     if (pressed) {
-      this.loading = this.vy < 0 && (this.flipping ? !this.roomForAnother(toBed) : toBed < T.loadBuffer);
-      this.swingHeld = this.vy > 0 && this.airTime < 0.12 && !this.swung;
-      this.startSwing(0);
+      this.kept = this.vy < 0 && this.loading && this.swipedAlready;
       this.dxRef = this.dyRef = 0;
-      this.timing = 0;
-      this.released = false;
+      if (!this.kept) {
+        this.loading = this.vy < 0 && (this.flipping ? !this.roomForAnother(toBed) : toBed < T.loadBuffer);
+        this.swingHeld = this.vy > 0 && this.airTime < 0.16 && !this.swung;
+        this.startSwing(0);
+        this.timing = 0;
+        this.released = false;
+      }
     }
     if (this.vy > 0 && (this.loading || this.swingHeld)) {
       // The swing carries on past take-off, whether the thumb never left or came a touch late.
@@ -507,7 +520,7 @@ export class Trampoline {
       this.loading = true;
       this.released = false;
       this.timing = 0;
-      this.startSwing(input.dx, input.dy);
+      this.startMoving(input);
     }
     if (this.loading && this.vy < 0) {
       if (Math.abs(this.pace) < 70 && Math.abs(this.sinking) < 70) this.drift(input.dx - this.lastDx, input.dy - this.lastDy);
@@ -661,7 +674,18 @@ export class Trampoline {
     this.assistLeft -= Math.abs(nudge);
   }
 
+  private get swipedAlready(): boolean {
+    return this.swing.way !== 0 || this.swing.lift !== 0;
+  }
+
+  /** Start reading a swing from a thumb that is already down. If it is on its way somewhere, count that from where it set off. */
+  private startMoving(input: Controls): void {
+    const [x, y] = this.still < 0.06 && this.doing !== 'twist' ? this.movedFrom : [input.dx, input.dy];
+    this.startSwing(x, y);
+  }
+
   private startSwing(dx: number, dy = 0): void {
+    this.kept = false;
     this.swing = { hi: dx, lo: dx, x: dx, lead: 0, way: 0, size: 0, dy, lift: 0, sank: false, bent: false, cornerX: dx, cornerY: dy };
     this.slant = this.snap = 0;
     this.sideways = false;
@@ -678,6 +702,11 @@ export class Trampoline {
 
   /** Follow the thumb. True once it has gone far enough to be a swipe rather than a wobble; springing back can't undo it. */
   private trackSwing(dx: number, dy: number): boolean {
+    if (this.kept) {
+      if (Math.abs(dx) < 26 && Math.abs(dy) < 26) return true;
+      this.startSwing(0);
+      this.released = false;
+    }
     const s = this.swing;
     s.hi = Math.max(s.hi, dx);
     s.lo = Math.min(s.lo, dx);
@@ -708,15 +737,19 @@ export class Trampoline {
     }
     if (!s.way) {
       const far = wide, way = right >= left ? 1 : -1;
-      const swipe = far > slideRange * (dropSwipe + 0.02);
+      // A quick flick is a flip however short. Only a slow little slide is a drop.
+      const speed = Math.abs(dx - this.movedFrom[0]) / Math.max(0.03, this.moving - this.still);
+      const flick = far > 15 && speed > 220 && (dx - this.movedFrom[0]) * way > 0;
+      const swipe = flick || far > slideRange * (dropSwipe + 0.02);
       if (swipe) s.way = way;
       // A small slide keeps its direction too, unless a real swipe goes the other way.
-      if (swipe || (!s.lead && far > slideRange * 0.12)) {
+      if (swipe || (!s.lead && far > slideRange * 0.18)) {
         if (way !== s.lead) s.size = 0;
         s.lead = way;
       }
     }
     s.size = Math.max(s.size, s.lead > 0 ? right : s.lead < 0 ? left : 0);
+    if (s.way) s.size = Math.max(s.size, slideRange * dropSwipe + 1);
     if (!s.way) s.size = Math.min(s.size, slideRange * (dropSwipe - 0.01)); // not a swipe yet
     // A thumb swings in an arc, so only a clear slant counts.
     if (s.way && Math.abs(rise) > 20) this.slant = rise / s.size;
@@ -744,10 +777,10 @@ export class Trampoline {
     const { minLean, dropSwipe, slideRange } = this.tuning;
     const size = Math.min(1, Math.abs(dx / slideRange));
     // Already lying down, a short swipe has nothing to add: just swing back up.
-    this.dropping = size >= 0.12 && size < dropSwipe && !this.lying;
+    this.dropping = size >= 0.18 && size < dropSwipe && !this.lying;
     // Going well past a normal swipe is a big throw: harder, and heading for one flip more if there is room.
     this.big = clamp((Math.abs(dx) - slideRange * 1.15) / (slideRange * 0.55), 0, 1);
-    this.lean = size < (this.lying ? dropSwipe : 0.12) ? 0 : Math.sign(dx) * (this.dropping ? 0.35 : minLean + (1 - minLean) * size + 0.35 * this.big);
+    this.lean = size < (this.lying ? dropSwipe : 0.18) ? 0 : Math.sign(dx) * (this.dropping ? 0.35 : minLean + (1 - minLean) * size + 0.35 * this.big);
   }
 
   /** The spin this jump would leave with, from the swing and from whatever the jumper is lying on. */
@@ -840,7 +873,7 @@ export class Trampoline {
     this.kickAge = 9;
     if (!this.loading) {
       // Whatever the thumb was doing, holding as you land loads the bed.
-      this.startSwing(input.dx, input.dy);
+      this.startMoving(input);
       this.timing = 0;
       this.loading = input.down;
       this.released = !input.down;
@@ -920,10 +953,13 @@ export class Trampoline {
   private stepBed(input: Controls, pressed: boolean, letGo: boolean): void {
     const T = this.tuning;
     if (pressed) {
+      this.kept = this.swipedAlready;
       this.loading = true;
-      this.released = false;
       this.dxRef = this.dyRef = 0;
-      this.startSwing(0);
+      if (!this.kept) {
+        this.released = false;
+        this.startSwing(0);
+      }
     }
     // The last of a quick flick can arrive in the same frame as the thumb lifting, so read that too.
     if (this.loading && (input.down || letGo) && (this.trackSwing(input.dx, input.dy) || letGo)) this.release(this.bedPhase);

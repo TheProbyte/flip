@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -57,16 +59,35 @@ class MainActivity : Activity() {
         }
         setContentView(web)
         if (Build.VERSION.SDK_INT >= 29) {
-            // Swipes that start near a side edge belong to the game, not to the back gesture. Android
-            // allows this for 200dp of each edge, so cover where a thumb rests.
+            // Swipes that start near a side edge belong to the game, not to the back gesture. With the system
+            // bars hidden Android allows this for the whole edge.
             web.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val dp = resources.displayMetrics.density
-                val top = (v.height - 340 * dp).toInt()
-                v.systemGestureExclusionRects = listOf(Rect(0, top, v.width, top + (200 * dp).toInt()))
+                v.systemGestureExclusionRects = listOf(Rect(0, 0, v.width, v.height))
             }
         }
         Updater.listener = { json -> runOnUiThread { js("window.flipUpdate?.($json)") } }
         web.loadUrl("$ORIGIN/index.html")
+    }
+
+    /** Whole screen for the game. A swipe from the top or bottom edge shows the system bars for a moment. */
+    private fun hideBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.apply {
+                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+    }
+
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused) hideBars()
     }
 
     /** Many phones hold apps at 60 frames a second unless they ask for more. Keeps the resolution as it is. */

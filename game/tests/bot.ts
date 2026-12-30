@@ -26,7 +26,7 @@ export function play(seconds: number, plan: Plan, errorMs: number, seed = 7, tun
   let t = 0, press = 0.02, letGoBed = 0, letGoAir = -1, down = false, dx = 0, dy = 0, airPress = 0.25;
   let bedTime = 0, prev = sim.phase, launchTwist = 0;
   let bounced = false; // the first fall is just a fall
-  let peak = 0, look = 0, tick = 0;
+  let peak = 0, look = 0, tick = 0, slid = 0, lastDx = 0;
   while (t < seconds) {
     if (sim.phase === 'bed') {
       bounced = true;
@@ -64,6 +64,10 @@ export function play(seconds: number, plan: Plan, errorMs: number, seed = 7, tun
       dy = shaping && plan.pike ? 60 : 0;
     } else down = false;
     prev = sim.phase;
+    if (down && Math.abs(plan.lean) < 0.42) dx = Math.sign(dx) * Math.min(Math.abs(dx), (slid = Math.min(99, slid + 180 * STEP))); // a drop is a slow slide
+    else slid = 0;
+    if (!down && Math.abs(plan.lean) < 0.42) dx = lastDx; // a thumb lifts from where it is
+    lastDx = dx;
     sim.step({ down, dx, dy });
     peak = Math.max(peak, sim.height);
     for (const e of sim.events.splice(0)) {

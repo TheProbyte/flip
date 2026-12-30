@@ -1,6 +1,5 @@
-Down then across works now: any curved swipe counts, even if you start it before you land
-A ring shows where your thumb's middle is, so you can twist and slide back to tuck
-It labels what each way does: twist, tight and pike
-Crashes: no more burst, just a heavier ragdoll that folds, tumbles and smacks the frame
-New tuck animations: hands hold the shins, and a tight tuck is a proper ball
-Swiping straight down to stay low also works before you touch the bed
+Swipes: short, fast, late or crooked ones now all throw the flip
+Lifting and pressing again to tuck no longer cancels the flip you just threw
+Either thumb can swipe, even while the other is resting on the screen
+Drops to your back or front are a short, slow slide
+Full screen, so swipes near the edges stay in the game

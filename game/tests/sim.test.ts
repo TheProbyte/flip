@@ -1,3 +1,4 @@
+import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
 import { freshFit, newLooks, owns, PARTS, surprise } from '../src/looks';
 import { makeLine, progress } from '../src/daily';
@@ -216,12 +217,12 @@ describe('drops', () => {
 
   it('a kaboom drives the heels into the bed', () => {
     const sim = new Trampoline({ ...DEFAULTS });
-    let gap = Infinity, seenBack = false, trick = '', kicks = 0;
+    let slid = 0, gap = Infinity, seenBack = false, trick = '', kicks = 0;
     for (let i = 0; i < 9 / STEP && !trick; i++) {
       const bed = sim.phase === 'bed', onBack = bed && sim.surface === 'back';
       seenBack ||= onBack;
       const swing = onBack ? sim.bedProgress >= 0.57 : bed && sim.bedProgress < 0.57;
-      sim.step({ down: bed && (onBack || swing), dx: swing ? (onBack ? -70 : -18) : 0, dy: 0 });
+      sim.step({ down: bed && (onBack || swing), dx: swing && onBack ? -70 : onBack ? 0 : -Math.min(18, swing ? (slid += 180 * STEP) : slid), dy: 0 });
       if (onBack && sim.phase === 'bed') gap = Math.min(gap, Math.min(sim.joints.ankleL.y, sim.joints.toeL.y) + sim.sag);
       for (const e of sim.events.splice(0)) {
         if (e.type === 'touch' && onBack && sim.bedProgress > 0.3) kicks++;
@@ -436,6 +437,12 @@ describe('spin', () => {
     expect(mid.peak).toBeGreaterThan(low.peak);
     expect(mid.events.some((e) => e.type === 'launch' && e.fast)).toBe(true);
     expect(usual.events.some((e) => e.type === 'launch' && e.fast)).toBe(false);
+  });
+
+  it('swipes that mean a flip get one, however early, late, short, crooked or busy the thumb is', () => {
+    for (const kind of Object.keys(KINDS)) expect([kind, (score(kind, 60).flip ?? 0) >= 96]).toEqual([kind, true]);
+    for (const [kind, { want }] of Object.entries(OTHERS)) expect([kind, score(kind, 60)[want]]).toEqual([kind, 100]);
+    for (let start = -0.2; start < 0.35; start += 0.05) for (const len of [0.06, 0.18]) expect(heldThrough(start, len, 60)).toBe('flip');
   });
 
   it('a curved swipe down and across counts however round the corner and whenever it starts, and straight slants stay corks', () => {

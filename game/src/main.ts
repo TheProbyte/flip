@@ -41,7 +41,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
   { text: 'Slide left or right in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
-  { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
+  { text: 'Hold, slide a little and slowly, then let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
   { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
@@ -409,7 +409,7 @@ function frame(now: number): void {
   owed += passed;
   while (owed >= STEP) {
     owed -= STEP;
-    sim.step(input.state);
+    sim.step(input.next());
     scene.trace(sim);
     for (const e of sim.events.splice(0)) handle(e);
   }

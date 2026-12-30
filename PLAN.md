@@ -50,7 +50,7 @@ Real rules, softened gravity. In the air your angular momentum is fixed, so body
 | 5 m | 2.6 s | 1.3 | 3.1 | 4.6 |
 | 12 m | 4.0 s | 1.9 | 4.9 | 7.3 |
 
-- That spin is too fast for beginners at low heights, so take-off spin will scale with lean and start gentler.
+- The game uses 3.2x rather than 4.6x, which is easier to time. Every swipe spins enough for a full flip even at the lowest bounce.
 - Up to about 15° of hidden landing help, less as you get better.
 - Fixed 240 Hz physics step, so it feels the same on 60, 90 and 120 Hz screens.
 - Twisting is simplified: you twist when straight and flip fast when tucked, so each trick is a choice between them.
@@ -96,13 +96,13 @@ There's also a quiet check at most once a day that only puts a dot on the settin
 
 Each step ends in an APK you can install.
 
-1. **0.1 Feel.** Bounce, tuck, twist, land and flop with the real figure and a simple background, **plus the updater**, so every later version arrives through the button. *Move on only when plain bouncing is fun by itself.*
+1. **0.1 Feel (built).** Bounce, tuck, twist, land and flop with the real figure and a simple background, **plus the updater**, so every later version arrives through the button. *Move on only when plain bouncing is fun by itself.*
 2. **0.2 Look.** Garden to stars, ribbon, camera, grain.
 3. **0.3 Tricks.** Trick naming, trick book, unlocks, ribbon poster.
 4. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 5. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
-**Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a test that a new APK installs over the old one's signature. This environment has no Android emulator or phone, so **real touch feel, smoothness and the actual install prompt need you to try each APK**.
+**Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 
 ## Not planned
 

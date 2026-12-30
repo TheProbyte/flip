@@ -119,8 +119,11 @@ try {
   await sleep(2000);
   open(PKG);
   await until('progress survived the update', async () => (await page(best)) >= saved);
-  await page(`document.querySelector('#settings').hidden && document.querySelector('#open-settings').click()`);
-  await sleep(500);
+  // The save can be read before the game's own code has started, so tap until the settings really open.
+  await until('the updated game starts and its settings open', () => page(`(() => {
+    if (document.querySelector('#settings').hidden) document.querySelector('#open-settings').click();
+    return [...document.querySelectorAll('#settings button')].some((b) => b.textContent === 'Check for updates');
+  })()`));
   await press('Check for updates');
   await until('the new version knows it is the newest', async () => /newest/.test(await updates()));
   adb('shell', 'input', 'keyevent', 'BACK');
@@ -136,6 +139,7 @@ try {
   await until('the release build runs', () => adb('shell', 'pidof', 'com.theprobyte.flip').trim());
 } catch (e) {
   console.log(`FAILED  ${e.message}`);
+  try { shot('failed'); } catch { /* device gone */ }
   try { console.log(adb('logcat', '-d', '-t', '4000').split('\n').filter((l) => /flip|chromium|PackageInst|AndroidRuntime/i.test(l) && !/avc:/.test(l)).slice(-50).join('\n')); } catch { /* device gone */ }
   process.exitCode = 1;
 } finally {

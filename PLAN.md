@@ -1,0 +1,114 @@
+# Flip: game plan
+
+A one-thumb trampoline game about tucking, twisting and floating. You can't lose, there are no ads and there's no timer. Every flip draws a ribbon in the sky.
+
+<img src="docs/style-frame.jpg" width="280" alt="Style frame: a tucked figure high above a trampoline at dusk, trailing a ribbon">
+
+*Style frame, drawn in code with the same body model the game will use.*
+
+## The pick: trampoline first
+
+| Option | For | Against |
+|---|---|---|
+| **Trampoline** (v1) | Endless loop, no fail state, you're always about to flip again | Needs a sense of progress, which height provides |
+| Swinging (next mode) | Great rhythm, big releases | Half the time is spent waiting on the swing |
+| Parkour (later mode) | Variety, exploring | Needs lots of hand-built levels, and falling breaks the chill |
+
+All three share one thing: a body in the air that spins faster when tucked. We build that once, make it feel great on a trampoline, then reuse it. Swinging and parkour only change how you take off and what you land on.
+
+## How it plays
+
+Portrait, one thumb, anywhere on the screen.
+
+| Where you are | Do this | What happens |
+|---|---|---|
+| On the bed | Hold, then release at the lowest point | Load the springs; better timing means a higher bounce |
+| On the bed | Slide left or right while holding | Lean, which sets a back or front flip and how hard it spins |
+| In the air | Hold | Tuck: spin fast |
+| In the air | Hold and slide sideways | Snap straight with arms in: twist |
+| In the air | Release | Open up: spin slows, ready to land |
+
+**Landing.** Close to upright is *clean*: you keep your height and gain some. A bit off is *sketchy*: you wobble and lose a little. Way off, or still tucked, is a floppy ragdoll flop. The bed bounces you back up and you carry on. It should be funny, never a punishment.
+
+**Learning the timing.** The bed glows softly when opening up *now* would land you on your feet. It can be switched off.
+
+**Height is the progress.** Clean landings carry you from the garden, past the treetops, through the clouds and up to the stars. Each layer has its own palette, sound and passers-by (birds, kites, a balloon, satellites).
+
+**Things to come back for**
+- **Trick book:** fills in as you land things, using real names (Barani, Full, Rudi, Full-in, Miller, Triffis).
+- **Ribbon poster:** save or share the shape of your best run as a picture.
+- **Unlocks:** palettes, outfits and ribbons, earned only by playing.
+
+## Physics
+
+Real rules, softened gravity. In the air your angular momentum is fixed, so body shape alone sets the spin speed. A throwaway simulation with realistic body masses showed this works as the main control: tucking spins you **4.6x faster**. With the same take-off and gravity at 60%:
+
+| Bounce height | Air time | Flips, no tuck | Flips, medium tuck | Flips, long tuck |
+|---|---|---|---|---|
+| 1.5 m | 1.4 s | 0.7 | 1.6 | 2.4 |
+| 3 m | 2.0 s | 1.0 | 2.3 | 3.5 |
+| 5 m | 2.6 s | 1.3 | 3.1 | 4.6 |
+| 12 m | 4.0 s | 1.9 | 4.9 | 7.3 |
+
+- That spin is too fast for beginners at low heights, so take-off spin will scale with lean and start gentler.
+- Up to about 15° of hidden landing help, less as you get better.
+- Fixed 240 Hz physics step, so it feels the same on 60, 90 and 120 Hz screens.
+- Twisting is simplified: you twist when straight and flip fast when tucked, so each trick is a choice between them.
+
+## Art and sound
+
+- **Look:** flat screen-print shapes, print grain, a huge sun and few colours per scene. The body is **3D bones drawn as flat shapes**, so twists really turn while the art stays 2D.
+- **Ribbon:** the brightest thing on screen; trails from the feet and changes colour through the trick.
+- **Motion:** loose hair and clothes, a bed that stretches, a camera that breathes out as you rise, and a brief slow-down at the top of big jumps.
+- **Sound:** made in code. Soft pads gain layers with height, each bounce plays a note in key, and wind fades in as you spin. Light vibration on landing.
+- Everything is drawn by code, so there are no image packs to license and the APK stays small.
+
+## Tech
+
+| Part | Choice | Why |
+|---|---|---|
+| Game | TypeScript, Canvas 2D, own small physics | Can be tested automatically here, and played in a browser while tuning the feel |
+| Android app | Thin Kotlin shell (WebView, files bundled) | Works offline; handles updates, vibration and sharing |
+| Build and hosting | GitHub Actions and GitHub Releases | The repo is public, so downloads need no login or server |
+
+If Canvas 2D can't draw a frame within 8 ms on a mid-range phone, the renderer moves to WebGL. The physics stays separate from drawing so that swap is contained.
+
+```
+game/      src/physics  src/body  src/render  src/audio  src/ui   tests/
+android/   Kotlin shell and updater
+.github/   build, sign and release workflow
+```
+
+## Updates
+
+1. **Settings > Check for updates** reads a small `update.json` attached to the latest GitHub release.
+2. If it's newer, the game shows the version, size and what's new, with an **Update** button.
+3. It downloads with a progress bar, checks the file's SHA-256, and hands it to Android's installer. Progress is kept.
+4. States covered: up to date, offline, download failed (retry), and "install unknown apps" not yet allowed, with a button to that setting.
+
+There's also a quiet check at most once a day that only puts a dot on the settings icon. It can be turned off.
+
+**Things we can't change later:** the app ID (`com.theprobyte.flip`) and the signing key. Android refuses an update signed with a different key. The key is made once, backed up by you, and stored in GitHub's encrypted secrets, never in this public repo.
+
+**Google's sideloading rules.** Apps from unregistered developers now need extra steps to install in Brazil, Indonesia, Singapore and Thailand, and Google plans to extend this worldwide from 2027. Registering with Google is the likely fix if it reaches you. It doesn't block building the game.
+
+## Build order
+
+Each step ends in an APK you can install.
+
+1. **0.1 Feel.** Bounce, tuck, twist, land and flop with the real figure and a simple background, **plus the updater**, so every later version arrives through the button. *Move on only when plain bouncing is fun by itself.*
+2. **0.2 Look.** Garden to stars, ribbon, camera, grain.
+3. **0.3 Tricks.** Trick naming, trick book, unlocks, ribbon poster.
+4. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+5. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+
+**Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a test that a new APK installs over the old one's signature. This environment has no Android emulator or phone, so **real touch feel, smoothness and the actual install prompt need you to try each APK**.
+
+## Not planned
+
+Ads, in-app purchases, accounts, tracking, lives, energy timers, online leaderboards, iOS.
+
+## Needed from you
+
+- **Before 0.1 ships:** paste the signing key into the repo's GitHub secrets (I'll give you the values and exact steps; it takes a few minutes).
+- **After each version:** play it and say what feels off.

@@ -64,6 +64,14 @@ export class Sound {
     if (!soft) this.tone(f * 2, f * 2, 0.9, 0.045, 'sine', 0.07);
   }
 
+  /** A clear bell for a perfect release, stepping up the scale with each one in a row. */
+  perfect(row: number): void {
+    const step = Math.min(row + 3, 14);
+    const f = 392 * 2 ** ((SCALE[step % 5] + 12 * Math.floor(step / 5) - 12) / 12);
+    this.tone(f, f, 0.9, 0.16, 'sine');
+    this.tone(f * 1.5, f * 1.5, 0.7, 0.07, 'sine', 0.05);
+  }
+
   flop(): void {
     this.tone(190, 60, 0.4, 0.3, 'triangle');
   }

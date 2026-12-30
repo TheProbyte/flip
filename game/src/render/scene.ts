@@ -1,10 +1,13 @@
 import type { Vec } from '../sim/body';
 import { STEP, type Trampoline } from '../sim/trampoline';
+import type { Surface } from '../sim/tricks';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.75;
+const RIM_V = 0.3; // half-depth of the rim as we see it, and of the mat
+const MAT_V = 0.225;
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 
 interface Spot { x: number; y: number; s: number; depth: number }
@@ -34,6 +37,8 @@ export class Scene {
   private stars: Spot[] = [];
   private trees: Spot[][] = [];
   private kick = 0;
+  private press = { x: 0, sag: 0, wide: 0 };
+  private pulses: { age: number; color: string }[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d', { alpha: false })!;
@@ -84,11 +89,13 @@ export class Scene {
     const sag = this.bedSag(sim, dt);
     const want = opts.glow ? sim.landingOutlook() : 0;
     this.glow += (want - this.glow) * Math.min(1, dt * 16);
-    this.bed(sim.x, sag);
+    for (const p of this.pulses) p.age += dt;
+    this.pulses = this.pulses.filter((p) => p.age < 0.55);
+    this.bed(sim.x, sag, sim.sweetness, sim.surface);
     const joints = sim.drawJoints();
     this.trail();
     this.figure.draw(c, joints, sim.twist, dt);
-    this.bedFront();
+    this.bedFront(sag, sim.sweetness);
 
   }
 
@@ -194,51 +201,139 @@ export class Scene {
       return sim.sag;
     }
     if (this.lastSag > 0) {
-      this.wobbleVel = -3.4 * Math.min(1, this.lastSag);
+      this.wobbleVel = 5.5 * Math.min(1, this.lastSag);
       this.lastSag = 0;
     }
     const d = Math.min(dt, 1 / 30);
-    this.wobbleVel += (-this.wobble * 1100 - this.wobbleVel * 7) * d;
+    this.wobbleVel += (-this.wobble * 700 - this.wobbleVel * 5) * d;
     this.wobble += this.wobbleVel * d;
-    return this.wobble;
+    return 0;
   }
 
-  private bed(x: number, sag: number): void {
+  /** Height of the mat at a point on it. u runs left to right, v front to back, both -1..1. */
+  private matY(u: number, v: number): number {
+    // Flat-bottomed under a lying body, close to a point under the feet.
+    const d = Math.hypot(Math.max(0, Math.abs(u - this.press.x) - this.press.wide), v * 0.8);
+    const edge = 1 - Math.min(1, Math.hypot(u, v)) ** 5; // held level at the rim
+    const pouch = this.press.sag * (this.press.wide > 0.3 ? Math.max(0, 1 - d * 1.1) : Math.max(0, 1 - d * 0.82) ** 1.5) * edge;
+    const ring = this.wobble * Math.cos(d * 5 - this.time * 9) * edge * 0.5;
+    return v * MAT_V - pouch + ring;
+  }
+
+  private bed(x: number, sag: number, sweetness: number, surface: Surface): void {
     const { c } = this;
-    const at = Math.max(-1.2, Math.min(1.2, x));
+    // The mat dips under whatever is on it and keeps the spot while it springs back.
+    const wide = { feet: 0.07, seat: 0.24, back: 0.5, front: 0.5 }[surface];
+    const reach = 0.78 - wide;
+    if (sag > 0) this.press = { x: Math.max(-reach, Math.min(reach, x / (BED_R * 0.8))), sag, wide };
+    else this.press.sag = 0;
+    const flex = Math.max(0, sag) * 0.05; // the frame gives a little too
     c.lineCap = 'round';
-    c.strokeStyle = BED.leg;
-    c.lineWidth = 0.075;
-    for (const k of [-1, -0.36, 0.36, 1]) {
-      const back = Math.abs(k) < 1;
+    c.lineJoin = 'round';
+
+    // Legs: two W shapes, the back one darker.
+    for (const back of [true, false]) {
+      c.strokeStyle = back ? BED.legFar : BED.leg;
+      c.lineWidth = 0.07;
+      const top = back ? 0.14 : -0.16, foot = GROUND + (back ? 0.14 : -0.04), wide = back ? 0.84 : 0.9;
       c.beginPath();
-      c.moveTo(k * BED_R * 0.93, back ? -0.2 : -0.02);
-      c.lineTo(k * BED_R * 0.97, GROUND + (back ? -0.16 : 0.04));
+      for (const side of [-1, 1]) {
+        c.moveTo(side * BED_R * wide, top - flex);
+        c.lineTo(side * BED_R * (wide + 0.03), foot);
+        c.lineTo(side * BED_R * 0.36, foot);
+        c.lineTo(side * BED_R * 0.33, top - flex - (back ? 0 : 0.07));
+      }
       c.stroke();
     }
-    c.fillStyle = BED.rim;
+
+    c.save();
+    c.translate(0, -flex);
+    // Pad ring, then the dark gap the springs stretch across.
+    c.fillStyle = mixColor(BED.rim, BED.matGlow, Math.max(this.glow, sweetness) * 0.9);
     c.beginPath();
-    c.ellipse(0, 0, BED_R, 0.255, 0, 0, 7);
+    c.ellipse(0, 0, BED_R, RIM_V, 0, 0, 7);
     c.fill();
-    const r = BED_R * 0.86;
-    c.fillStyle = mixColor(BED.mat, BED.matGlow, this.glow * 0.85);
+    c.fillStyle = BED.gap;
     c.beginPath();
-    c.ellipse(0, 0, r, 0.185, 0, 0, Math.PI); // far edge
-    if (sag > 0.12) {
-      // Sagging: the near edge is pulled down into a pouch under the feet.
-      c.bezierCurveTo(-r * 0.7, -0.15 - sag * 0.25, at - 0.55, -sag - 0.09, at, -sag - 0.09);
-      c.bezierCurveTo(at + 0.55, -sag - 0.09, r * 0.7, -0.15 - sag * 0.25, r, 0);
-    } else c.ellipse(0, -Math.min(0.1, Math.max(-0.1, sag)) * 0.6, r, 0.185, 0, Math.PI, Math.PI * 2);
+    c.ellipse(0, 0, BED_R * 0.9, RIM_V * 0.86, 0, 0, 7);
     c.fill();
+
+    const pull = Math.max(0, sag) * 0.035; // springs stretch as the mat goes down
+    const r = BED_R * (0.815 - pull);
+    c.strokeStyle = BED.spring;
+    c.lineWidth = 0.016;
+    c.beginPath();
+    for (let i = 0; i < 44; i++) {
+      const a = (i / 44) * Math.PI * 2, u = Math.cos(a), v = Math.sin(a);
+      c.moveTo(u * r, v * MAT_V);
+      c.lineTo(u * BED_R * 0.89, v * RIM_V * 0.85);
+    }
+    c.stroke();
+
+    // Mat: the far edge, and for each column whichever part of the surface hangs lowest.
+    const N = 36;
+    c.fillStyle = mixColor(BED.mat, BED.matGlow, this.glow * 0.8);
+    c.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const u = -Math.cos((i / N) * Math.PI);
+      c.lineTo(u * r, Math.sqrt(Math.max(0, 1 - u * u)) * MAT_V);
+    }
+    for (let i = N; i >= 0; i--) {
+      const u = -Math.cos((i / N) * Math.PI), edge = Math.sqrt(Math.max(0, 1 - u * u));
+      let low = Infinity;
+      for (let k = 0; k <= 6; k++) low = Math.min(low, this.matY(u, edge * (k / 3 - 1)));
+      c.lineTo(u * r, low);
+    }
+    c.fill();
+
+    // Markings stretch with the mat, which is what makes the dip read as depth.
+    c.strokeStyle = mixColor(BED.mark, BED.matGlow, Math.max(this.glow, sweetness));
+    c.lineWidth = 0.028;
+    for (const size of [0.34, 0.74]) {
+      c.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const a = (i / 40) * Math.PI * 2, u = Math.cos(a) * size, v = Math.sin(a) * size;
+        c.lineTo(u * r, this.matY(u, v));
+      }
+      c.stroke();
+    }
+    c.beginPath();
+    for (let i = -6; i <= 6; i++) c.lineTo((i / 40) * r, this.matY(i / 40, 0));
+    c.moveTo(0, this.matY(0, -0.16));
+    c.lineTo(0, this.matY(0, 0.16));
+    c.stroke();
+    c.restore();
+
+    for (const p of this.pulses) {
+      const t = p.age / 0.55;
+      c.globalAlpha = 1 - t;
+      c.strokeStyle = p.color;
+      c.lineWidth = 0.1 * (1 - t) + 0.01;
+      c.beginPath();
+      c.ellipse(0, 0, BED_R * (1 + t * 0.55), RIM_V * (1 + t * 0.9), 0, 0, 7);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
   }
 
-  private bedFront(): void {
+  /** The near side of the pad, drawn over the jumper so they sink into the bed. */
+  private bedFront(sag: number, sweetness: number): void {
     const { c } = this;
-    c.strokeStyle = BED.rimFront;
+    c.strokeStyle = mixColor(BED.rim, BED.matGlow, Math.max(this.glow, sweetness) * 0.9);
     c.lineWidth = 0.075;
     c.beginPath();
-    c.ellipse(0, 0, BED_R * 0.955, 0.222, 0, Math.PI, Math.PI * 2);
+    c.ellipse(0, -Math.max(0, sag) * 0.05, BED_R * 0.95, RIM_V * 0.93, 0, Math.PI, Math.PI * 2);
     c.stroke();
+  }
+
+  /** A ring thrown off the frame, for a well-timed release. */
+  pulse(color: string): void {
+    this.pulses.push({ age: 0, color });
+  }
+
+  /** Where the middle of the trampoline is on screen, in css px. */
+  bedOnScreen(): number {
+    return (this.h / 2 + this.camY * this.scale) / (this.h / this.canvas.clientHeight);
   }
 
   private trail(): void {

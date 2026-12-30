@@ -8,21 +8,40 @@ export interface Pose {
   shoulder: number; // 0 = arms at the sides, PI = overhead
   elbow: number;
   spine: number;
+  split: number; // one leg forward, the other back
 }
 
 export const POSES = {
-  open: { hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05 },
-  tuck: { hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6 },
-  twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0 },
-  stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05 },
-  crouch: { hip: 1.15, knee: 1.45, shoulder: -0.5, elbow: 0.35, spine: 0.5 },
+  // Reaching up, ready to land. Everything else is measured against this one.
+  open: { hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0 },
+  tuck: { hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0 },
+  pike: { hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0 },
+  kick: { hip: 0.15, knee: 0.12, shoulder: 1.75, elbow: 0.15, spine: -0.18, split: 1.05 },
+  twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0 },
+  arch: { hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06 }, // back layout
+  hollow: { hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05 }, // front layout
+  sides: { hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08 }, // coming down from a jump
+  stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0 },
+  crouch: { hip: 1.15, knee: 1.45, shoulder: -0.7, elbow: 0.35, spine: 0.5, split: 0 },
+  seat: { hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0 },
+  onBack: { hip: 0.75, knee: 0.25, shoulder: 1.35, elbow: 0.2, spine: 0.12, split: 0 },
+  onFront: { hip: -0.12, knee: 0.5, shoulder: 2.3, elbow: 0.9, spine: -0.18, split: 0 },
 } satisfies Record<string, Pose>;
 
-const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine'] as const;
+const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split'] as const;
+/** Arms trail a little behind the body, which keeps the movement loose. */
+const PACE: Pose = { hip: 1, knee: 1.1, shoulder: 0.72, elbow: 0.8, spine: 1.15, split: 0.9 };
 
 export function mixPose(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
   for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
+  return out;
+}
+
+/** Ease each joint toward a target at its own pace. `amount` is speed x time. */
+export function easePose(a: Pose, b: Pose, amount: number): Pose {
+  const out = { ...a };
+  for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * (1 - Math.exp(-amount * PACE[k]));
   return out;
 }
 
@@ -41,8 +60,9 @@ export type JointName = (typeof JOINTS)[number];
 export type Joints = Record<JointName, Vec>;
 
 type P = [up: number, fwd: number];
+interface Limbs { knee: P; ankle: P; toe: P; elbow: P; hand: P }
 interface Shape {
-  pelvis: P; neck: P; head: P; knee: P; ankle: P; toe: P; elbow: P; hand: P;
+  pelvis: P; neck: P; head: P; left: Limbs; right: Limbs;
   comUp: number;
   comFwd: number;
   inertia: number;
@@ -58,19 +78,21 @@ export function shapeOf(p: Pose): Shape {
   const pelvis: P = [0, 0];
   const neck = along(pelvis, p.spine, 0.5);
   const head = along(neck, p.spine * 1.5, 0.17);
-  const leg = Math.PI - p.hip;
-  const knee = along(pelvis, leg, 0.43);
-  const ankle = along(knee, leg + p.knee, 0.42);
-  const toe = along(ankle, leg + p.knee - 0.9, 0.14);
-  const arm = Math.PI + p.spine - p.shoulder;
-  const elbow = along(neck, arm, 0.28);
-  const hand = along(elbow, arm - p.elbow, 0.27);
+  const limbs = (side: number): Limbs => {
+    const leg = Math.PI - p.hip - p.split * side;
+    const knee = along(pelvis, leg, 0.43);
+    const ankle = along(knee, leg + p.knee, 0.42);
+    const toe = along(ankle, leg + p.knee - 0.9, 0.14);
+    const arm = Math.PI + p.spine - p.shoulder + p.split * side * 0.55; // arms swing opposite the legs
+    const elbow = along(neck, arm, 0.28);
+    return { knee, ankle, toe, elbow, hand: along(elbow, arm - p.elbow, 0.27) };
+  };
+  const left = limbs(1), right = limbs(-1);
 
-  // [from, to, mass]; limbs count both sides.
-  const parts: [P, P, number][] = [
-    [pelvis, neck, 33], [head, head, 5.5], [pelvis, knee, 15], [knee, ankle, 7],
-    [ankle, toe, 2], [neck, elbow, 4], [elbow, hand, 3.2],
-  ];
+  const parts: [from: P, to: P, mass: number][] = [[pelvis, neck, 33], [head, head, 5.5]];
+  for (const s of [left, right]) {
+    parts.push([pelvis, s.knee, 7.5], [s.knee, s.ankle, 3.5], [s.ankle, s.toe, 1], [neck, s.elbow, 2], [s.elbow, s.hand, 1.6]);
+  }
   let m = 0, up = 0, fwd = 0;
   for (const [a, b, w] of parts) {
     m += w;
@@ -86,7 +108,7 @@ export function shapeOf(p: Pose): Shape {
     const len2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
     inertia += w * (du * du + df * df + len2 / 12);
   }
-  return { pelvis, neck, head, knee, ankle, toe, elbow, hand, comUp: up, comFwd: fwd, inertia };
+  return { pelvis, neck, head, left, right, comUp: up, comFwd: fwd, inertia };
 }
 
 const OPEN_INERTIA = shapeOf(POSES.open).inertia;
@@ -112,10 +134,10 @@ export function placeJoints(s: Shape, x: number, y: number, angle: number, twist
   const h = HIP_HALF, sh = SHOULDER_HALF;
   return {
     pelvis: put(s.pelvis, 0), neck: put(s.neck, 0), head: put(s.head, 0),
-    kneeL: put(s.knee, -h), ankleL: put(s.ankle, -h), toeL: put(s.toe, -h),
-    elbowL: put(s.elbow, -sh), handL: put(s.hand, -sh),
-    kneeR: put(s.knee, h), ankleR: put(s.ankle, h), toeR: put(s.toe, h),
-    elbowR: put(s.elbow, sh), handR: put(s.hand, sh),
+    kneeL: put(s.left.knee, -h), ankleL: put(s.left.ankle, -h), toeL: put(s.left.toe, -h),
+    elbowL: put(s.left.elbow, -sh), handL: put(s.left.hand, -sh),
+    kneeR: put(s.right.knee, h), ankleR: put(s.right.ankle, h), toeR: put(s.right.toe, h),
+    elbowR: put(s.right.elbow, sh), handR: put(s.right.hand, sh),
   };
 }
 

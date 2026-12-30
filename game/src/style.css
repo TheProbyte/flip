@@ -50,6 +50,19 @@ body {
   100% { opacity: 0; }
 }
 
+#timing {
+  position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0;
+  font-size: 24px; font-weight: 800;
+}
+#timing.perfect { color: var(--amber); font-size: 30px; }
+#timing.early, #timing.late { font-size: 20px; font-weight: 600; }
+#timing.show { animation: timing 0.75s ease-out both; }
+@keyframes timing {
+  0% { opacity: 0; transform: translateY(10px) scale(0.85); }
+  15%, 60% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
 #title {
   position: fixed; top: calc(var(--top) + 15vh); left: 0; right: 0; text-align: center;
   font-size: min(34vw, 22vh, 190px); font-weight: 900; line-height: 0.9;

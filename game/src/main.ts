@@ -5,7 +5,7 @@ import { appVersion, bridge } from './native';
 import { Scene } from './render/scene';
 import { load, store, tuningOf } from './save';
 import { Settings } from './settings';
-import { STEP, Trampoline, type GameEvent } from './sim/trampoline';
+import { STEP, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 
@@ -17,7 +17,7 @@ const input = new Input(canvas);
 const sound = new Sound();
 const settings = new Settings($('#settings'), save, applySettings);
 const heightNow = $('#height b'), heightBest = $('#height span');
-const callout = $('#callout'), hint = $('#hint');
+const callout = $('#callout'), hint = $('#hint'), timing = $('#timing');
 
 let playing = false;
 let streak = 0;
@@ -25,10 +25,12 @@ let hidden = false;
 
 /** First-play lessons, one at a time. Each is ticked off by doing it. */
 const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
-  { text: 'Press as you land, let go as the trampoline springs up', done: (e) => e.type === 'launch' && e.timing > 0.55 },
-  { text: 'Swipe left or right as you press to lean into a flip', done: (e) => e.type === 'launch' && e.lean !== 0 },
+  { text: 'Hold as you land. Let go when the ring lights up', done: (e) => e.type === 'timing' && e.call === 'perfect' },
+  { text: 'Swipe left or right as you press to lean into a flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
   { text: 'In the air: hold to tuck and spin, let go when the trampoline glows', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
   { text: 'Hold and slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+  { text: 'Hold and slide down in the air to pike, or up to split', done: (e) => e.type === 'land' && /pike|split|kick|seat/i.test(e.trick) },
+  { text: 'A tiny swipe on the trampoline drops you onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
 ];
 
 function applySettings(): void {
@@ -54,10 +56,30 @@ function say(title: string, sub: string): void {
   callout.classList.add('show');
 }
 
+/** Says how the release was, right at the trampoline where the eyes are. */
+function callTiming(call: Timing, row: number): void {
+  timing.textContent = { perfect: row > 1 ? `Perfect x${row}` : 'Perfect', good: 'Good', early: 'Early', late: 'Late' }[call];
+  timing.className = call;
+  timing.style.top = `${Math.min(scene.bedOnScreen() + 46, innerHeight - 90)}px`;
+  void timing.offsetWidth;
+  timing.classList.add('show');
+}
+
 function handle(e: GameEvent): void {
   if (e.type === 'touch') sound.thump(Math.min(1, e.speed / 14));
   if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
   if (!playing) return;
+
+  if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
+  if (e.type === 'timing') {
+    callTiming(e.call, e.row);
+    if (e.call === 'perfect') {
+      sound.perfect(e.row);
+      scene.pulse('#ffb14a');
+      buzz(16);
+      save.perfects = Math.max(save.perfects, e.row);
+    }
+  }
 
   if (e.type === 'land') {
     if (e.grade === 'flop') {
@@ -68,12 +90,11 @@ function handle(e: GameEvent): void {
       say('Flop', '');
     } else {
       buzz(e.grade === 'stomped' ? 22 : 10);
-      if (e.trick.name) {
+      if (e.trick) {
         streak = e.grade === 'sketchy' ? 0 : streak + 1;
         const grade = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
-        say(e.trick.name, streak > 1 ? `${grade}, ${streak} in a row` : grade);
-        const seen = save.tricks[e.trick.id];
-        save.tricks[e.trick.id] = { name: e.trick.name, count: (seen?.count ?? 0) + 1 };
+        say(e.trick, streak > 1 ? `${grade}, ${streak} in a row` : grade);
+        save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
         save.streak = Math.max(save.streak, streak);
       }
       if (e.height > save.best) save.best = Math.round(e.height * 10) / 10;

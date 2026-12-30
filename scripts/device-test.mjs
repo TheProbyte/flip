@@ -24,7 +24,7 @@ async function until(what, test, seconds = 40) {
 
 const apk = readFileSync(v2);
 const manifest = {
-  versionCode: 2, versionName: '0.1.0', url: 'http://10.0.2.2:8000/releases/download/v2/flip.apk',
+  versionCode: 2, versionName: '9.9.9', url: 'http://10.0.2.2:8000/releases/download/v2/flip.apk',
   sha256: createHash('sha256').update(apk).digest('hex'), size: apk.length, notes: ['Test note'],
 };
 let checks = 0;

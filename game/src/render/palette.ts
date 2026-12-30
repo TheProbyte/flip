@@ -17,7 +17,7 @@ export const BODY = {
   skin: '#f0a77c', skinFar: '#c97f5e', shirt: '#fff3d6', shirtFar: '#d9c9a8',
   shorts: '#e8443a', shortsFar: '#b5302c', hair: '#0f2233',
 };
-export const BED = { mat: '#0f2233', matGlow: '#ffb14a', rim: '#ff5d4d', rimFront: '#ff5d4d', leg: '#3d7f86' };
+export const BED = { mat: '#0f2233', matGlow: '#ffb14a', gap: '#0b1826', rim: '#ff5d4d', leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#ff5d4d' };
 export const RIBBON = ['#fff3d6', '#ffb14a', '#ff5d4d'];
 
 const parse = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;

@@ -22,9 +22,11 @@ Portrait, one thumb, anywhere on the screen.
 
 | Where you are | Do this | What happens |
 |---|---|---|
-| On the bed | Hold, then release at the lowest point | Load the springs; better timing means a higher bounce |
+| On the bed | Hold, then release at the lowest point | Load the springs. The ring lights up at the moment to let go; perfects chain |
 | On the bed | Slide left or right while holding | Lean, which sets a back or front flip and how hard it spins |
+| On the bed | Tiny swipe | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
+| In the air | Hold and slide down, or up | Pike, or split (a flash kick when flipping back). Hold a pike to the bed for a seat drop |
 | In the air | Hold and slide sideways | Snap straight with arms in: twist |
 | In the air | Release | Open up: spin slows, ready to land |
 
@@ -35,7 +37,7 @@ Portrait, one thumb, anywhere on the screen.
 **Height is the progress.** Clean landings carry you from the garden, past the treetops, through the clouds and up to the stars. Each layer has its own palette, sound and passers-by (birds, kites, a balloon, satellites).
 
 **Things to come back for**
-- **Trick book:** fills in as you land things, using real names (Barani, Full, Rudi, Full-in, Miller, Triffis).
+- **Trick book:** fills in as you land things, using real names, built from where in the flip the twist happened (Full-in, Full-out, Half-in half-out, Barani-out) and what you started from (Ball-out, Cody, Kaboom).
 - **Ribbon poster:** save or share the shape of your best run as a picture.
 - **Unlocks:** palettes, outfits and ribbons, earned only by playing.
 
@@ -97,8 +99,8 @@ There's also a quiet check at most once a day that only puts a dot on the settin
 Each step ends in an APK you can install.
 
 1. **0.1 Feel (built).** Bounce, tuck, twist, land and flop with the real figure and a simple background, **plus the updater**, so every later version arrives through the button. *Move on only when plain bouncing is fun by itself.*
-2. **0.2 Look.** Garden to stars, ribbon, camera, grain.
-3. **0.3 Tricks.** Trick naming, trick book, unlocks, ribbon poster.
+2. **0.2 Bounce (built).** From playing 0.1: timing you can see and feel, drops, pike and split, names a tricker would use, a trampoline that stretches.
+3. **0.3 Tricks.** Combos, trick book, unlocks, ribbon poster, more life in the sky.
 4. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 5. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 

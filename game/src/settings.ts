@@ -22,6 +22,7 @@ const SLIDERS: [keyof Tuning, string, number, number, number][] = [
   ['spin', 'Flip speed', 1.2, 4.5, 0.1],
   ['tuckRatio', 'Tuck power', 2, 4.6, 0.1],
   ['twistRate', 'Twist speed', 5, 18, 0.5],
+  ['perfect', 'Perfect window', 0.05, 0.2, 0.005],
   ['assist', 'Landing help', 0, 45, 1],
   ['bedTime', 'Trampoline softness', 0.6, 1.8, 0.05],
 ];
@@ -75,12 +76,12 @@ export class Settings {
     out.push(this.updateBox);
     if (bridge()) out.push(this.toggle('autoCheck', 'Check once a day'));
 
-    const tricks = Object.values(this.save.tricks).sort((a, b) => b.count - a.count);
+    const tricks = Object.entries(this.save.tricks).sort((a, b) => b[1] - a[1]);
     out.push(el('h3', { textContent: 'Tricks landed' }));
     if (!tricks.length) out.push(el('p', { textContent: 'None yet. Land a flip and it shows up here.' }));
     else {
       const list = el('div', { className: 'found' });
-      for (const t of tricks) list.append(el('span', { textContent: t.name }), el('span', { textContent: `${t.count}` }));
+      for (const [name, count] of tricks) list.append(el('span', { textContent: name }), el('span', { textContent: `${count}` }));
       out.push(list);
     }
 

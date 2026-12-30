@@ -1,3 +1,7 @@
+import { makeLine, progress } from '../src/daily';
+import { ENTRIES } from '../src/sim/book';
+import { Demo } from '../src/sim/demo';
+import { DEMOS } from '../src/sim/demos';
 import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest, placeJoints, POSES, relativeInertia, shapeOf } from '../src/sim/body';
 import { upgrade, type Save } from '../src/save';
@@ -456,5 +460,48 @@ describe('trick names', () => {
     expect(q(0, 'back', 'seat', 'seat', 1)).toBe('Swivel hips');
     expect(q(1, 'front', 'back', 'feet')).toBe('');
     expect(q(0, 'back', 'feet', 'feet', 2)).toBe('Full turn');
+  });
+});
+
+describe('book', () => {
+  const NAMES = ENTRIES.map((e) => e.name);
+  it('names every trick once', () => {
+    expect(NAMES.filter((n, i) => !n || NAMES.indexOf(n) !== i)).toEqual([]);
+    for (const n of ['Miller', 'Killer', 'Triffis', 'Half-in rudi-out', 'Full-in full-out', 'Frydolph', 'Double layout', 'Roller']) expect(NAMES).toContain(n);
+  });
+  // If this fails after a physics change, run `npm run demos`.
+  it('shows each trick being landed for real', () => {
+    const wrong = ENTRIES.filter((e) => {
+      const d = new Demo(DEMOS[e.name], e.t.from);
+      for (let i = 0; i < 3000 && !d.landed; i++) d.step();
+      return d.landed !== e.name || !/clean|stomped/.test(d.grade);
+    });
+    expect(wrong.map((e) => e.name)).toEqual([]);
+  });
+  it('draws up a line that can be done in a row, the same all day', () => {
+    for (const best of [0, 6, 14, 26]) for (let d = 0; d < 200; d++) {
+      const line = makeLine(`2027-01-${d}`, d % 3, best, { 'Back tuck': 3, Full: 2, 'Back drop': 1 });
+      expect(line).toEqual(makeLine(`2027-01-${d}`, d % 3, best, { 'Back tuck': 3, Full: 2, 'Back drop': 1 }));
+      const t = line.tricks.map((n) => ENTRIES.find((e) => e.name === n)!);
+      expect(t).toHaveLength(3);
+      expect([t[0].t.from, t[1].t.from, t[2].t.from]).toEqual(['feet', t[0].t.to, t[1].t.to]);
+      expect(t[2].t.to).toBe('feet');
+      for (const e of t) expect(DEMOS[e.name].h).toBeLessThanOrEqual(Math.max(3, best * 0.7));
+    }
+  });
+  it('follows a line through a longer combo', () => {
+    const line = ['Full', 'Full', 'Back tuck'];
+    expect(progress(line, ['Barani'])).toBe(0);
+    expect(progress(line, ['Barani', 'Full'])).toBe(1);
+    expect(progress(line, ['Full', 'Full', 'Full'])).toBe(2);
+    expect(progress(line, ['Full', 'Full', 'Full', 'Back tuck'])).toBe(3);
+  });
+  it('a big swipe floats a double layout, a normal one a single', () => {
+    const go = (swipe: number) => {
+      const d = new Demo({ h: 11, swipe, holds: [] }, 'feet');
+      for (let i = 0; i < 3000 && !d.landed; i++) d.step();
+      return d.landed;
+    };
+    expect([go(-60), go(-120)]).toEqual(['Back layout', 'Double layout']);
   });
 });

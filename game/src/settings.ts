@@ -1,3 +1,4 @@
+import { el, Panel } from './dom';
 import { appVersion, bridge, type UpdateState } from './native';
 import { store, tuningOf, type Save } from './save';
 import { DEFAULTS, type Tuning } from './sim/tuning';
@@ -10,10 +11,11 @@ const FAILED: Record<string, string> = {
   cancelled: 'Update cancelled. It will still be here when you want it.',
 };
 
-const SWITCHES: [keyof Save & ('sound' | 'vibration' | 'glow' | 'calm' | 'autoCheck'), string][] = [
+const SWITCHES: [keyof Save & ('sound' | 'vibration' | 'glow' | 'showLine' | 'calm' | 'autoCheck'), string][] = [
   ['sound', 'Sound'],
   ['vibration', 'Vibration'],
   ['glow', 'Landing glow'],
+  ['showLine', 'Daily line on screen'],
   ['calm', 'Steady camera'],
 ];
 
@@ -27,38 +29,12 @@ const SLIDERS: [keyof Tuning, string, number, number, number][] = [
   ['bedTime', 'Trampoline softness', 0.6, 1.8, 0.05],
 ];
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const e = Object.assign(document.createElement(tag), props);
-  e.append(...kids);
-  return e;
-}
-
-export class Settings {
+export class Settings extends Panel {
   update: UpdateState = { state: 'idle' };
   private updateBox = el('div', { className: 'update' });
-  private opener: HTMLElement | null = null;
 
-  constructor(private root: HTMLElement, private save: Save, private changed: () => void) {}
-
-  get isOpen(): boolean {
-    return !this.root.hidden;
-  }
-
-  open(): void {
-    this.opener = document.activeElement as HTMLElement | null;
-    this.root.replaceChildren(...this.build());
-    this.root.hidden = false;
-    this.root.scrollTop = 0;
-    this.root.querySelector('button')?.focus({ preventScroll: true });
-    this.changed();
-  }
-
-  close(): void {
-    this.root.hidden = true;
-    this.opener?.focus();
-    this.changed();
+  constructor(root: HTMLElement, private save: Save, private applied: () => void) {
+    super(root, () => this.sheet(), applied);
   }
 
   setUpdate(s: UpdateState): void {
@@ -66,7 +42,7 @@ export class Settings {
     this.drawUpdate();
   }
 
-  private build(): Node[] {
+  private sheet(): Node[] {
     const done = el('button', { textContent: 'Done', onclick: () => this.close() });
     const out: Node[] = [el('div', { className: 'bar' }, el('h2', { textContent: 'Settings' }), done)];
     for (const [key, label] of SWITCHES) out.push(this.toggle(key, label));
@@ -75,17 +51,6 @@ export class Settings {
     this.drawUpdate();
     out.push(this.updateBox);
     if (bridge()) out.push(this.toggle('autoCheck', 'Check once a day'));
-
-    const best = this.save.combo;
-    if (best.length > 1) out.push(el('p', { textContent: `Best combo, ${best.length} tricks: ${best.slice(0, 12).join(' × ')}${best.length > 12 ? ' …' : ''}` }));
-    const tricks = Object.entries(this.save.tricks).sort((a, b) => b[1] - a[1]);
-    out.push(el('h3', { textContent: 'Tricks landed' }));
-    if (!tricks.length) out.push(el('p', { textContent: 'None yet. Land a flip and it shows up here.' }));
-    else {
-      const list = el('div', { className: 'found' });
-      for (const [name, count] of tricks) list.append(el('span', { textContent: name }), el('span', { textContent: `${count}` }));
-      out.push(list);
-    }
 
     out.push(el('h3', { textContent: 'Feel lab' }));
     out.push(el('p', { textContent: "Change how the trampoline feels. If you find something better, copy it and send it over." }));
@@ -137,7 +102,7 @@ export class Settings {
 
   private commit(): void {
     store(this.save);
-    this.changed();
+    this.applied();
   }
 
   private drawUpdate(): void {

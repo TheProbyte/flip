@@ -1,6 +1,9 @@
 import './style.css';
 import { Sound } from './audio';
+import { Book, lineText } from './book';
+import { makeLine, progress, today } from './daily';
 import { Input } from './input';
+import { newLooks, wear } from './looks';
 import { appVersion, bridge } from './native';
 import { Scene } from './render/scene';
 import { load, store, tuningOf } from './save';
@@ -15,7 +18,9 @@ const sim = new Trampoline(tuningOf(save));
 const scene = new Scene(canvas);
 const input = new Input(canvas);
 const sound = new Sound();
-const settings = new Settings($('#settings'), save, applySettings);
+const settings = new Settings($('#settings'), save, () => { applySettings(); showHint(); });
+const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); });
+const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
 const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
 
@@ -32,22 +37,61 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Slide sideways in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
-  { text: 'Tuck one flip, let go and hang, then tuck again: a Coca-Cola', done: (e) => e.type === 'land' && /coca-cola/i.test(e.trick) },
 ];
 
 function applySettings(): void {
   Object.assign(sim.tuning, tuningOf(save));
   sound.setEnabled(save.sound);
-  if (settings.isOpen) input.release();
-  sound.pause(settings.isOpen || hidden);
+  if (panelOpen()) input.release();
+  sound.pause(panelOpen() || hidden);
 }
 
 function buzz(ms: number): void {
   if (save.vibration) navigator.vibrate?.(ms);
 }
 
+/** One line of help at the bottom: news first, then a lesson, then the line of the day. */
 function showHint(): void {
-  hint.textContent = playing ? (LESSONS[save.lessons]?.text ?? '') : 'Touch to bounce';
+  const lesson = LESSONS[save.lessons]?.text;
+  const line = playing && !news && !lesson && save.showLine && !save.day!.done;
+  hint.classList.toggle('line', line);
+  if (!line) hint.textContent = !playing ? 'Touch to bounce' : news || lesson || '';
+  else hint.replaceChildren(
+    Object.assign(document.createElement('small'), { textContent: save.day!.n ? 'Extra line' : "Today's line" }),
+    lineText(save.day!, progress(save.day!.tricks, combo)),
+  );
+}
+
+let news = '', newsTimer = 0;
+function tell(text: string): void {
+  news = text;
+  clearTimeout(newsTimer);
+  newsTimer = window.setTimeout(() => { news = ''; showHint(); }, 5000);
+  showHint();
+}
+
+/** A new line each day. Landing one already begun past midnight still counts. */
+function freshDay(): void {
+  const day = today();
+  if (save.day?.day === day) return;
+  save.day = makeLine(day, 0, save.best, save.tricks);
+  store(save);
+}
+
+function checkLooks(): void {
+  const names = newLooks(save);
+  if (!names.length) return;
+  $('#book-dot').hidden = false;
+  tell(names.length > 1 ? `${names.length} new looks in the book: ${names.join(', ')}` : `New look in the book: ${names[0]}`);
+}
+
+/** Did that trick finish the line? */
+function checkLine(): boolean {
+  const line = save.day!;
+  if (line.done || progress(line.tricks, combo) < line.tricks.length) return false;
+  line.done = true;
+  save.lines++;
+  return true;
 }
 
 function say(title: string, sub: string): void {
@@ -68,7 +112,7 @@ function showCombo(over: boolean): void {
   comboLine.replaceChildren();
   if (hidden) comboLine.append(`+${hidden}`, cross());
   recent.forEach((name, i) => {
-    if (i) comboLine.append(cross());
+    if (i) comboLine.append(cross(), document.createElement('wbr'));
     comboLine.append(Object.assign(document.createElement('span'), { textContent: name, className: i === recent.length - 1 ? 'new' : '' }));
   });
 }
@@ -116,14 +160,22 @@ function handle(e: GameEvent): void {
       buzz(e.grade === 'stomped' ? 22 : 10);
       if (e.trick) {
         combo.push(e.trick);
-        say(e.trick, { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade]);
+        const lined = checkLine();
+        say(e.trick, lined ? 'Line landed!' : { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade]);
         showCombo(false);
+        if (lined) {
+          scene.celebrate(sim.x);
+          sound.perfect(8);
+        }
         save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
         save.streak = Math.max(save.streak, combo.length);
         if (combo.length > 1 && combo.length > save.combo.length) save.combo = combo.slice();
       } else endCombo('');
       if (e.height > save.best) save.best = Math.round(e.height * 10) / 10;
     }
+    if (!combo.length) freshDay();
+    checkLooks();
+    showHint();
     heightBest.textContent = `best ${save.best.toFixed(1)} m`;
     store(save);
   }
@@ -142,10 +194,14 @@ input.onFirstTouch = () => {
   showHint();
 };
 
+$('#open-book').onclick = () => {
+  freshDay();
+  book.openAt($('#book-dot').hidden ? 'tricks' : 'looks');
+};
 $('#open-settings').onclick = () => settings.open();
 window.flipBack = () => {
-  if (!settings.isOpen) return false;
-  settings.close();
+  if (!panelOpen()) return false;
+  (book.isOpen ? book : settings).close();
   return true;
 };
 window.flipInsets = (top, bottom) => {
@@ -155,7 +211,7 @@ window.flipInsets = (top, bottom) => {
 window.flipPause = (paused) => {
   hidden = paused;
   input.release();
-  sound.pause(paused || settings.isOpen);
+  sound.pause(paused || panelOpen());
 };
 window.flipUpdate = (s) => {
   settings.setUpdate(s);
@@ -195,8 +251,11 @@ if (version && save.lastVersion !== version) {
 if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!.checkForUpdate();
 
 heightBest.textContent = `best ${save.best.toFixed(1)} m`;
+freshDay();
+wear(save.outfit, save.bed);
 showHint();
 applySettings();
+checkLooks();
 
 let last = performance.now();
 let owed = 0;
@@ -206,7 +265,7 @@ function frame(now: number): void {
   // The first frame can be stamped slightly before `last` was read, so never go backwards.
   const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
-  if (settings.isOpen || hidden) return;
+  if (panelOpen() || hidden) return;
   owed += real;
   while (owed >= STEP) {
     owed -= STEP;

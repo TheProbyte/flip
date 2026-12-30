@@ -8,7 +8,7 @@ export const DEFAULTS = {
 
   minLean: 0.5, // the smallest flip swipe gives this share of a full lean
   dropSwipe: 0.42, // swipes shorter than this share of a full one drop to the back or front
-  twistRate: 19, // rad/s twisting with the thumb slid right across; a small slide twists slowly
+  twistRate: 17.5, // rad/s twisting with the thumb slid right across; a small slide twists slowly
   poseSpeed: 17, // how fast the body changes shape, 1/s
   slideRange: 70, // css px of thumb travel for a full lean
   twistSlide: 34, // css px of travel in the air before it counts as a twist or a pike

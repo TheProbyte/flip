@@ -82,6 +82,7 @@ export class Trampoline {
   private wasDown = false;
   private loading = false; // this press belongs to the bed, not to a tuck
   private lean = 0;
+  private big = 0; // 0..1 how far past a normal swipe the throw went
   private dropping = false; // a short swipe: go flat instead of flipping
   private timing = 0; // 0..1 quality of the release
   private released = false;
@@ -231,7 +232,7 @@ export class Trampoline {
   private steerRange(): [lo: number, hi: number] {
     const help = (this.tuning.assist / 24) * (this.lying ? 0.8 : 1);
     const twisting = Math.min(1, Math.abs(this.twist - this.startTwist) / 2);
-    return [0.5 - 0.4 * Math.min(help, 1.2), 0.66 + 0.28 * help + 0.3 * twisting];
+    return [0.5 - 0.4 * Math.min(help, 1.2), 0.66 + 0.28 * help + 0.3 * twisting + 0.2 * this.big];
   }
 
   /** The upright an opening body can best reach from here, the steer it takes and what would be left over. */
@@ -252,7 +253,7 @@ export class Trampoline {
     for (let n = 1; n < 9; n++) {
       const need = n * TAU - dir * this.angle - fixed;
       const want = need / Math.max(open, 1e-3), steer = clamp(want, lo, hi);
-      const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY);
+      const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY - 0.4 * this.big);
       if (c < cost) [cost, best] = [c, { flips: n, steer, err }];
     }
     return best;
@@ -388,7 +389,8 @@ export class Trampoline {
       this.power = Math.max(slid, this.power * Math.exp(-1.2 * STEP), flicked);
       this.shapeTo(mixPose(POSES.twistWide, POSES.twist, this.power ** 0.6), T.poseSpeed * 1.2);
       const rate = T.twistRate * (0.3 + 0.7 * this.power);
-      this.twistVel += (Math.sign(across) * rate - this.twistVel) * (1 - Math.exp(-14 * STEP));
+      // It winds up rather than starting at full speed, so many twists take height.
+      this.twistVel += (Math.sign(across) * rate - this.twistVel) * (1 - Math.exp(-4.5 * STEP));
     } else {
       const shape = down > T.twistSlide ? 'pike' : 'tuck';
       const swinging = this.airTime < this.throwUntil && this.vy > 0;
@@ -495,7 +497,9 @@ export class Trampoline {
     const size = Math.min(1, Math.abs(dx / slideRange));
     // Already lying down, a short swipe has nothing to add: just swing back up.
     this.dropping = size >= 0.12 && size < dropSwipe && !this.lying;
-    this.lean = size < (this.lying ? dropSwipe : 0.12) ? 0 : Math.sign(dx) * (this.dropping ? 0.35 : minLean + (1 - minLean) * size);
+    // Going well past a normal swipe is a big throw: harder, and heading for one flip more if there is room.
+    this.big = clamp((Math.abs(dx) - slideRange * 1.15) / (slideRange * 0.55), 0, 1);
+    this.lean = size < (this.lying ? dropSwipe : 0.12) ? 0 : Math.sign(dx) * (this.dropping ? 0.35 : minLean + (1 - minLean) * size + 0.35 * this.big);
   }
 
   /** The spin this jump would leave with, from the swing and from whatever the jumper is lying on. */

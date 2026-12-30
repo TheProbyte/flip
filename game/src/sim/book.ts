@@ -1,0 +1,107 @@
+import { nameTrick, type AirShape, type Surface, type TrickInput } from './tricks';
+
+/** Every trick in the book. Names come from the same code that names a landing, so they can't drift apart. */
+export interface Entry {
+  name: string;
+  how: string;
+  t: TrickInput;
+}
+export interface Group {
+  title: string;
+  entries: Entry[];
+}
+
+type More = Partial<Pick<TrickInput, 'from' | 'to' | 'quarters' | 'stalls'>>;
+function entry(how: string, dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', more: More = {}): Entry {
+  const t: TrickInput = { from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...more };
+  return { name: nameTrick(t), how, t };
+}
+const jump = (how: string, h: number, shape: AirShape = 'layout', to: Surface = 'feet', from: Surface = 'feet') =>
+  entry(how, 'back', [h], shape, { quarters: 0, to, from });
+const out = (how: string, from: Surface, dir: 'back' | 'front', quarters: number, twists: number[], shape: AirShape = 'tuck') =>
+  entry(how, dir, twists, shape, { from, quarters });
+
+export const BOOK: Group[] = [
+  { title: 'Jumps', entries: [
+    jump('Bounce straight up, then hold and let go before you land.', 0, 'tuck'),
+    jump('Bounce straight up, hold and slide down.', 0, 'pike'),
+    jump('Slide sideways a little in the air, then let go.', 1),
+    jump('Slide sideways and hold for one whole turn.', 2),
+    jump('Slide further, so there is time for one and a half.', 3),
+    jump('Slide right across for two whole turns.', 4),
+  ] },
+  { title: 'Drops', entries: [
+    jump('Pike late and keep holding until you sit on the bed.', 0, 'pike', 'seat'),
+    entry('Hold, slide just a little back, and let go.', 'back', [0], 'layout', { quarters: 1, to: 'back' }),
+    entry('Hold, slide just a little forward, and let go.', 'front', [0], 'layout', { quarters: 1, to: 'front' }),
+    jump('From a seat drop, half turn and sit down again.', 1, 'pike', 'seat', 'seat'),
+    jump('From a seat drop, a full turn and sit down again.', 2, 'pike', 'seat', 'seat'),
+  ] },
+  { title: 'Out of a drop', entries: [
+    out('From your back, swipe forward and tuck round to your feet.', 'back', 'front', 5, [0]),
+    out('A ball-out with a half twist on the way.', 'back', 'front', 5, [1]),
+    out('A ball-out with one and a half twists.', 'back', 'front', 5, [3]),
+    out('From your back, kick the heels down and swipe back.', 'back', 'back', 3, [0]),
+    out('A kaboom with a full twist.', 'back', 'back', 3, [2]),
+    out('From your front, swipe back and tuck.', 'front', 'back', 5, [0]),
+    out('A cody with a full twist.', 'front', 'back', 5, [2]),
+    out('From your back, forward for one flip more than a ball-out.', 'back', 'front', 9, [0, 0]),
+    out('From your front, back for one flip more than a cody.', 'front', 'back', 9, [0, 0]),
+  ] },
+  { title: 'Back flips', entries: [
+    entry('Swipe back, behind the jumper, when the lights meet. Keep holding to tuck.', 'back', [0]),
+    entry('Swipe back, then hold and slide down.', 'back', [0], 'pike'),
+    entry('Swipe back and let go. Stay long and float it round.', 'back', [0], 'layout'),
+    entry('Swipe back, then slide sideways for half a twist.', 'back', [1]),
+    entry('Swipe back, slide sideways, let go after one twist.', 'back', [2]),
+    entry('A full with half a twist more.', 'back', [3]),
+    entry('Slide further so two twists fit in one flip.', 'back', [4]),
+    entry('Slide right across, and start as soon as you leave the bed.', 'back', [6]),
+    entry('Four twists in one flip. Full slide, straight away, from up high.', 'back', [8]),
+  ] },
+  { title: 'Front flips', entries: [
+    entry('Swipe forward, the way the jumper faces, when the lights meet. Keep holding to tuck.', 'front', [0]),
+    entry('Swipe forward, then hold and slide down.', 'front', [0], 'pike'),
+    entry('Swipe forward and let go. Stay long.', 'front', [0], 'layout'),
+    entry('A front with half a twist, so you see the bed all the way.', 'front', [1]),
+    entry('A front with one twist.', 'front', [2]),
+    entry('A front with one and a half twists.', 'front', [3]),
+    entry('A front with two and a half twists. Slide far.', 'front', [5]),
+    entry('A front with three and a half twists. Slide all the way.', 'front', [7]),
+    entry('A front with four and a half twists. Go high and wrap up at once.', 'front', [9]),
+  ] },
+  { title: 'Double backs', entries: [
+    entry('Keep holding the tuck and let go at Double.', 'back', [0, 0]),
+    entry('A double back in a pike.', 'back', [0, 0], 'pike'),
+    entry('Make the swipe extra long, then let go and stay long for both flips.', 'back', [0, 0], 'layout'),
+    entry('Tuck one flip, let go and hang, then tuck again.', 'back', [0, 0], 'tuck', { stalls: 1 }),
+    entry('The same with two pikes.', 'back', [0, 0], 'pike', { stalls: 1 }),
+    entry('Twist once in the first flip, then tuck the second.', 'back', [2, 0]),
+    entry('Tuck the first flip, then twist once in the second.', 'back', [0, 2]),
+    entry('Half a twist in each flip.', 'back', [1, 1]),
+    entry('One twist in each flip.', 'back', [2, 2]),
+    entry('Half a twist first, then one and a half.', 'back', [1, 3]),
+    entry('One twist first, then two.', 'back', [2, 4]),
+    entry('Two twists in each flip.', 'back', [4, 4]),
+  ] },
+  { title: 'Double fronts', entries: [
+    entry('Swipe forward, hold the tuck and let go at Double.', 'front', [0, 0]),
+    entry('A double front in a pike.', 'front', [0, 0], 'pike'),
+    entry('Tuck one front, hang open, tuck another.', 'front', [0, 0], 'tuck', { stalls: 1 }),
+    entry('A double front with half a twist in the second flip.', 'front', [0, 1]),
+    entry('A double front with one and a half twists in the second.', 'front', [0, 3]),
+    entry('A double front with two and a half twists in the second.', 'front', [0, 5]),
+  ] },
+  { title: 'Triples and more', entries: [
+    entry('Hold the tuck until Triple.', 'back', [0, 0, 0]),
+    entry('Three fronts in one tuck.', 'front', [0, 0, 0]),
+    entry('Three flips in a pike.', 'back', [0, 0, 0], 'pike'),
+    entry('A triple front with half a twist in the last flip.', 'front', [0, 0, 1]),
+    entry('A triple back with the twist in the first flip.', 'back', [2, 0, 0]),
+    entry('A triple back with the twist in the last flip.', 'back', [0, 0, 2]),
+    entry('Three flips, hanging open between each.', 'back', [0, 0, 0], 'tuck', { stalls: 2 }),
+    entry('Hold on for four.', 'back', [0, 0, 0, 0]),
+  ] },
+];
+
+export const ENTRIES: Entry[] = BOOK.flatMap((g) => g.entries);

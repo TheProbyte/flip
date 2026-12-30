@@ -50,7 +50,11 @@ export class Figure {
     limb(c, skin, lerp(knee, ankle, 0.38), ankle, 0.066, 0.042);
     limb(c, shoe, lerp(knee, ankle, 0.8), ankle, 0.05, 0.056);
     limb(c, shoe, ankle, toe, 0.056, 0.042);
-    limb(c, mixColor(BODY.shorts, BODY.shortsFar, far), hip, lerp(hip, knee, 0.5), 0.105, 0.098);
+    const cloth = mixColor(BODY.shorts, BODY.shortsFar, far);
+    if (BODY.long) { // loose trousers, wide at the ankle
+      limb(c, cloth, hip, knee, 0.108, 0.092);
+      limb(c, cloth, knee, lerp(knee, ankle, 0.82), 0.092, 0.098);
+    } else limb(c, cloth, hip, lerp(hip, knee, 0.5), 0.105, 0.098);
   }
 
   private arm(c: Ctx, j: Joints, s: 'L' | 'R', shoulder: Vec, far: number): void {
@@ -154,6 +158,7 @@ export class Figure {
 
   /** A little rope: it lags, flies out in a spin and swings round in a twist. */
   private ponytail(c: Ctx, j: Joints, up: Vec, across: Vec, ct: number, dt: number): void {
+    if (!BODY.tail) return;
     const root = off(off(j.head, up, 0.07), across, -ct * 0.13);
     if (!this.tail.length || Math.hypot(this.tail[0].x - root.x, this.tail[0].y - root.y) > 0.9) {
       this.tail = Array.from({ length: TAIL }, (_, i) => ({ x: root.x, y: root.y - i * LINK, px: root.x, py: root.y - i * LINK }));

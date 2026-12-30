@@ -82,6 +82,13 @@ try {
   const fps = await page(`new Promise(r => { let n = 0; const t = performance.now(); const f = () => ++n < 20 ? requestAnimationFrame(f) : r(Math.round(20000 / (performance.now() - t))); f(); })`);
   console.log(`    ${fps} frames a second here, ${await page('navigator.userAgent.match(/Chrome.[0-9.]+/)[0]')}`);
 
+  await page(`document.querySelector('#open-book').click(); document.querySelector('.tricks button').click()`);
+  await until('the trick book plays a trick', () => page(`document.querySelector('.demo canvas')?.width > 300`));
+  await sleep(1500);
+  shot('2-book');
+  adb('shell', 'input', 'keyevent', 'BACK');
+  await until('back closes the book', () => page(`document.querySelector('#book').hidden`));
+
   await page(`document.querySelector('#open-settings').click()`);
   await press('Check for updates').catch(() => {}); // the daily check may already have found it
   await until('settings offer the new version', async () => /is ready/.test(await updates()));

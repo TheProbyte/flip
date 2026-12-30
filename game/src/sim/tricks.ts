@@ -55,7 +55,11 @@ function flipName(flips: number, forward: boolean, twists: number[], shape: AirS
   if (key === '2b44') return 'killer';
   if (key === '3f001') return 'triffis';
   const parts = twists
-    .map((h, i) => (h ? `${partWord(h, forward && !(sum(twists.slice(0, i)) % 2))}-${place[i]}` : ''))
+    // An odd half twist turns a back into a front for the next flip: half-in rudi-out.
+    .map((h, i) => {
+      const odd = sum(twists.slice(0, i)) % 2 > 0;
+      return h ? `${partWord(h, forward ? !odd : odd && h > 1)}-${place[i]}` : '';
+    })
     .filter(Boolean)
     .join(' ');
   return flips === 2 ? parts : `${parts} ${base}`;

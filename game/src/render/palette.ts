@@ -18,6 +18,8 @@ export const BODY = {
   skin: '#f0a77c', skinFar: '#b96f52', front: '#fff3d6', frontFar: '#cdbb98', back: '#ff5d4d', backFar: '#b83a35',
   shorts: '#1d4f63', shortsFar: '#143a4c', stripe: '#ffb14a', shoe: '#fff3d6', shoeFar: '#c3b391',
   hair: '#12202f', band: '#ffb14a', eye: '#12202f',
+  long: false, // trousers instead of shorts
+  tail: true, // ponytail
 };
 export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',

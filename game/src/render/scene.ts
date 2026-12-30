@@ -680,6 +680,14 @@ export class Scene {
     }
   }
 
+  /** A shower for landing a whole line. */
+  celebrate(x: number): void {
+    for (let i = 0; i < 46; i++) {
+      const a = (Math.PI * (i + 0.5)) / 46, v = 3 + Math.random() * 5;
+      this.sparks.push({ x: x + Math.cos(a) * 0.4, y: 0.1, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: -Math.random() * 0.25 });
+    }
+  }
+
   private drawSparks(dt: number): void {
     const { c } = this;
     c.strokeStyle = BED.now;

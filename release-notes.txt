@@ -1,6 +1,5 @@
-Fixed: a swipe could be lost and give you a plain jump instead of a flip
-Twist speed is yours: slide a little to twist slowly, further or with a flick to spin fast, with the twists counted beside you
-New: Coca-Cola (flip, hang open, flip again), Frydolph, Adolph and Roller
-Kabooms and codys are easier. After a flop you start low again, and weak or late swipes flip slower
-A light trail in place of the thick ribbon
-Mountains, birds, hot-air balloons and shooting stars to climb past, and livelier head and arm movement
+New: a trick book. 64 tricks, each one played out with the thumb that does it, and ticked off as you land them
+New: a line of three tricks to land in a row, every day
+New: 8 outfits and 6 trampolines to earn. What you've already done counts
+Swipe extra far for a bigger throw, enough for a double layout
+Twists wind up to full speed, so the big ones take more height

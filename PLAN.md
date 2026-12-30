@@ -24,6 +24,7 @@ Portrait, one thumb, anywhere on the screen.
 |---|---|---|
 | Coming down | Hold, any time before landing | Get ready: arms go back and the springs load. Two lights run along the frame and meet at the moment to go |
 | On the bed | Swipe sideways when the lights meet | The arms throw a flip that way. Better timing throws harder and bounces higher; perfects chain |
+| On the bed | Swipe extra far | A bigger throw, enough for a double layout |
 | On the bed | Slide a little and let go | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
 | In the air | Hold and slide down | Pike. Hold a pike to the bed for a seat drop |
@@ -38,9 +39,10 @@ Portrait, one thumb, anywhere on the screen.
 **Height is the progress.** Clean landings carry you from the garden, past the treetops, through the clouds and up to the stars. Each layer has its own palette, sound and passers-by (birds, kites, a balloon, satellites).
 
 **Things to come back for**
-- **Trick book:** fills in as you land things, using real names, built from where in the flip the twist happened (Full-in, Full-out, Half-in half-out, Barani-out) and what you started from (Ball-out, Cody, Kaboom).
+- **Trick book:** each trick plays in the real physics with the thumb shown, and fills in as you land things, using real names, built from where in the flip the twist happened (Full-in, Full-out, Half-in half-out, Barani-out) and what you started from (Ball-out, Cody, Kaboom).
 - **Ribbon poster:** save or share the shape of your best run as a picture.
-- **Unlocks:** palettes, outfits and ribbons, earned only by playing.
+- **Daily line:** three tricks to land in a row, picked to suit your best height. Miss a day and nothing is lost.
+- **Looks:** outfits and trampolines, earned only by playing.
 
 ## Physics
 
@@ -104,9 +106,10 @@ Each step ends in an APK you can install.
 3. **0.3 Swing (built).** From playing 0.2: flips thrown by the arms, lights to time it by, a jumper you can see twist, harder flat landings.
 4. **0.4 Control (built).** From playing 0.3: you choose how many flips at any height, combos, no jolts and full screen refresh rate, solid ground.
 5. **0.5 Twist (built).** From playing 0.4: twist speed by thumb, swipes that are never lost, Coca-Cola and Frydolph, easier kabooms and codys, a slower climb back after a flop, mountains and balloons.
-6. **0.6 Tricks.** Trick book, unlocks, ribbon poster.
-7. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-8. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+6. **0.6 Trick book (built).** Every trick played out with the thumb that does it, a line of three tricks each day, outfits and trampolines to earn, a long swipe for a bigger throw.
+7. **0.7 Off axis.** Corks and gainers.
+8. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+9. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

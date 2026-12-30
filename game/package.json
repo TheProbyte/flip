@@ -6,7 +6,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demos": "bash tests/demos.sh"
   },
   "devDependencies": {
     "@fontsource-variable/gabarito": "^6.0.0",

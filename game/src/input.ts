@@ -42,7 +42,7 @@ export class Input {
 
   private key(e: KeyboardEvent, on: boolean): void {
     if (!['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
-    if (document.querySelector('#settings:not([hidden])')) return;
+    if (document.querySelector('.panel:not([hidden])')) return;
     if (on) {
       this.onFirstTouch();
       this.keys.add(e.code);

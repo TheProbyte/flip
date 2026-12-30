@@ -705,11 +705,9 @@ function strip(stops: P[]): HTMLCanvasElement {
   t.width = 16;
   t.height = 128;
   const c = t.getContext('2d')!;
-  ['#5fffc0', '#8f9bff'].forEach((color, i) => {
-    const g = c.createLinearGradient(0, 0, 0, 128);
-    for (const [at, a] of stops) g.addColorStop(at, alpha(at < 0.45 ? '#b06bff' : color, a));
-    c.fillStyle = g;
-    c.fillRect(i * 8, 0, 8, 128);
+  dots(c, 16, 128, (x, y) => {
+    const i = Math.max(1, stops.findIndex(([at]) => at >= y)), [a, from] = stops[i - 1], [b, to] = stops[i];
+    return [blend('#b06bff', x < 0.5 ? '#5fffc0' : '#8f9bff', clamp((y - 0.18) / 0.48)), from + ((to - from) * (y - a)) / (b - a)];
   });
   return t;
 }

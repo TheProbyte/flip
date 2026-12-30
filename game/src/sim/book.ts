@@ -11,7 +11,7 @@ export interface Group {
   entries: Entry[];
 }
 
-type More = Partial<Pick<TrickInput, 'from' | 'to' | 'quarters' | 'stalls' | 'style'>>;
+type More = Partial<Pick<TrickInput, 'from' | 'to' | 'quarters' | 'stalls' | 'style' | 'kick' | 'early'>>;
 function entry(how: string, dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', more: More = {}): Entry {
   const t: TrickInput = { from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...more };
   return { name: nameTrick(t), how, t };
@@ -23,6 +23,9 @@ const out = (how: string, from: Surface, dir: 'back' | 'front', quarters: number
 
 const cork = (how: string, dir: 'back' | 'front', twists: number[]) => entry(how, dir, twists, 'layout', { style: 'cork' });
 const kick = (how: string, dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck') => entry(how, dir, twists, shape, { style: 'gainer' });
+
+const two = (how: string, dir: 'back' | 'front', twists: number[], style: 'side' | 'raiz', shape: AirShape = 'layout') => entry(how, dir, twists, shape, { style });
+const tap = (how: string, twists: number[], more: More = {}) => entry(how, 'back', twists, 'layout', { kick: true, ...more });
 
 export const BOOK: Group[] = [
   { title: 'Jumps', entries: [
@@ -56,6 +59,7 @@ export const BOOK: Group[] = [
     entry('Swipe back, then hold and slide down.', 'back', [0], 'pike'),
     entry('Swipe back and let go. Stay long and float it round.', 'back', [0], 'layout'),
     entry('Swipe back, then slide sideways for half a twist.', 'back', [1]),
+    entry('Half a twist straight off the bed, then hold to tuck it round forwards.', 'back', [1], 'tuck', { early: true }),
     entry('Swipe back, slide sideways, let go after one twist.', 'back', [2]),
     entry('A full with half a twist more.', 'back', [3]),
     entry('Slide further so two twists fit in one flip.', 'back', [4]),
@@ -77,6 +81,7 @@ export const BOOK: Group[] = [
     cork('Swipe back and down at a slant, then let go. The twist comes with it.', 'back', [2]),
     cork('Throw a cork, then slide sideways for a second twist.', 'back', [4]),
     cork('Throw a cork and slide right across for three twists.', 'back', [6]),
+    entry('Throw a cork, then tuck a second flip.', 'back', [2, 0], 'tuck', { style: 'cork' }),
     cork('Swipe forward and down at a slant, then let go.', 'front', [2]),
     cork('Throw a B-twist, then slide sideways for a second twist.', 'front', [4]),
     cork('Throw a B-twist and slide right across for three.', 'front', [6]),
@@ -123,6 +128,26 @@ export const BOOK: Group[] = [
     entry('A triple back with the twist in the last flip.', 'back', [0, 0, 2]),
     entry('Three flips, hanging open between each.', 'back', [0, 0, 0], 'tuck', { stalls: 2 }),
     entry('Hold on for four.', 'back', [0, 0, 0, 0]),
+  ] },
+  { title: 'Two fingers: sideways', entries: [
+    two('Keep a second finger down as you swipe, then let go. Legs go over wide, no hands.', 'back', [0], 'side'),
+    two('The same, but keep holding to tuck.', 'back', [0], 'side', 'tuck'),
+    two('Throw an aerial, then slide sideways for one twist.', 'back', [2], 'side'),
+    two('Second finger down, swipe back and down at a slant.', 'back', [1], 'raiz'),
+    two('Throw a raiz, then slide sideways for one more twist.', 'back', [3], 'raiz'),
+    two('Second finger down, swipe forward and down at a slant. Chest to the floor.', 'front', [1], 'raiz'),
+    two('Second finger down as you swipe, keep the tuck and let go at Double.', 'back', [0, 0], 'side', 'tuck'),
+  ] },
+  { title: 'Two fingers: kicks', entries: [
+    tap('Tap a second finger near the top of a plain bounce.', [0], { quarters: 0 }),
+    tap('Slide for one turn and tap a second finger to kick.', [2], { quarters: 0 }),
+    tap('One and a half turns and a kick.', [3], { quarters: 0 }),
+    tap('Two turns and a kick. Slide right across.', [4], { quarters: 0 }),
+    tap('Throw a back layout and tap a second finger as you go over.', [0]),
+    tap('Throw a gainer and tap as you go over: the legs switch.', [0], { style: 'gainer' }),
+    tap('A full with a kick on the way out.', [2]),
+    tap('A cork with a tap on the way out, for a hook at the end.', [2], { style: 'cork' }),
+    entry('A B-twist with a tap on the way out.', 'front', [2], 'layout', { style: 'cork', kick: true }),
   ] },
 ];
 

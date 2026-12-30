@@ -17,6 +17,10 @@ export interface TrickInput {
   stalls?: number;
   /** Thrown at a slant: tipped off axis, or kicked up one leg first. */
   style?: Style;
+  /** A leg was kicked out in the air. */
+  kick?: boolean;
+  /** The one half twist came straight off the bed, so the rest is a front flip. */
+  early?: boolean;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -75,8 +79,18 @@ function styled(t: TrickInput, style: Style, flips: number): string {
   const plain = nameTrick({ ...t, style: undefined });
   const inner = plain === 'Coca-Cola' ? plain : plain.charAt(0).toLowerCase() + plain.slice(1);
   if (style === 'cork') {
+    if (flips === 2 && !forward && t.twists[0] === 2) return `Cork-in ${t.twists[1] ? `${partWord(t.twists[1], false)}-out` : 'back-out'}`;
     if (flips > 1 || !h || h % 2) return `Corked ${inner}`;
     return cap(`${count(h / 2)} ${forward ? 'B-twist' : 'cork'}`.trim());
+  }
+  if (style === 'side') {
+    if (flips > 1) return h ? `Side ${inner}` : `${cap(count(flips))} side flip`;
+    if (!h) return shape === 'layout' ? 'Aerial' : 'Side flip';
+    return h % 2 ? `Aerial ${twistWord(h)}` : cap(`${count(h / 2)} aerial twist`.trim());
+  }
+  if (style === 'raiz') { // both turn half round on their own
+    const name = forward ? 'Butterfly kick' : 'Raiz';
+    return flips > 1 ? `${name} ${inner}` : h < 2 ? name : h === 3 && !forward ? 'Raiz twist' : `${name} ${twistWord(h)}`;
   }
   const kick = forward ? 'Webster' : 'Gainer';
   if (flips > 1) return forward && !h && shape === 'tuck' && !t.stalls ? `${cap(count(flips))} ${kick}` : `${kick} ${inner}`;
@@ -84,8 +98,22 @@ function styled(t: TrickInput, style: Style, flips: number): string {
   return `${kick} ${twistWord(h)}`;
 }
 
+/** Kicks in the air: some have names of their own, the rest say so at the end. */
+function kicked(t: TrickInput): string {
+  const h = sum(t.twists), name = nameTrick({ ...t, kick: false });
+  if (t.to !== 'feet') return name;
+  if (t.quarters === 0) return h ? `${h * 180} kick` : 'Jump kick';
+  if (t.quarters === 4 && t.from === 'feet' && !h && !t.forward) {
+    if (!t.style) return 'Flashkick';
+    if (t.style === 'gainer') return 'Gainer switch';
+  }
+  if (t.style === 'cork' && t.quarters === 4 && h === 2) return t.forward ? 'Shuriken twist' : 'Boxcutter';
+  return name && !/kick|raiz/i.test(name) ? `${name} kick` : name;
+}
+
 /** The trick's name, or '' for an ordinary bounce. */
 export function nameTrick(t: TrickInput): string {
+  if (t.kick) return kicked(t);
   const { from, to, quarters: q, forward, shape } = t;
   const h = sum(t.twists);
 
@@ -115,5 +143,6 @@ export function nameTrick(t: TrickInput): string {
     const kind = `${forward ? 'front ' : ''}${shape === 'pike' ? 'pike ' : ''}coca-cola`;
     return cap(flips === 2 ? kind : `${count(flips)} ${kind}`).replace(/coca-cola/i, 'Coca-Cola');
   }
+  if (t.early && flips === 1 && !forward && h === 1) return 'Arabian';
   return cap(flipName(flips, forward, t.twists, shape));
 }

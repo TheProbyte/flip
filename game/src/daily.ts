@@ -22,10 +22,10 @@ function random(seed: string): () => number {
 }
 
 /** Tricks within the player's reach, joined up so each starts where the last one landed. One is new to them if possible. */
-export function makeLine(day: string, n: number, best: number, landed: Record<string, number>): Line {
+export function makeLine(day: string, n: number, best: number, landed: Record<string, number>, twoHands = false): Line {
   const r = random(`${day}#${n}`);
   const reach = Math.max(3, best * 0.7);
-  const pool = ENTRIES.filter((e) => DEMOS[e.name].h <= reach && e.t.to !== 'seat' && e.t.from !== 'seat');
+  const pool = ENTRIES.filter((e) => DEMOS[e.name].h <= reach && (twoHands || !(DEMOS[e.name].second || DEMOS[e.name].taps)) && e.t.to !== 'seat' && e.t.from !== 'seat');
   const known = (e: Entry) => landed[e.name] > 0 || e.name === 'Back tuck' || e.name === 'Front tuck' || e.name === 'Back drop';
   const fresh = Math.floor(r() * 3); // the place in the line for something new
   const tricks: Entry[] = [];

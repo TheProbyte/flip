@@ -1,6 +1,7 @@
+import { freshFit, newLooks, owns, PARTS, surprise } from '../src/looks';
 import { makeLine, progress } from '../src/daily';
-import { ENTRIES } from '../src/sim/book';
-import { Demo } from '../src/sim/demo';
+import { BOOK, ENTRIES } from '../src/sim/book';
+import { Demo, type Script } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
 import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf } from '../src/sim/body';
@@ -508,14 +509,14 @@ describe('book', () => {
 
 describe('off axis', () => {
   it('a tipped flip never goes straight upside down, and starts and ends upright', () => {
-    const s = shapeOf(POSES.open), head = (a: number, tilt: number) => { const j = placeJoints(s, 0, 0, a, 0, tilt); return j.head.y - j.pelvis.y; };
+    const s = shapeOf(POSES.open), head = (a: number, tilt: number) => { const j = placeJoints(s, 0, 0, a, 0, { lean: tilt, side: 0 }); return j.head.y - j.pelvis.y; };
     expect(head(Math.PI, 0)).toBeLessThan(-0.6);
     expect(head(Math.PI, 0.6)).toBeGreaterThan(-0.3);
     for (const a of [0, Math.PI * 2]) {
-      const flat = placeJoints(s, 0, 0, a, 0), tipped = placeJoints(s, 0, 0, a, 0, 0.6);
+      const flat = placeJoints(s, 0, 0, a, 0), tipped = placeJoints(s, 0, 0, a, 0, { lean: 0.6, side: 0.7 });
       for (const k of JOINTS) expect(Math.hypot(flat[k].x - tipped[k].x, flat[k].y - tipped[k].y)).toBeLessThan(1e-9);
     }
-    expect(seenTwist(1, 2.5, 0)).toBe(2.5);
+    expect(seenTwist(1, 2.5, { lean: 0, side: 0 })).toBe(2.5);
   });
 
   /** Throws one jump with a swipe of this shape, lets go, and says what it was. */
@@ -529,6 +530,53 @@ describe('off axis', () => {
     expect(throwOne(70, 62)).toBe('B-twist');
     expect(throwOne(-70, -62)).toBe('Gainer layout');
     for (const arc of [-38, -20, 0, 20, 38]) expect(throwOne(-70, arc)).toBe('Back layout');
+  });
+});
+
+describe('second finger', () => {
+  const run = (script: Partial<Script>, watch?: (d: Demo) => void) => {
+    const d = new Demo({ h: 4, swipe: -70, holds: [], ...script }, 'feet');
+    for (let i = 0; i < 3000 && !d.landed; i++) { d.step(); watch?.(d); }
+    return d.landed;
+  };
+  it('held for the throw it goes sideways, with the same spin and landing', () => {
+    expect(run({ second: true })).toBe('Aerial');
+    expect(run({ second: true, holds: [[0, 0.7, 't']] })).toBe('Side flip');
+    expect(run({ second: true, slant: 62 })).toBe('Raiz');
+    expect(run({ second: true, slant: 62, swipe: 70 })).toBe('Butterfly kick');
+  });
+  it('a tap in the air kicks and changes nothing else about the flip', () => {
+    let spin = 0, kicked = 0;
+    const plain = run({}, (d) => { if (d.up) spin = d.sim.momentum; });
+    expect(plain).toBe('Back layout');
+    expect(run({ taps: [0.4] }, (d) => { if (d.up) kicked = d.sim.momentum; })).toBe('Flashkick');
+    expect(kicked).toBe(spin);
+  });
+  it('a tap too close to landing, or while loading, does nothing', () => {
+    expect(run({ taps: [2.1] })).toBe('Back layout');
+  });
+  it('is never needed: every other trick in the book is done with one thumb, and lines wait until it has been used', () => {
+    const needs = (n: string) => !!(DEMOS[n].second || DEMOS[n].taps);
+    for (const g of BOOK) expect(g.entries.some((e) => needs(e.name))).toBe(/Two fingers/.test(g.title));
+    for (let n = 0; n < 60; n++) expect(makeLine('2027-02-01', n, 20, {}).tricks.some(needs)).toBe(false);
+  });
+});
+
+describe('looks', () => {
+  it('an outfit worn in an old version becomes its parts, and everything earned stays earned', () => {
+    const now = upgrade({ version: 5, outfit: 'street', bed: 'plum', lines: 4, best: 11, tricks: { 'Coca-Cola': 1 }, looks: ['street'], combo: [], closet: [] } as never);
+    expect(now.fit).toMatchObject({ top: 'hoodie', legs: 'joggers', back: '#4c6a80', skin: freshFit().skin });
+    expect(now.bed).toBe('plum');
+    expect('outfit' in now).toBe(false);
+    expect(newLooks(now)).toEqual(expect.arrayContaining(['Cat ears', 'Shades', 'Tied band']));
+    expect(newLooks(now)).toEqual([]);
+  });
+  it('a surprise only uses what the player owns', () => {
+    const s = upgrade({ version: 6, tricks: {}, best: 0, lines: 0, looks: [], combo: [], closet: [] } as never);
+    for (let i = 0; i < 200; i++) {
+      const fit = surprise(s) as unknown as Record<string, string>;
+      for (const p of PARTS) if (p.style) expect(owns(p.options.find((o) => o.id === fit[p.style!])!, s)).toBe(true);
+    }
   });
 });
 

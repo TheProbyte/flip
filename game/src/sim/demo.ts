@@ -9,6 +9,8 @@ export interface Script {
   h: number;
   swipe: number;
   slant?: number; // px the swipe goes down, or up if negative
+  second?: boolean; // a second finger is down for the throw
+  taps?: number[]; // s after take-off that it taps, for kicks
   holds: Hold[];
 }
 
@@ -18,7 +20,7 @@ const RAMP = 0.1; // s a slide takes
 /** Plays one trick in the real physics, thumb and all. */
 export class Demo {
   readonly sim = new Trampoline({ ...DEFAULTS });
-  readonly thumb: Controls = { down: false, dx: 0, dy: 0 };
+  readonly thumb: Controls = { down: false, dx: 0, dy: 0, second: false, taps: 0 };
   landed = ''; // name of the trick, once it is down
   grade = '';
   thrown = false; // the swing for it has begun
@@ -54,6 +56,10 @@ export class Demo {
 
   private move(): void {
     const { sim, thumb, script } = this;
+    const tapping = this.up ? (script.taps ?? []).filter((t) => sim.airTime >= t) : [];
+    thumb.taps = tapping.length;
+    thumb.second = !this.landed && (!!script.second && (sim.phase === 'bed' || this.up && sim.airTime < 0.15)
+      || tapping.length > 0 && sim.airTime < tapping[tapping.length - 1] + 0.16);
     const set = (down: boolean, dx = 0, dy = 0) => { thumb.down = down; if (down) { thumb.dx = dx; thumb.dy = dy; } };
     if (this.landed) return set(false);
     if (sim.phase === 'bed') {

@@ -72,6 +72,11 @@ export class Sound {
     this.tone(f * 1.5, f * 1.5, 0.7, 0.07, 'sine', 0.05);
   }
 
+  /** A leg snapping out. */
+  kick(): void {
+    this.tone(520, 170, 0.1, 0.1, 'triangle');
+  }
+
   flop(): void {
     this.tone(190, 60, 0.4, 0.3, 'triangle');
   }

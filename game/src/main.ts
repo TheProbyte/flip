@@ -77,7 +77,7 @@ function tell(text: string): void {
 function freshDay(): void {
   const day = today();
   if (save.day?.day === day) return;
-  save.day = makeLine(day, 0, save.best, save.tricks);
+  save.day = makeLine(day, 0, save.best, save.tricks, save.twoHands);
   store(save);
 }
 
@@ -157,6 +157,7 @@ function handle(e: GameEvent): void {
     scene.puff(Math.min(1, e.speed / 14));
   }
   if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
+  if (e.type === 'kick') { sound.kick(); buzz(6); }
   if (!playing) return;
 
   if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
@@ -196,6 +197,10 @@ function handle(e: GameEvent): void {
     }
     if (!combo.length) freshDay();
     checkLooks();
+    if (!save.toldTwo && !news && save.lessons >= LESSONS.length && e.grade !== 'flop') {
+      save.toldTwo = true;
+      if (!save.twoHands) tell('Got a spare finger? Hold it down as you swipe for an aerial. The book has more');
+    }
     showHint();
     heightBest.textContent = `best ${save.best.toFixed(1)} m`;
     store(save);
@@ -207,6 +212,9 @@ function handle(e: GameEvent): void {
   }
 }
 
+input.twoHands = () => save.twoHands;
+input.flying = () => sim.phase === 'air' && !sim.nearBed;
+input.onSecond = () => { save.twoHands = true; };
 input.onFirstTouch = () => {
   sound.unlock();
   if (playing) return;
@@ -273,7 +281,7 @@ if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!
 
 heightBest.textContent = `best ${save.best.toFixed(1)} m`;
 freshDay();
-wear(save.outfit, save.bed);
+wear(save.fit, save.bed);
 showHint();
 applySettings();
 checkLooks();

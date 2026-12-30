@@ -24,7 +24,7 @@ function solve(e: Entry): Script | null {
       const swipe = !t.quarters ? 0 : (t.forward ? 1 : -1) * (drop ? 18 : t.shape === 'layout' && flips > 1 && !t.twists.some(Boolean) ? 120 : 70);
       const seat = t.to === 'seat', kind = t.shape === 'pike' ? 'p' : 't';
       if (!drop) {
-        const twist = t.twists.some(Boolean) && !(t.style === 'cork' && t.twists[0] === 2);
+        const twist = t.twists.some(Boolean) && !(t.style === 'cork' && t.twists[0] === 2) && !(t.style === 'raiz' && t.twists[0] === 1);
         if (!twist) {
           if (seat) holds.push([T * (0.45 + r() * 0.4), 99, 'p']);
           else if (t.shape !== 'layout') {
@@ -64,7 +64,7 @@ function solve(e: Entry): Script | null {
           }
         }
       }
-      const s: Script = { h, swipe, ...(t.style && { slant: t.style === 'cork' ? 62 : -62 }), holds: holds.map(([a, b, c, d]) => (d ? [+a.toFixed(2), +b.toFixed(2), c, d] : [+a.toFixed(2), +b.toFixed(2), c])) };
+      const s: Script = { h, swipe, ...(t.style && { slant: { cork: 62, raiz: 62, gainer: -62, side: 0 }[t.style] }), ...((t.style === 'side' || t.style === 'raiz') && { second: true }), ...(t.kick && { taps: [+(T * (!t.quarters ? 0.3 + r() * 0.25 : t.twists[0] ? 0.58 + r() * 0.15 : 0.16 + r() * 0.25)).toFixed(2)] }), holds: holds.map(([a, b, c, d]) => (d ? [+a.toFixed(2), +b.toFixed(2), c, d] : [+a.toFixed(2), +b.toFixed(2), c])) };
       if (!run(s, e)) continue;
       // How forgiving is it? Shift every hold a little and see what still lands.
       let ok = 0;

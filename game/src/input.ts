@@ -1,33 +1,63 @@
 import type { Controls } from './sim/trampoline';
 
-/** One thumb anywhere on the stage. Space holds; the arrow keys hold with a full swipe that way. */
+interface Touch { id: number; x: number; y: number; startX: number; startY: number }
+
+/**
+ * One thumb anywhere on the stage does everything. A second finger is an extra: held during a throw it goes
+ * sideways, tapped in the air it kicks. Space holds, the arrow keys hold with a full swipe that way, Shift is the
+ * second finger.
+ */
 export class Input {
-  readonly state: Controls = { down: false, dx: 0, dy: 0 };
+  readonly state: Required<Controls> = { down: false, dx: 0, dy: 0, second: false, taps: 0 };
   onFirstTouch: () => void = () => {};
-  private pointer: number | null = null;
-  private startX = 0;
-  private startY = 0;
+  onSecond: () => void = () => {};
+  /** Set once two fingers have been used, and while in the air: then a tap far from the thumb's place is the other hand. */
+  twoHands: () => boolean = () => false;
+  flying: () => boolean = () => false;
+  private main: Touch | null = null;
+  private other: Touch | null = null;
+  private home = -1; // where the thumb last went down
   private keys = new Set<string>();
 
   constructor(el: HTMLElement) {
     el.addEventListener('pointerdown', (e) => {
       this.onFirstTouch();
-      if (this.pointer !== null) return;
-      this.pointer = e.pointerId;
-      this.startX = e.clientX;
-      this.startY = e.clientY;
+      const t = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
+      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      const far = this.home >= 0 && Math.abs(t.x - this.home) > innerWidth * 0.42;
+      if (this.main || (far && this.twoHands() && this.flying())) {
+        if (this.other) return;
+        this.other = t;
+        this.state.second = true;
+        this.state.taps++;
+        this.onSecond();
+        return;
+      }
+      this.main = t;
+      this.home = t.x;
       this.state.down = true;
       this.state.dx = this.state.dy = 0;
-      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     });
     el.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.pointer) return;
-      this.state.dx = e.clientX - this.startX;
-      this.state.dy = e.clientY - this.startY;
+      const { main, other } = this, t = e.pointerId === main?.id ? main : e.pointerId === other?.id ? other : null;
+      if (!t) return;
+      t.x = e.clientX;
+      t.y = e.clientY;
+      // Two fingers came down together and it is the second that swipes: that one is the thumb.
+      if (main && t === other && went(main) < 12 && went(other) > 20) [this.main, this.other, this.home] = [other, main, other.startX];
+      if (!this.main) return;
+      this.state.dx = this.main.x - this.main.startX;
+      this.state.dy = this.main.y - this.main.startY;
     });
     for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       el.addEventListener(end, (e) => {
-        if (e.pointerId === this.pointer) this.release();
+        if (e.pointerId === this.other?.id) {
+          this.other = null;
+          this.state.second = false;
+        } else if (e.pointerId === this.main?.id) {
+          this.main = null;
+          this.state.down = false;
+        }
       });
     }
     addEventListener('keydown', (e) => this.key(e, true));
@@ -35,12 +65,17 @@ export class Input {
   }
 
   release(): void {
-    this.pointer = null;
+    this.main = this.other = null;
     this.keys.clear();
-    this.state.down = false;
+    this.state.down = this.state.second = false;
   }
 
   private key(e: KeyboardEvent, on: boolean): void {
+    if (e.key === 'Shift') {
+      if (on && !this.state.second) this.state.taps++;
+      this.state.second = on;
+      return;
+    }
     if (!['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
     if (document.querySelector('.panel:not([hidden])')) return;
     if (on) {
@@ -53,3 +88,5 @@ export class Input {
     this.state.dy = 70 * (+this.keys.has('ArrowDown') - +this.keys.has('ArrowUp'));
   }
 }
+
+const went = (t: Touch): number => Math.hypot(t.x - t.startX, t.y - t.startY);

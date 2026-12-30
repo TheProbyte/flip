@@ -1,14 +1,14 @@
 import { makeLine, progress, type Line } from './daily';
 import { el, Panel } from './dom';
-import { BEDS, OUTFITS, wear, type Look } from './looks';
 import { Figure } from './render/figure';
 import { BED } from './render/palette';
 import { store, type Save } from './save';
 import { BOOK, ENTRIES, type Entry } from './sim/book';
-import { placeJoints, POSES, shapeOf, type Joints } from './sim/body';
+import type { Joints } from './sim/body';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
+import { fitTo, Wardrobe } from './wardrobe';
 
 /** The trick book: every trick played out with the thumb that does it, the daily line, and looks to wear. */
 export class Book extends Panel {
@@ -16,9 +16,11 @@ export class Book extends Panel {
   private shown = ''; // the trick playing
   private playing: HTMLElement | null = null;
   private pictures!: Pictures;
+  private wardrobe: Wardrobe;
 
   constructor(root: HTMLElement, private save: Save, changed: () => void) {
     super(root, () => this.sheet(), changed);
+    this.wardrobe = new Wardrobe(save);
   }
 
   /** Opens on a tab, such as looks when a new one was just earned. */
@@ -36,8 +38,8 @@ export class Book extends Panel {
     };
     this.playing = null;
     return [
-      el('div', { className: 'bar' }, el('div', { className: 'tabs' }, tab('tricks', 'Tricks'), tab('looks', 'Looks')), done),
-      ...(this.tab === 'tricks' ? this.tricks() : this.looks()),
+      el('div', { className: 'bar' }, el('div', { className: 'tabs' }, tab('tricks', 'Tricks'), tab('looks', 'Character')), done),
+      ...(this.tab === 'tricks' ? this.tricks() : this.wardrobe.build()),
     ];
   }
 
@@ -75,7 +77,7 @@ export class Book extends Panel {
       ? `Landed. That makes ${save.lines} line${save.lines === 1 ? '' : 's'} so far.`
       : 'Land these three in a row. Bounce as high as you like first.' }));
     card.append(el('button', { className: 'quiet', textContent: line.done ? 'Another line' : 'Swap this line', onclick: () => {
-      save.day = makeLine(line.day, line.n + 1, save.best, save.tricks);
+      save.day = makeLine(line.day, line.n + 1, save.best, save.tricks, save.twoHands);
       store(save);
       this.redraw();
     } }));
@@ -109,41 +111,14 @@ export class Book extends Panel {
   }
 
   private demo(e: Entry): Node {
-    const { h } = DEMOS[e.name];
+    const { h, second, taps } = DEMOS[e.name];
+    if (second || taps) this.save.twoHands = true; // they are about to try it
     const canvas = el('canvas', {});
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `${e.name}, played with the thumb that does it`);
     playDemo(canvas, e);
     return el('div', { className: 'demo' }, canvas,
       el('p', { textContent: `${e.how}${h > 3 ? ` Works from about ${Math.ceil(h)} m.` : ''}` }));
-  }
-
-  private looks(): Node[] {
-    const { save } = this;
-    const grid = <T>(title: string, looks: Look<T>[], key: 'outfit' | 'bed') => {
-      const box = el('div', { className: 'looks' });
-      for (const l of looks) {
-        const got = l.got(save), canvas = el('canvas', {});
-        const b = el('button', { disabled: !got }, canvas, el('strong', { textContent: l.name }), el('span', { textContent: got ? (save[key] === l.id ? 'On' : '') : l.need }));
-        b.setAttribute('aria-pressed', String(save[key] === l.id));
-        b.onclick = () => {
-          save[key] = l.id;
-          store(save);
-          wear(save.outfit, save.bed);
-          const top = this.root.scrollTop;
-          this.redraw();
-          this.root.scrollTop = top;
-        };
-        requestAnimationFrame(() => {
-          wear(key === 'outfit' ? l.id : save.outfit, key === 'bed' ? l.id : save.bed);
-          (key === 'outfit' ? drawOutfit : drawBed)(canvas);
-          wear(save.outfit, save.bed);
-        });
-        box.append(b);
-      }
-      return [el('h3', { textContent: title }), box];
-    };
-    return [...grid('Jumper', OUTFITS, 'outfit'), ...grid('Trampoline', BEDS, 'bed')];
   }
 }
 
@@ -159,62 +134,6 @@ export function lineText(line: Line, upTo: number): HTMLElement {
 export { progress };
 
 type Ctx = CanvasRenderingContext2D;
-/** Sizes a canvas to its box for this screen. Returns its context in CSS pixels. */
-function fit(canvas: HTMLCanvasElement): [Ctx, number, number] {
-  const w = canvas.clientWidth, h = canvas.clientHeight, k = Math.min(3, devicePixelRatio || 1);
-  canvas.width = Math.round(w * k);
-  canvas.height = Math.round(h * k);
-  const c = canvas.getContext('2d')!;
-  c.scale(k, k);
-  return [c, w, h];
-}
-
-function drawOutfit(canvas: HTMLCanvasElement): void {
-  const [c, w, h] = fit(canvas), s = h / 2;
-  c.translate(w / 2, h * 0.56);
-  c.scale(s, -s);
-  // Turned a little toward us so the front and the back both show.
-  const twist = -0.75;
-  new Figure().draw(c, placeJoints(shapeOf({ ...POSES.stand, shoulder: 0.35, split: 0.12 }), 0, 0.08, 0, twist), twist, 0);
-}
-
-function drawBed(canvas: HTMLCanvasElement): void {
-  const [c, w, h] = fit(canvas), x = w * 0.08, X = w * 0.92, y = h * 0.62, back = h * 0.3, in_ = w * 0.09;
-  const quad = (color: string, p: number[]) => {
-    c.fillStyle = color;
-    c.beginPath();
-    for (let i = 0; i < 8; i += 2) c.lineTo(p[i], p[i + 1]);
-    c.fill();
-  };
-  c.strokeStyle = BED.leg;
-  c.lineWidth = h * 0.045;
-  c.lineCap = 'round';
-  for (const [a, d] of [[x + w * 0.1, -1], [X - w * 0.1, 1]]) {
-    c.beginPath();
-    c.moveTo(a, y);
-    c.lineTo(a + d * w * 0.03, h * 0.92);
-    c.stroke();
-  }
-  quad(BED.padFar, [x + in_, back, X - in_, back, X, y, x, y]);
-  quad(BED.mat, [x + in_ + w * 0.05, back + h * 0.05, X - in_ - w * 0.05, back + h * 0.05, X - w * 0.075, y - h * 0.05, x + w * 0.075, y - h * 0.05]);
-  c.strokeStyle = BED.mark;
-  c.lineWidth = h * 0.018;
-  c.beginPath();
-  c.moveTo(w * 0.44, h * 0.45);
-  c.lineTo(w * 0.56, h * 0.45);
-  c.moveTo(w * 0.5, h * 0.4);
-  c.lineTo(w * 0.5, h * 0.5);
-  c.stroke();
-  c.fillStyle = BED.pad;
-  c.beginPath();
-  c.roundRect(x - w * 0.02, y - h * 0.06, X - x + w * 0.04, h * 0.12, h * 0.06);
-  c.fill();
-  c.fillStyle = BED.light;
-  c.fillRect(x + w * 0.02, y - h * 0.012, X - x - w * 0.04, h * 0.024);
-  c.fillStyle = BED.now;
-  c.fillRect(w * 0.46, y - h * 0.025, w * 0.08, h * 0.05);
-}
-
 /** Draws a small strobe picture of each trick as it scrolls into view, one per frame so scrolling stays smooth. */
 class Pictures {
   private waiting: [HTMLCanvasElement, Entry, boolean][] = [];
@@ -255,7 +174,7 @@ class Pictures {
 const SHOTS = 6;
 /** One trick as a row of poses along its arc. Not landed yet, it is only a shadow. */
 function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
-  const [c, w, h] = fit(canvas), demo = new Demo(DEMOS[e.name], e.t.from), figure = new Figure();
+  const [c, w, h] = fitTo(canvas), demo = new Demo(DEMOS[e.name], e.t.from), figure = new Figure();
   const frames: { joints: Joints; twist: number; x: number; y: number }[] = [];
   for (let i = 0; i < 4000 && !demo.landed; i++) {
     demo.step();
@@ -285,7 +204,7 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
     if (!canvas.isConnected) return;
     requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
-    if (w !== canvas.clientWidth) [c, w, h] = fit(canvas);
+    if (w !== canvas.clientWidth) [c, w, h] = fitTo(canvas);
     const dt = last ? Math.min(0.05, Math.max(0, now - last) / 1000) : 0;
     last = now;
     for (owed += dt; owed >= STEP; owed -= STEP) demo.step();
@@ -347,8 +266,21 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
     figure.draw(c, v.joints, v.twist, dt);
     c.restore();
 
-    // The thumb: a ring where it went down, a dot where it is now.
+    // The thumb: a ring where it went down, a dot where it is now. The other hand is on the other side.
     const x = w - 84, y = h - 74, r = 17;
+    if (script.second || script.taps) {
+      c.strokeStyle = '#ffffff90';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(62, y, r + 5, 0, 7);
+      c.stroke();
+      if (thumb.second) {
+        c.fillStyle = '#ffc55c';
+        c.beginPath();
+        c.arc(62, y, r, 0, 7);
+        c.fill();
+      }
+    }
     c.strokeStyle = '#ffffff90';
     c.lineWidth = 2;
     c.beginPath();

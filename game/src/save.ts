@@ -1,9 +1,10 @@
 import type { Line } from './daily';
+import { freshFit, SETS, type Fit } from './looks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 5;
+const VERSION = 6;
 
 export interface Save {
   version: number;
@@ -13,10 +14,13 @@ export interface Save {
   combo: string[]; // the longest run of tricks in a row
   tricks: Record<string, number>; // times landed, by name
   lessons: number;
+  twoHands: boolean; // has used a second finger
+  toldTwo: boolean; // has been told it can be used
   day: Line | null; // the line being tried
   lines: number; // landed so far
   showLine: boolean;
-  outfit: string;
+  fit: Fit;
+  closet: Fit[]; // looks the player kept
   bed: string;
   looks: string[]; // earned and announced
   sound: boolean;
@@ -30,8 +34,8 @@ export interface Save {
 }
 
 const fresh = (): Save => ({
-  version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0,
-  day: null, lines: 0, showLine: true, outfit: 'sunrise', bed: 'coral', looks: [],
+  version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldTwo: false,
+  day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
   sound: true, vibration: true, glow: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
@@ -76,6 +80,13 @@ export function upgrade(old: Save): Save {
     old.tricks.Frydolph = old.tricks['Front 4½'];
     delete old.tricks['Front 4½'];
   }
+  if (old.version < 6) { // whole outfits became parts
+    const { outfit } = old as unknown as { outfit?: string };
+    old.fit = { ...freshFit(), ...SETS.find((s) => s.id === (outfit === 'star' ? 'stardust' : outfit))?.clothes };
+    if (outfit === 'dojo' || outfit === 'street') old.fit.hair = 'short';
+    delete (old as unknown as { outfit?: string }).outfit;
+  }
+  old.fit = { ...freshFit(), ...old.fit };
   return { ...old, version: VERSION };
 }
 

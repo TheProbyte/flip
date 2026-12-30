@@ -1,3 +1,5 @@
+import type { HairStyle } from './hair';
+
 type RGB = [number, number, number];
 export interface Palette {
   sky: string[]; // from the top down to the horizon
@@ -29,10 +31,16 @@ export const LAYERS: { at: number; p: Palette }[] = [
 /** Front and back are different colours, so a half twist is easy to see. */
 export const BODY = {
   skin: '#f0a77c', skinFar: '#b96f52', front: '#fff3d6', frontFar: '#cdbb98', back: '#ff5d4d', backFar: '#b83a35',
-  shorts: '#1d4f63', shortsFar: '#143a4c', stripe: '#ffb14a', shoe: '#fff3d6', shoeFar: '#c3b391',
-  hair: '#12202f', band: '#ffb14a', eye: '#12202f',
-  long: false, // trousers instead of shorts
-  tail: true, // ponytail
+  legs: '#1d4f63', legsFar: '#143a4c', stripe: '#ffb14a', shoe: '#fff3d6', shoeFar: '#c3b391',
+  hair: '#12202f', hat: '#ffb14a', eye: '#12202f',
+  hairStyle: 'tail' as HairStyle,
+  hatStyle: 'band' as 'none' | 'band' | 'ninja' | 'cap' | 'back' | 'beanie' | 'ears' | 'phones' | 'crown',
+  face: 'none' as 'none' | 'freckles' | 'glasses' | 'shades',
+  top: 'tank' as 'tank' | 'tee' | 'long' | 'hoodie' | 'gi',
+  bottoms: 'shorts' as 'shorts' | 'loose' | 'joggers' | 'tights',
+  feet: 'shoes' as 'shoes' | 'high' | 'socks' | 'bare',
+  hands: 'bands' as 'none' | 'bands' | 'wraps' | 'gloves',
+  build: 1, // how thick the body is
 };
 export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',

@@ -14,10 +14,11 @@ export interface Pose {
   kick: number; // right knee this much more bent, left less
   wide: number; // arms: 0 swinging front to back, 1 straight out to the sides
   point: number; // toes: 0 flat for the bed, 1 pointed
+  apart: number; // legs opened out sideways, each by this much
 }
 
 /** A pose with anything not mentioned left at rest. */
-export const pose = (p: Partial<Pose>): Pose => ({ hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0, look: 0, swing: 0, kick: 0, wide: 0, point: 0, ...p });
+export const pose = (p: Partial<Pose>): Pose => ({ hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0, look: 0, swing: 0, kick: 0, wide: 0, point: 0, apart: 0, ...p });
 
 export const POSES = {
   // Reaching up, ready to land. Everything else is measured against this one.
@@ -47,9 +48,9 @@ export const POSES = {
   onFront: pose({ hip: -0.05, knee: 1.2, shoulder: 2.1, elbow: 1.7, spine: -0.04, split: 0, look: -0.2, point: 1 }),
 } satisfies Record<string, Pose>;
 
-const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'look', 'swing', 'kick', 'wide', 'point'] as const;
+const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'look', 'swing', 'kick', 'wide', 'point', 'apart'] as const;
 /** Arms trail a little behind the body, which keeps the movement loose. */
-const PACE: Pose = { hip: 1, knee: 1.1, shoulder: 0.72, elbow: 0.8, spine: 1.15, split: 0.9, look: 0.6, swing: 0.7, kick: 1, wide: 0.75, point: 0.8 };
+const PACE: Pose = { hip: 1, knee: 1.1, shoulder: 0.72, elbow: 0.8, spine: 1.15, split: 0.9, look: 0.6, swing: 0.7, kick: 1, wide: 0.75, point: 0.8, apart: 1 };
 /** Arms and head carry on a touch past where they are going, then settle. */
 const LOOSE: Partial<Pose> = { shoulder: 1.45, elbow: 1.5, look: 1.5, swing: 1.4 };
 
@@ -99,6 +100,7 @@ interface Shape {
   comFwd: number;
   inertia: number;
   wide: number;
+  apart: number;
 }
 
 const along = (o: P, angle: number, len: number): P => [
@@ -142,7 +144,7 @@ export function shapeOf(p: Pose): Shape {
     const len2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
     inertia += w * (du * du + df * df + len2 / 12);
   }
-  return { pelvis, neck, head, left, right, comUp: up, comFwd: fwd, inertia, wide: p.wide };
+  return { pelvis, neck, head, left, right, comUp: up, comFwd: fwd, inertia, wide: p.wide, apart: p.apart };
 }
 
 const OPEN_INERTIA = shapeOf(POSES.open).inertia;
@@ -159,30 +161,36 @@ const SHOULDER_HALF = 0.17;
 type V3 = [x: number, y: number, z: number]; // z toward us
 
 /**
- * Turns something clockwise on screen by `angle`, about an axis that points at us. `tilt` leans that axis
- * upward, which is what makes a cork: the body goes round without ever being straight upside down.
+ * How the axis of a flip is tipped. `lean` is how far it points away from us, toward straight up when `side` is 0
+ * and toward the right of the screen as that grows. A leaned axis is what makes a cork or a B-twist: the body goes
+ * round flat instead of over the top.
  */
-function tumble([x, y, z]: V3, angle: number, tilt: number): V3 {
-  const c = Math.cos(angle), s = Math.sin(angle), ky = Math.sin(tilt), kz = Math.cos(tilt);
-  const along = (ky * y + kz * z) * (1 - c);
-  return [x * c + s * (kz * y - ky * z), y * c - s * kz * x + ky * along, z * c + s * ky * x + kz * along];
+export interface Axis { lean: number; side: number }
+const LEVEL: Axis = { lean: 0, side: 0 };
+
+/** Turns something clockwise on screen by `angle`, about an axis. */
+function tumble([x, y, z]: V3, angle: number, { lean, side }: Axis): V3 {
+  const c = Math.cos(angle), s = Math.sin(angle), l = Math.sin(lean);
+  const kx = l * Math.sin(side), ky = l * Math.cos(side), kz = Math.cos(lean);
+  const along = (kx * x + ky * y + kz * z) * (1 - c);
+  return [x * c + s * (kz * y - ky * z) + kx * along, y * c + s * (kx * z - kz * x) + ky * along, z * c + s * (ky * x - kx * y) + kz * along];
 }
 
 /** The twist an untilted body would need to look the same from here. Equal to `twist` when there is no tilt. */
-export function seenTwist(angle: number, twist: number, tilt: number): number {
-  if (!tilt) return twist;
-  const up = tumble([0, 1, 0], angle, tilt), fwd = tumble([Math.cos(twist), 0, -Math.sin(twist)], angle, tilt);
+export function seenTwist(angle: number, twist: number, axis: Axis): number {
+  if (!axis.lean) return twist;
+  const up = tumble([0, 1, 0], angle, axis), fwd = tumble([Math.cos(twist), 0, -Math.sin(twist)], angle, axis);
   const len = Math.hypot(up[0], up[1]) || 1;
   const seen = Math.atan2(-fwd[2], (fwd[0] * up[1] - fwd[1] * up[0]) / len);
   return twist + Math.atan2(Math.sin(seen - twist), Math.cos(seen - twist));
 }
 
 /** World joints. `angle` is clockwise on screen, `twist` turns about the spine (0 faces right). */
-export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number, tilt = 0): Joints {
+export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number, axis: Axis = LEVEL): Joints {
   const ct = Math.cos(twist), st = Math.sin(twist);
   const put = (p: P, side: number): Vec => {
     const fwd = p[1] - s.comFwd;
-    const v = tumble([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st], angle, tilt);
+    const v = tumble([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st], angle, axis);
     return { x: x + v[0], y: y + v[1] };
   };
   const h = HIP_HALF, sh = SHOULDER_HALF;
@@ -190,11 +198,14 @@ export function placeJoints(s: Shape, x: number, y: number, angle: number, twist
   const open = Math.max(0, Math.min(1, s.wide)) * 1.45, inwards = Math.cos(open), out = Math.sin(open);
   const arm = (p: P, reach: number, side: number): Vec =>
     put([s.neck[0] + (p[0] - s.neck[0]) * inwards, s.neck[1] + (p[1] - s.neck[1]) * inwards], side * (sh + out * reach));
+  // Legs opened sideways swing out from the hips, so they get shorter from the side.
+  const shut = Math.cos(s.apart), spread = Math.sin(s.apart);
+  const leg = (p: P, side: number): Vec => put([p[0] * shut, p[1] * shut], side * (h + spread * Math.hypot(p[0], p[1])));
   return {
     pelvis: put(s.pelvis, 0), neck: put(s.neck, 0), head: put(s.head, 0),
-    kneeL: put(s.left.knee, -h), ankleL: put(s.left.ankle, -h), toeL: put(s.left.toe, -h),
+    kneeL: leg(s.left.knee, -1), ankleL: leg(s.left.ankle, -1), toeL: leg(s.left.toe, -1),
     elbowL: arm(s.left.elbow, 0.27, -1), handL: arm(s.left.hand, 0.5, -1),
-    kneeR: put(s.right.knee, h), ankleR: put(s.right.ankle, h), toeR: put(s.right.toe, h),
+    kneeR: leg(s.right.knee, 1), ankleR: leg(s.right.ankle, 1), toeR: leg(s.right.toe, 1),
     elbowR: arm(s.right.elbow, 0.27, 1), handR: arm(s.right.hand, 0.5, 1),
   };
 }

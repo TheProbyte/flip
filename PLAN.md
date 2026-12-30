@@ -18,7 +18,7 @@ All three share one thing: a body in the air that spins faster when tucked. We b
 
 ## How it plays
 
-Portrait, one thumb, anywhere on the screen.
+Portrait, one thumb, anywhere on the screen. A second finger is an extra, never needed: held during a throw it goes sideways, tapped in the air it kicks.
 
 | Where you are | Do this | What happens |
 |---|---|---|
@@ -46,7 +46,7 @@ Portrait, one thumb, anywhere on the screen.
 - **Trick book:** each trick plays in the real physics with the thumb shown, and fills in as you land things, using real names, built from where in the flip the twist happened (Full-in, Full-out, Half-in half-out, Barani-out) and what you started from (Ball-out, Cody, Kaboom).
 - **Ribbon poster:** save or share the shape of your best run as a picture.
 - **Daily line:** three tricks to land in a row, picked to suit your best height. Miss a day and nothing is lost.
-- **Looks:** outfits and trampolines, earned only by playing.
+- **Looks:** a character built part by part. Hair, skin, basic clothes and every colour are free; a few special pieces and the trampolines are earned only by playing.
 
 ## Physics
 
@@ -114,8 +114,9 @@ Each step ends in an APK you can install.
 7. **0.7 Off axis (built).** Corks, B-twists, gainers and websters, thrown by slanting the swipe.
 8. **0.8 Movement (built).** From playing 0.7: every throw choreographed with its own arms, legs and toes, and height you choose.
 9. **0.9 Scenery (built).** From playing 0.8: a lake, mountains and a night sky as you climb, a new jumper, movement checked against film and coaching notes, a picture trick book.
-10. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-11. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+10. **0.10 Character (built).** From playing 0.9: B-twists rebuilt, a character maker, and an optional second finger for aerials, raiz, butterfly kicks and kicks in the air.
+11. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+12. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

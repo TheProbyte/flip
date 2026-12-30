@@ -11,10 +11,11 @@ const FAILED: Record<string, string> = {
   cancelled: 'Update cancelled. It will still be here when you want it.',
 };
 
-const SWITCHES: [keyof Save & ('sound' | 'vibration' | 'glow' | 'showLine' | 'calm' | 'autoCheck'), string][] = [
+const SWITCHES: [keyof Save & ('sound' | 'vibration' | 'glow' | 'guides' | 'showLine' | 'calm' | 'autoCheck'), string][] = [
   ['sound', 'Sound'],
   ['vibration', 'Vibration'],
   ['glow', 'Landing glow'],
+  ['guides', 'Show moves on screen'],
   ['showLine', 'Daily line on screen'],
   ['calm', 'Steady camera'],
 ];

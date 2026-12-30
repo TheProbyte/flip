@@ -15,7 +15,7 @@ export interface Save {
   tricks: Record<string, number>; // times landed, by name
   lessons: number;
   twoHands: boolean; // has used a second finger
-  toldTwo: boolean; // has been told it can be used
+  toldPractice: boolean; // has been told tricks can be practised
   day: Line | null; // the line being tried
   lines: number; // landed so far
   showLine: boolean;
@@ -26,6 +26,7 @@ export interface Save {
   sound: boolean;
   vibration: boolean;
   glow: boolean;
+  guides: boolean; // say what each swipe was, and mark the other thumb's place
   calm: boolean;
   autoCheck: boolean;
   lastCheck: number;
@@ -34,9 +35,9 @@ export interface Save {
 }
 
 const fresh = (): Save => ({
-  version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldTwo: false,
+  version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true,
+  sound: true, vibration: true, glow: true, guides: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });

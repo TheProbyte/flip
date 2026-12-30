@@ -54,6 +54,9 @@ export class Scene {
   private said = '';
   private turned = '';
   private twistAlpha = 0;
+  /** css px kept free under the bed, for the hints or the steps of a trick. */
+  room = 190;
+  private roomNow = 190;
   private wordAlpha = 0;
   private wordSide = 1;
   private wordX = 1;
@@ -160,8 +163,9 @@ export class Scene {
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
     const half = this.h / this.scale / 2;
+    this.roomNow += (this.room - this.roomNow) * ease(dt, 6);
     // The bed sits near the bottom of the screen, with room under it for the hints.
-    const rest = Math.min(GROUND - GRASS, (-190 * this.css) / this.scale) + half;
+    const rest = Math.min(GROUND - GRASS, (-this.roomNow * this.css) / this.scale) + half;
     // Round the corner where it starts to follow, so the camera never starts or stops dead.
     const over = y - half * 0.1 - rest;
     const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
@@ -183,6 +187,12 @@ export class Scene {
       q.draw(c, hour, -w / 2, -h, w, h);
       c.restore();
     };
+    // More of the same green under the painted part, for when the steps of a trick lift the trampoline.
+    const end = LAWN + 0.15 - TURF_H, low = this.camY - this.h / this.scale / 2;
+    if (low < end) {
+      c.fillStyle = paletteAt(this.camY).lawn[1];
+      c.fillRect(-wide, low - 0.1, wide * 2, end - low + 0.12);
+    }
     put(this.turf, 0, LAWN + 0.15 - TURF_H, TURF_W, TURF_H, 0);
     for (const g of this.grass) if (Math.abs(g.x) < wide) put(this.tuft, g.x, g.y, g.s * 1.9, g.s * 1.3, this.wind(g.x) * 6);
     for (const f of this.flowers) if (Math.abs(f.x) < wide) put(this.blooms[f.kind], f.x, f.y, f.s * 2, f.s * 3.6, this.wind(f.x) * 7);

@@ -2,6 +2,7 @@ import { makeLine, progress, type Line } from './daily';
 import { el, Panel } from './dom';
 import { Figure } from './render/figure';
 import { BED } from './render/palette';
+import { Guide, icon, StepRow, twoThumbs, type Step } from './guide';
 import { store, type Save } from './save';
 import { BOOK, ENTRIES, type Entry } from './sim/book';
 import type { Joints } from './sim/body';
@@ -18,7 +19,7 @@ export class Book extends Panel {
   private pictures!: Pictures;
   private wardrobe: Wardrobe;
 
-  constructor(root: HTMLElement, private save: Save, changed: () => void) {
+  constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Entry) => void) {
     super(root, () => this.sheet(), changed);
     this.wardrobe = new Wardrobe(save);
   }
@@ -48,7 +49,7 @@ export class Book extends Panel {
     const got = ENTRIES.filter((e) => tricks[e.name]).length;
     const all = el('progress', { max: ENTRIES.length, value: got });
     all.setAttribute('aria-label', 'Tricks landed');
-    const out: Node[] = [this.line(), el('div', { className: 'total' },
+    const out: Node[] = [this.line(), this.how(), el('div', { className: 'total' },
       el('p', {}, el('b', { textContent: `${got}` }), ` of ${ENTRIES.length} tricks landed`), all)];
     this.pictures = new Pictures(this.root);
     for (const g of BOOK) {
@@ -68,6 +69,29 @@ export class Book extends Panel {
         el('p', { textContent: `${combo.length} tricks: ${combo.slice(0, 12).join(' × ')}${combo.length > 12 ? ' …' : ''}` }));
     }
     return out;
+  }
+
+  /** Every control in one place, folded away. */
+  private how(): Node {
+    const MOVES: [Pick<Step, 'icon' | 'way'>, string, string][] = [
+      [{ icon: 'down' }, 'Hold as you come down', 'Then swipe or let go when the two lights meet'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left or right', 'Flip that way. Swipe further for a bigger throw'],
+      [{ icon: 'swipe', way: [-1, 1] }, 'Swipe slanting down', 'Backwards a cork, forwards a B-twist'],
+      [{ icon: 'swipe', way: [-1, -1] }, 'Swipe slanting up', 'Backwards a gainer, forwards a webster'],
+      [{ icon: 'low' }, 'Swipe straight down', 'Stay low. Straight up jumps higher'],
+      [{ icon: 'down' }, 'Hold in the air', 'Tuck. Let go when you see Single or Double'],
+      [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster'],
+      [{ icon: 'low' }, 'Slide down in the air', 'Pike'],
+    ];
+    const OTHER: typeof MOVES = [
+      [{ icon: 'both' }, 'Both down when you swipe', 'Side flips: aerial, raiz, butterfly kick'],
+      [{ icon: 'other' }, 'Tap it in the air', 'Kick'],
+    ];
+    const list = (m: typeof MOVES) => el('ul', {}, ...m.map(([i, what, does]) => el('li', {}, icon(i), el('div', {}, el('b', { textContent: what }), el('span', { textContent: does })))));
+    return el('details', { className: 'how' }, el('summary', { textContent: 'How to play' }),
+      el('h4', { textContent: 'One thumb, anywhere on the screen' }), list(MOVES),
+      el('h4', { textContent: 'Your other thumb' }),
+      el('p', { textContent: "Optional. Use the opposite side of the screen from the thumb you swipe with, so it doesn't matter which hand is which." }), list(OTHER));
   }
 
   private line(): Node {
@@ -99,7 +123,7 @@ export class Book extends Panel {
     };
     button.onclick = () => {
       const on = this.shown !== e.name;
-      this.playing?.querySelector('button')!.setAttribute('aria-expanded', 'false');
+      this.playing?.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'false');
       this.playing?.querySelector('.demo')?.remove();
       this.shown = on ? e.name : '';
       this.playing = on ? item : null;
@@ -111,14 +135,16 @@ export class Book extends Panel {
   }
 
   private demo(e: Entry): Node {
-    const { h, second, taps } = DEMOS[e.name];
-    if (second || taps) this.save.twoHands = true; // they are about to try it
+    const { h } = DEMOS[e.name];
+    if (twoThumbs(e)) this.save.twoHands = true; // they are about to try it
     const canvas = el('canvas', {});
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `${e.name}, played with the thumb that does it`);
-    playDemo(canvas, e);
-    return el('div', { className: 'demo' }, canvas,
-      el('p', { textContent: `${e.how}${h > 3 ? ` Works from about ${Math.ceil(h)} m.` : ''}` }));
+    const guide = new Guide(e), row = new StepRow(guide);
+    playDemo(canvas, e, guide, row);
+    const go = el('button', { className: 'go', textContent: 'Practise this', onclick: () => { this.close(); this.practise(e); } });
+    return el('div', { className: 'demo' }, canvas, row.root,
+      el('p', { textContent: `${e.how}${h > 3 ? ` Works from about ${Math.ceil(h)} m.` : ''}` }), go);
   }
 }
 
@@ -196,7 +222,7 @@ function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
 }
 
 /** Loops one trick in the real physics for as long as its canvas is on the page. */
-function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
+function playDemo(canvas: HTMLCanvasElement, e: Entry, guide: Guide, row: StepRow): void {
   const script = DEMOS[e.name];
   let demo = new Demo(script, e.t.from), figure = new Figure();
   let c: Ctx, w = 0, h = 0, last = 0, owed = 0, rest = 0, cam = 0;
@@ -207,7 +233,11 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
     if (w !== canvas.clientWidth) [c, w, h] = fitTo(canvas);
     const dt = last ? Math.min(0.05, Math.max(0, now - last) / 1000) : 0;
     last = now;
-    for (owed += dt; owed >= STEP; owed -= STEP) demo.step();
+    for (owed += dt; owed >= STEP; owed -= STEP) {
+      demo.step();
+      if (!demo.landed) guide.follow(demo.sim);
+    }
+    row.show(1);
     if (demo.landed && (rest += dt) > 1.1) {
       demo = new Demo(script, e.t.from);
       figure = new Figure();
@@ -268,7 +298,19 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
 
     // The thumb: a ring where it went down, a dot where it is now. The other hand is on the other side.
     const x = w - 84, y = h - 74, r = 17;
+    const name = (text: string, at: number) => {
+      c.font = '600 14px Gabarito, sans-serif';
+      c.textAlign = 'center';
+      c.lineWidth = 4;
+      c.lineJoin = 'round';
+      c.strokeStyle = '#0b1a3a';
+      c.strokeText(text, at, y - r - 10);
+      c.fillStyle = '#fff';
+      c.fillText(text, at, y - r - 10);
+    };
     if (script.second || script.taps) {
+      name('Other thumb', 62);
+      name('Thumb', x);
       c.strokeStyle = '#ffffff90';
       c.lineWidth = 2;
       c.beginPath();

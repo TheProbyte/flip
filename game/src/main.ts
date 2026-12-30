@@ -2,11 +2,14 @@ import './style.css';
 import { Sound } from './audio';
 import { Book, lineText } from './book';
 import { makeLine, progress, today } from './daily';
+import { advice, Guide, StepRow, twoThumbs } from './guide';
 import { Input } from './input';
 import { newLooks, wear } from './looks';
 import { appVersion, bridge } from './native';
 import { Scene } from './render/scene';
 import { load, store, tuningOf } from './save';
+import type { Entry } from './sim/book';
+import { DEMOS } from './sim/demos';
 import { Settings } from './settings';
 import { STEP, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
 
@@ -19,10 +22,12 @@ const scene = new Scene(canvas);
 const input = new Input(canvas);
 const sound = new Sound();
 const settings = new Settings($('#settings'), save, () => { applySettings(); showHint(); });
-const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); });
+const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); }, (e) => practise(e));
 const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
 const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
+
+const threw = $('#threw'), pad = $('#pad'), coach = $('#coach');
 
 let playing = false;
 let combo: string[] = [];
@@ -32,9 +37,9 @@ let timingShown = -1e9;
 /** First-play lessons, one at a time. Each is ticked off by doing it. */
 const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold before you land. Let go when the two lights meet', done: (e) => e.type === 'timing' && e.call === 'perfect' },
-  { text: 'Now swipe sideways when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
+  { text: 'Now swipe left or right when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
   { text: 'Keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
-  { text: 'Slide sideways in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+  { text: 'Slide left or right in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
   { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
@@ -55,14 +60,57 @@ function buzz(ms: number): void {
 
 /** One line of help at the bottom: news first, then a lesson, then the line of the day. */
 function showHint(): void {
-  const lesson = LESSONS[save.lessons]?.text;
-  const line = playing && !news && !lesson && save.showLine && !save.day!.done;
+  hint.hidden = !!lesson;
+  if (lesson) return;
+  const { text } = LESSONS[save.lessons] ?? { text: '' };
+  const line = playing && !news && !text && save.showLine && !save.day!.done;
   hint.classList.toggle('line', line);
-  if (!line) hint.textContent = !playing ? 'Touch to bounce' : news || lesson || '';
+  if (!line) hint.textContent = !playing ? 'Touch to bounce' : news || text || '';
   else hint.replaceChildren(
     Object.assign(document.createElement('small'), { textContent: save.day!.n ? 'Extra line' : "Today's line" }),
     lineText(save.day!, progress(save.day!.tricks, combo)),
   );
+}
+
+/** A trick being practised: its steps on screen, and a word on what to change after each go. */
+let lesson: { entry: Entry; guide: Guide; row: StepRow; note: HTMLElement; got: number } | null = null;
+function practise(entry: Entry | null): void {
+  coach.hidden = !entry;
+  lesson = null;
+  if (entry) {
+    const guide = new Guide(entry), row = new StepRow(guide), h = DEMOS[entry.name].h;
+    const note = Object.assign(document.createElement('p'), { textContent: h > 3 ? `Bounce up to about ${Math.ceil(h)} m first` : twoThumbs(entry) ? 'One thumb on each side of the screen' : 'Follow the steps' });
+    const stop = Object.assign(document.createElement('button'), { textContent: 'Stop', onclick: () => practise(null) });
+    const head = document.createElement('div');
+    head.append(Object.assign(document.createElement('strong'), { textContent: entry.name }), stop);
+    coach.replaceChildren(head, note, row.root);
+    row.show(sim.faces);
+    lesson = { entry, guide, row, note, got: 0 };
+  }
+  makeRoom();
+  showHint();
+}
+
+/** Lifts the trampoline so the steps never cover the lights. */
+function makeRoom(): void {
+  scene.room = lesson ? Math.max(190, coach.offsetHeight + 56) : 190;
+}
+
+/** What the last go was, against what it was meant to be. */
+function review(e: Extract<GameEvent, { type: 'land' }>): void {
+  if (!lesson || (!e.trick && lesson.entry.t.from === 'feet')) return; // a plain bounce says nothing
+  const { entry, note } = lesson, { t } = entry;
+  if (e.trick === entry.name && e.grade !== 'flop') {
+    lesson.got++;
+    note.textContent = lesson.got > 1 ? `That's it! ${lesson.got} landed` : "That's it!";
+    note.className = 'yes';
+    scene.celebrate(sim.x);
+    return;
+  }
+  if (t.from !== 'feet' && e.did.from === 'feet') return; // still getting into place
+  note.className = '';
+  note.textContent = `${e.grade === 'flop' ? '' : e.trick ? `${e.trick}. ` : ''}${advice(entry, e.did, e.grade)}`;
+  makeRoom();
 }
 
 let news = '', newsTimer = 0;
@@ -197,9 +245,10 @@ function handle(e: GameEvent): void {
     }
     if (!combo.length) freshDay();
     checkLooks();
-    if (!save.toldTwo && !news && save.lessons >= LESSONS.length && e.grade !== 'flop') {
-      save.toldTwo = true;
-      if (!save.twoHands) tell('Got a spare finger? Hold it down as you swipe for an aerial. The book has more');
+    review(e);
+    if (!save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
+      save.toldPractice = true;
+      tell('Want a new trick? Open it in the book and tap Practise this');
     }
     showHint();
     heightBest.textContent = `best ${save.best.toFixed(1)} m`;
@@ -286,6 +335,34 @@ showHint();
 applySettings();
 checkLooks();
 
+let threwWas = '', threwAt = 0, padWas = '';
+/** Says what each swipe was taken as, marks where the other thumb goes, and keeps the steps in time. */
+function showMoves(): void {
+  const { phase } = sim, now = performance.now();
+  if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
+  // A swipe can still change its mind until just after take-off.
+  const word = !save.guides || phase === 'flop' ? '' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  if (word && word !== threwWas) {
+    threw.textContent = word;
+    threw.classList.add('show');
+    threwAt = now;
+  }
+  if (threwWas && !word) threwAt = Math.max(threwAt, now);
+  threwWas = word;
+  if (!word && now - threwAt > 500) threw.classList.remove('show');
+  threw.style.top = `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
+
+  const wanted = lesson ? twoThumbs(lesson.entry) : save.guides && save.twoHands;
+  let place = !wanted ? '' : phase === 'air' && !sim.nearBed && !(input.state.down && sim.airTime < 0.1) ? 'Kick' : phase === 'flop' ? '' : 'Side flip';
+  // While practising, only the one this trick needs.
+  if (lesson && place && !DEMOS[lesson.entry.name][place === 'Kick' ? 'taps' : 'second']) place = '';
+  const state = `${lesson ? 'coach' : ''}${place}${input.otherSide}${input.state.second}`;
+  if (state === padWas) return;
+  padWas = state;
+  pad.className = `${place ? 'show' : ''} ${input.otherSide > 0 ? 'right' : 'left'} ${input.state.second ? 'on' : ''} ${lesson ? '' : 'faint'}`;
+  if (place) pad.innerHTML = place === 'Kick' ? '<b>Tap</b>kick' : '<b>Hold</b>side flip';
+}
+
 let last = performance.now();
 let owed = 0;
 let shown = '';
@@ -306,6 +383,7 @@ function frame(now: number): void {
   if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
   scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
+  if (playing) showMoves();
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }

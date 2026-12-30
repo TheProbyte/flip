@@ -1,3 +1,4 @@
+import { advice, Guide } from '../src/guide';
 import { freshFit, newLooks, owns, PARTS, surprise } from '../src/looks';
 import { makeLine, progress } from '../src/daily';
 import { BOOK, ENTRIES } from '../src/sim/book';
@@ -557,8 +558,37 @@ describe('second finger', () => {
   });
   it('is never needed: every other trick in the book is done with one thumb, and lines wait until it has been used', () => {
     const needs = (n: string) => !!(DEMOS[n].second || DEMOS[n].taps);
-    for (const g of BOOK) expect(g.entries.some((e) => needs(e.name))).toBe(/Two fingers/.test(g.title));
+    for (const g of BOOK) expect(g.entries.some((e) => needs(e.name))).toBe(/Two thumbs/.test(g.title));
     for (let n = 0; n < 60; n++) expect(makeLine('2027-02-01', n, 20, {}).tricks.some(needs)).toBe(false);
+  });
+});
+
+describe('guide', () => {
+  it('walks through the steps of every trick in time with its demo, and ends on the last', () => {
+    for (const e of ENTRIES) {
+      const g = new Guide(e), d = new Demo(DEMOS[e.name], e.t.from);
+      let was = 0;
+      for (let i = 0; i < 3000 && !d.landed; i++) {
+        d.step();
+        if (d.landed) break;
+        g.follow(d.sim);
+        if (d.up) expect(g.now, e.name).toBeGreaterThanOrEqual(was);
+        was = d.up ? g.now : 0;
+      }
+      expect([e.name, g.now]).toEqual([e.name, g.steps.length - 1]);
+    }
+  });
+  it('says what to change: every other trick gets a different answer than nearly', () => {
+    const pick = (n: string) => ENTRIES.find((e) => e.name === n)!;
+    const say = (want: string, did: string) => advice(pick(want), pick(did).t, 'clean');
+    expect(say('Aerial', 'Back layout')).toMatch(/other thumb/);
+    expect(say('Flashkick', 'Back layout')).toMatch(/opposite side/);
+    expect(say('B-twist', 'Front layout')).toMatch(/down more/);
+    expect(say('Double back', 'Back tuck')).toMatch(/short/);
+    expect(say('Back tuck', 'Front tuck')).toMatch(/arrow/);
+    expect(say('Back tuck', 'Back layout')).toMatch(/holding/);
+    const vague = ENTRIES.flatMap((a) => ENTRIES.filter((b) => b !== a && /^Nearly/.test(advice(a, b.t, 'clean'))).map((b) => `${a.name} / ${b.name}`));
+    expect(vague).toEqual([]);
   });
 });
 

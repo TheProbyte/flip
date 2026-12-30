@@ -3,15 +3,15 @@ import type { Controls } from './sim/trampoline';
 interface Touch { id: number; x: number; y: number; startX: number; startY: number }
 
 /**
- * One thumb anywhere on the stage does everything. A second finger is an extra: held during a throw it goes
- * sideways, tapped in the air it kicks. Space holds, the arrow keys hold with a full swipe that way, Shift is the
+ * One thumb anywhere on the stage does everything. The other thumb, on the opposite side of the screen, is an extra:
+ * held during a throw it goes sideways, tapped in the air it kicks. Space holds, the arrow keys hold with a full swipe that way, Shift is the
  * second finger.
  */
 export class Input {
   readonly state: Required<Controls> = { down: false, dx: 0, dy: 0, second: false, taps: 0 };
   onFirstTouch: () => void = () => {};
   onSecond: () => void = () => {};
-  /** Set once two fingers have been used, and while in the air: then a tap far from the thumb's place is the other hand. */
+  /** Set once two fingers have been used, and while in the air: then a tap on the opposite side from the thumb's place is the other one. */
   twoHands: () => boolean = () => false;
   flying: () => boolean = () => false;
   private main: Touch | null = null;
@@ -24,7 +24,7 @@ export class Input {
       this.onFirstTouch();
       const t = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
       try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
-      const far = this.home >= 0 && Math.abs(t.x - this.home) > innerWidth * 0.42;
+      const far = this.home >= 0 && (t.x - this.home) * this.otherSide > innerWidth * 0.24;
       if (this.main || (far && this.twoHands() && this.flying())) {
         if (this.other) return;
         this.other = t;
@@ -62,6 +62,11 @@ export class Input {
     }
     addEventListener('keydown', (e) => this.key(e, true));
     addEventListener('keyup', (e) => this.key(e, false));
+  }
+
+  /** The side of the screen for the other thumb: 1 right, -1 left. It is wherever the first one isn't. */
+  get otherSide(): number {
+    return (this.home < 0 ? innerWidth : this.home) > innerWidth / 2 ? -1 : 1;
   }
 
   release(): void {

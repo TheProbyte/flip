@@ -9,9 +9,9 @@ import { createServer } from 'node:http';
 const [v1, v2, release, out] = process.argv.slice(2);
 const PKG = 'com.theprobyte.flip.debug';
 mkdirSync(out, { recursive: true });
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const shot = (name) => writeFileSync(`${out}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+const shot = (name) => writeFileSync(`${out}/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 90000 }));
 const ok = (what) => console.log(`ok  ${what}`);
 async function until(what, test, seconds = 40) {
   let last;

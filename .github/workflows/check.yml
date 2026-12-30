@@ -64,8 +64,8 @@ jobs:
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global hide_error_dialogs 1
           node scripts/device-test.mjs v1.apk v2.apk android/app/build/outputs/apk/release/app-release.apk shots
-      - if: failure()
-        run: tail -40 emulator.log
+      - if: always()
+        run: tail -60 emulator.log; free -m; sudo dmesg | tail -15
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: device-shots, path: shots, if-no-files-found: ignore }

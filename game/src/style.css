@@ -129,11 +129,12 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 .names .got { color: var(--amber); }
 
 .panel {
-  position: fixed; inset: 0; overflow: hidden auto; background: linear-gradient(#13285ae0, #1a2050eb 60%, #2a2358ee);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  position: fixed; inset: 0; overflow: hidden auto; background: linear-gradient(#152858, #1c2356 55%, #33265c);
   padding: 0 20px calc(var(--bottom) + 32px); user-select: none; scrollbar-width: none;
 }
 .panel.in { animation: sheet 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+/* Nothing moves behind an open sheet, so the phone can rest. */
+body:has(.panel:not([hidden])) :is(#title span, #hint, .dot) { animation-play-state: paused; }
 @keyframes sheet { 0% { opacity: 0; translate: 0 40px; } 100% { opacity: 1; translate: 0 0; } }
 .panel > * { max-width: 520px; margin-inline: auto; }
 .bar {

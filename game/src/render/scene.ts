@@ -85,10 +85,10 @@ export class Scene {
   private slow = 0;
   /** If the phone can't keep up, draw a little less sharply. Called with each frame's time while it's on the bed. */
   pace(dt: number): void {
-    this.slow = dt > 1 / 48 ? this.slow + 1 : Math.max(0, this.slow - 1);
-    if (this.slow < 40 || this.sharp < 1.4) return;
+    this.slow = Math.max(0, this.slow + (dt > 1 / 48 ? dt : -dt));
+    if (this.slow < 0.8 || this.sharp <= 1) return;
     this.slow = 0;
-    this.sharp -= 0.35;
+    this.sharp -= 0.5;
     const { css, scale } = this;
     this.resize();
     this.scale = (scale * this.css) / css; // the view stays put

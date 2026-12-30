@@ -4,6 +4,7 @@ import type { Surface } from '../sim/tricks';
 import { Backdrop } from './backdrop';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
+import { hourAt, Plate } from './plates';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.72; // m, half the length of the frame
@@ -13,6 +14,8 @@ const MAT_U = 0.86; // the mat's share of the length
 const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
+const TURF_W = 7.6;
+const TURF_H = 2.1;
 const PETALS = ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'];
 const FLIPS = ['', 'Single', 'Double', 'Triple', 'Quad', 'Quint'];
 
@@ -41,6 +44,9 @@ export class Scene {
   private backdrop = new Backdrop();
   private kick = 0;
   private grass: { x: number; y: number; s: number }[] = [];
+  private turf!: Plate;
+  private tuft!: Plate;
+  private blooms: Plate[] = [];
   private flowers: { x: number; y: number; s: number; kind: number }[] = [];
   private motes: { x: number; y: number; s: number; at: number; vy: number }[] = [];
   private petals: { x: number; y: number; vx: number; vy: number; a: number; age: number; kind: number }[] = [];
@@ -80,6 +86,7 @@ export class Scene {
     this.h = this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
     this.css = this.h / Math.max(1, this.canvas.clientHeight);
     this.scale = 0;
+    this.paintLawn();
   }
 
   /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
@@ -109,7 +116,7 @@ export class Scene {
 
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2, h / 2 + this.camY * this.scale);
-    this.lawn(pal);
+    this.lawn();
     const sag = this.bedSag(sim, now.sag, dt);
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
     this.glow += (out.good - this.glow) * ease(dt, 16);
@@ -148,84 +155,123 @@ export class Scene {
   }
 
   /** Flat ground the trampoline stands on, in metres. It runs from behind the far feet to under the hints. */
-  private lawn(p: Palette): void {
-    const { c } = this;
-    const wide = this.w / this.scale / 2 + 0.1, low = this.camY - this.h / this.scale / 2 - 0.1;
-    if (low > LAWN + 0.1) return;
-    const turf = c.createLinearGradient(0, LAWN, 0, GROUND - GRASS);
-    turf.addColorStop(0, p.lawn[0]);
-    turf.addColorStop(0.5, mixColor(p.lawn[0], p.lawn[1], 0.62));
-    turf.addColorStop(1, p.lawn[1]);
-    c.fillStyle = turf;
-    c.beginPath();
-    c.moveTo(-wide, low);
-    for (let i = 0; i <= 24; i++) {
-      const x = (i / 12 - 1) * wide;
-      c.lineTo(x, LAWN + 0.03 * Math.sin(x * 1.7 + 1) + 0.012 * Math.sin(x * 5));
-    }
-    c.lineTo(wide, low);
-    c.fill();
-    // A sunny patch, then the trampoline's shadow, thrown away from the sun.
-    c.fillStyle = mixColor(p.lawn[0], p.sun[0], 0.16);
-    c.globalAlpha = 0.4;
-    c.beginPath();
-    c.ellipse(0.2, GROUND + 0.06, BED_R * 1.62, 0.5, 0, 0, 7);
-    c.fill();
-    c.fillStyle = mixColor(p.lawn[1], '#04142a', 0.42);
-    c.globalAlpha = 0.72;
-    c.beginPath();
-    c.ellipse(-0.16, GROUND + 0.03, BED_R * 1.1, 0.22, 0, 0, 7);
-    c.fill();
-    c.globalAlpha = 1;
-    // A fringe along the far edge, catching the light.
-    const tip = mixColor(p.lawn[0], p.sun[0], 0.42), blade = mixColor(p.lawn[0], p.sun[0], 0.22), dark = mixColor(p.lawn[0], p.lawn[1], 0.6);
-    c.lineCap = 'round';
-    c.strokeStyle = tip;
-    c.lineWidth = 0.02;
-    c.beginPath();
-    for (let i = 0; i < 90; i++) {
-      const x = ((i + ((i * 0.618) % 1)) / 45 - 1) * wide, y = LAWN + 0.03 * Math.sin(x * 1.7 + 1) + 0.012 * Math.sin(x * 5) - 0.02;
-      c.moveTo(x, y);
-      c.lineTo(x + 0.03 * Math.sin(i * 2.3) + this.wind(x) * 0.6, y + 0.05 + 0.045 * ((i * 0.37) % 1));
-    }
-    c.stroke();
-    // Tufts and flowers, nearer ones bigger, all leaning with the wind.
-    for (const [color, shift, tall] of [[dark, 0.018, 0.82], [blade, 0, 1]] as const) {
-      c.strokeStyle = color;
-      c.lineWidth = 0.022;
-      c.beginPath();
-      for (const g of this.grass) {
-        if (Math.abs(g.x) > wide) continue;
-        const lean = this.wind(g.x);
-        for (const k of [-2, -1, 0, 1, 2]) {
-          c.moveTo(g.x + k * 0.022 + shift, g.y);
-          c.quadraticCurveTo(g.x + k * 0.03 + shift, g.y + g.s * 0.6, g.x + k * 0.05 + lean + shift, g.y + g.s * tall * (1.15 - Math.abs(k) * 0.2));
+  private lawn(): void {
+    const { c } = this, wide = this.w / this.scale / 2 + 0.1;
+    if (this.camY - this.h / this.scale / 2 > LAWN + 0.2) return;
+    const hour = hourAt(this.camY);
+    /** Plates are painted top down, so turn them over in here where y goes up. */
+    const put = (q: Plate, x: number, y: number, w: number, h: number, lean: number) => {
+      c.save();
+      c.transform(1, 0, lean, -1, x, y);
+      q.draw(c, hour, -w / 2, -h, w, h);
+      c.restore();
+    };
+    put(this.turf, 0, LAWN + 0.15 - TURF_H, TURF_W, TURF_H, 0);
+    for (const g of this.grass) if (Math.abs(g.x) < wide) put(this.tuft, g.x, g.y, g.s * 1.9, g.s * 1.3, this.wind(g.x) * 6);
+    for (const f of this.flowers) if (Math.abs(f.x) < wide) put(this.blooms[f.kind], f.x, f.y, f.s * 2, f.s * 3.6, this.wind(f.x) * 7);
+  }
+
+  /** The parts of the lawn, painted once for each time of day. */
+  private paintLawn(): void {
+    const m = Math.min(this.w / 4.1, this.h / 7.4); // px per metre close up
+    const parts = (p: Palette) => ({ tip: mixColor(p.lawn[0], p.sun[0], 0.42), blade: mixColor(p.lawn[0], p.sun[0], 0.22), dark: mixColor(p.lawn[0], p.lawn[1], 0.6) });
+    this.turf = new Plate(TURF_W * m, TURF_H * m, (c, p) => {
+      const { tip, dark } = parts(p);
+      c.setTransform(m, 0, 0, -m, (TURF_W * m) / 2, (LAWN + 0.15) * m);
+      const edge = (x: number) => LAWN + 0.03 * Math.sin(x * 1.7 + 1) + 0.012 * Math.sin(x * 5), wide = TURF_W / 2;
+      const green = c.createLinearGradient(0, LAWN, 0, GROUND - GRASS);
+      green.addColorStop(0, p.lawn[0]);
+      green.addColorStop(0.5, mixColor(p.lawn[0], p.lawn[1], 0.62));
+      green.addColorStop(1, p.lawn[1]);
+      c.lineCap = 'round';
+      for (const [color, off] of [[dark, 0.03], [tip, 0]] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = 0.018;
+        c.beginPath();
+        for (let i = 0; i < 260; i++) {
+          const x = (i / 130 - 1) * wide + off + 0.02 * Math.sin(i * 7), y = edge(x) - 0.03;
+          c.moveTo(x, y);
+          c.quadraticCurveTo(x, y + 0.05, x + 0.035 * Math.sin(i * 2.3 + off * 40), y + 0.06 + 0.07 * ((i * 0.37) % 1) ** 2);
         }
+        c.stroke();
       }
-      c.stroke();
-    }
-    for (const f of this.flowers) {
-      if (Math.abs(f.x) > wide) continue;
-      const lean = this.wind(f.x) * 1.3, x = f.x + lean, y = f.y + f.s * 2.6;
-      c.strokeStyle = dark;
-      c.lineWidth = 0.014;
+      c.fillStyle = green;
       c.beginPath();
-      c.moveTo(f.x, f.y);
-      c.quadraticCurveTo(f.x, f.y + f.s * 1.5, x, y);
-      c.stroke();
-      c.fillStyle = mixColor(PETALS[f.kind], p.lawn[1], 0.12);
+      c.moveTo(-wide, LAWN - TURF_H);
+      for (let i = 0; i <= 60; i++) c.lineTo((i / 30 - 1) * wide, edge((i / 30 - 1) * wide));
+      c.lineTo(wide, LAWN - TURF_H);
+      c.fill();
+      // A sunny patch, then the trampoline's shadow, thrown away from the sun.
+      c.fillStyle = mixColor(p.lawn[0], p.sun[0], 0.16);
+      c.globalAlpha = 0.4;
       c.beginPath();
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.2566 + f.x;
-        c.moveTo(x, y);
-        c.ellipse(x + Math.cos(a) * f.s * 0.5, y + Math.sin(a) * f.s * 0.36, f.s * 0.44, f.s * 0.3, a, 0, 7);
+      c.ellipse(0.2, GROUND + 0.06, BED_R * 1.62, 0.5, 0, 0, 7);
+      c.fill();
+      c.fillStyle = mixColor(p.lawn[1], '#04142a', 0.42);
+      c.globalAlpha = 0.72;
+      c.beginPath();
+      c.ellipse(-0.16, GROUND + 0.03, BED_R * 1.1, 0.22, 0, 0, 7);
+      c.fill();
+      // Short grass all over, a little lighter or darker than what it grows on.
+      const r = seeded(9);
+      for (const color of [dark, tip]) {
+        c.strokeStyle = color;
+        c.globalAlpha = 0.28;
+        c.lineWidth = 0.014;
+        c.beginPath();
+        for (let i = 0; i < 260; i++) {
+          const x = (r() * 2 - 1) * wide, y = LAWN - 0.1 - r() * (TURF_H - 0.3);
+          c.moveTo(x, y);
+          c.lineTo(x + (r() - 0.5) * 0.04, y + 0.04 + r() * 0.04);
+        }
+        c.stroke();
       }
-      c.fill();
-      c.fillStyle = f.kind === 2 ? '#c9652f' : '#ffc04f';
+    });
+    const T = 0.24 * m;
+    this.tuft = new Plate(T * 1.9, T * 1.3, (c, p) => {
+      const { blade, dark, tip } = parts(p);
+      c.setTransform(T, 0, 0, -T, T * 0.95, T * 1.3);
+      c.lineCap = 'round';
+      for (const [color, shift, tall] of [[dark, 0.1, 0.85], [blade, 0, 1], [tip, -0.05, 0.8]] as const) {
+        c.strokeStyle = color;
+        c.lineWidth = 0.12;
+        c.beginPath();
+        for (let k = -3; k <= 3; k++) {
+          c.moveTo(k * 0.1 + shift, 0.06);
+          c.quadraticCurveTo(k * 0.13 + shift, 0.6, k * 0.23 + shift, tall * (1.12 - Math.abs(k) * 0.17));
+        }
+        c.stroke();
+      }
+    });
+    const F = 0.1 * m;
+    this.blooms = PETALS.map((color, kind) => new Plate(F * 2, F * 3.6, (c, p) => {
+      c.setTransform(F, 0, 0, -F, F, F * 3.6);
+      c.strokeStyle = c.fillStyle = parts(p).dark;
+      c.lineWidth = 0.26;
+      c.lineCap = 'round';
       c.beginPath();
-      c.arc(x, y, f.s * 0.26, 0, 7);
+      c.moveTo(0, 0.1);
+      c.lineTo(0, 2.6);
+      c.stroke();
+      c.beginPath();
+      c.ellipse(0.32, 1, 0.4, 0.15, 0.7, 0, 7);
+      c.ellipse(-0.3, 0.7, 0.36, 0.14, 2.4, 0, 7);
       c.fill();
-    }
+      for (const [q, size] of [[mixColor(color, p.lawn[1], 0.3), 1.08], [mixColor(color, p.lawn[1], 0.08), 0.94]] as const) {
+        c.fillStyle = q;
+        c.beginPath();
+        for (let k = 0; k < 5; k++) {
+          const a = k * 1.2566 + kind;
+          c.moveTo(0, 2.7);
+          c.ellipse(Math.cos(a) * 0.5, 2.7 + Math.sin(a) * 0.4, 0.42 * size, 0.3 * size, a, 0, 7);
+        }
+        c.fill();
+      }
+      c.fillStyle = kind === 2 ? '#c9652f' : '#ffc04f';
+      c.beginPath();
+      c.arc(0, 2.7, 0.25, 0, 7);
+      c.fill();
+    }));
   }
 
   private wind(x: number): number {

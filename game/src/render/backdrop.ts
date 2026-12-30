@@ -1,4 +1,5 @@
 import { blend, mixColor, type Palette } from './palette';
+import { hourAt, Plate, type Hour } from './plates';
 
 type Ctx = CanvasRenderingContext2D;
 type P = [number, number];
@@ -10,6 +11,7 @@ export interface View {
   up: number; // px the view has climbed
 }
 
+const RISE = 0.34; // share of the screen the mountains take up
 const SUN = 0.66; // across the screen; everything is lit from here
 /** x, height, half-width (shares of the screen) of each mountain, back row first. */
 const FAR: P3[] = [[-0.02, 0.15, 0.3], [0.24, 0.19, 0.26], [0.5, 0.13, 0.24], [0.8, 0.17, 0.26], [1.04, 0.2, 0.26]];
@@ -123,6 +125,11 @@ export class Backdrop {
   private heaven: HTMLCanvasElement;
   private curtain: HTMLCanvasElement;
   private time = 0;
+  private size = '';
+  private hills!: Plate;
+  private bankPlate!: Plate;
+  private cloudPlates: Plate[] = [];
+  private seaPlates: Plate[] = [];
 
   constructor() {
     const r = seeded(77);
@@ -169,31 +176,63 @@ export class Backdrop {
     this.curtain = strip([[0, 0], [0.18, 0.1], [0.72, 0.62], [0.93, 1], [1, 0]]);
   }
 
+  /** Set up the paintings for this screen, and paint the ones needed soon in quiet moments. */
+  private prepare(w: number, h: number): void {
+    if (this.size === `${w}x${h}`) return;
+    this.size = `${w}x${h}`;
+    this.hills = new Plate(w, h * RISE, (c, p) => {
+      const shore = h * RISE;
+      this.range(c, w, h, this.far, FAR, shore - h * 0.012, 0, p, 0.5, false);
+      this.mist(c, w, p, shore - h * 0.1, h * 0.13, 0.55);
+      this.range(c, w, h, this.near, NEAR, shore, 1, p, 0.16, true);
+      this.mist(c, w, p, shore - h * 0.11, h * 0.12, 0.5);
+      c.translate(0, shore);
+      c.scale(w, h);
+      c.fillStyle = mixColor(p.rock[2], p.haze, 0.32);
+      c.fill(this.foothills[0]);
+      c.fillStyle = p.rock[2];
+      c.fill(this.foothills[1]);
+    });
+    this.bankPlate = new Plate(w, h * 0.3, (c, p) => this.paintBank(c, w, h, p));
+    const unit = w * 0.2;
+    this.cloudPlates = this.shapes.map((q) => new Plate(unit * 2.4, unit * 0.95, (c, p) => {
+      c.translate(unit * 1.2, unit * 0.8);
+      c.scale(unit, unit);
+      this.paintCloud(c, q, p);
+    }));
+    this.seaPlates = this.seaRows.map((_, i) => new Plate(w * 0.8, w * 0.8 * 0.22, (c, p) => this.paintSea(c, w * 0.8, i, p)));
+    // The night is a long way up, so there is time to paint it between frames.
+    const jobs: (() => void)[] = [];
+    for (let k = 0; k < 5; k++) {
+      jobs.push(() => this.hills.at(k));
+      if (k < 3) jobs.push(() => this.bankPlate.at(k));
+      for (const q of this.cloudPlates) jobs.push(() => q.at(k));
+      if (k) for (const q of this.seaPlates) jobs.push(() => q.at(k));
+    }
+    const size = this.size, next = () => {
+      if (this.size !== size || !jobs.length) return;
+      jobs.shift()!();
+      setTimeout(next, 30);
+    };
+    setTimeout(next, 200);
+  }
+
   draw(c: Ctx, v: View, p: Palette, dt: number, title: boolean): void {
     this.time += dt;
-    const { w, h } = v, night = clamp((v.camY - 11) / 9);
+    const { w, h } = v, night = clamp((v.camY - 11) / 9), hour = hourAt(v.camY);
+    this.prepare(w, h);
     // The far shore of the lake: the line everything hangs from.
     const shore = h * 0.705 + v.up * 0.1;
     this.sky(c, v, p, shore, night);
-    this.range(c, v, this.far, FAR, shore - h * 0.012 - v.up * 0.03, 0, p, 0.5, false);
-    this.mist(c, v, p, shore - h * 0.1, h * 0.13, 0.55);
-    this.range(c, v, this.near, NEAR, shore, 1, p, 0.16, true);
-    this.mist(c, v, p, shore - h * 0.11, h * 0.12, 0.5);
-    c.save();
-    c.translate(0, shore);
-    c.scale(w, h);
-    c.fillStyle = mixColor(p.rock[2], p.haze, 0.32);
-    c.fill(this.foothills[0]);
-    c.fillStyle = p.rock[2];
-    c.fill(this.foothills[1]);
-    c.restore();
-    this.lake(c, v, p, shore, night);
+    this.hills.draw(c, hour, 0, shore - h * RISE, w, h * RISE);
+    this.lake(c, v, p, hour, shore, night);
     this.bloom(c, v, p, night);
     this.birds(c, v, p);
-    this.drawClouds(c, v, p, title);
+    this.drawClouds(c, v, hour, title);
     this.balloons(c, v, p);
-    this.cloudSea(c, v, p);
-    this.shoreline(c, v, p);
+    this.cloudSea(c, v, p, hour);
+    const base = h - 1.62 * v.scale + v.up * 0.5;
+    if (base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
   }
 
   private sunAt(v: View): { x: number; y: number; R: number } {
@@ -202,7 +241,7 @@ export class Backdrop {
 
   private sky(c: Ctx, v: View, p: Palette, shore: number, night: number): void {
     const { w, h } = v;
-    const g = c.createLinearGradient(0, 0, 0, Math.min(shore, h * 0.82));
+    const g = c.createLinearGradient(0, 0, 0, shore);
     // Steps between the colours are blended by eye, so no two of them meet in grey.
     const stops = [0, 0.27, 0.52, 0.78, 1];
     stops.forEach((at, i) => {
@@ -210,19 +249,12 @@ export class Backdrop {
       if (i < 4) for (const t of [1 / 3, 2 / 3]) g.addColorStop(at + (stops[i + 1] - at) * t, blend(p.sky[i], p.sky[i + 1], t));
     });
     c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
+    c.fillRect(0, 0, w, shore + 2);
     if (night > 0) this.heavens(c, v, p, night);
 
     const { x, y, R } = this.sunAt(v);
     if (y - R * 1.1 > shore + h * 0.02) return;
-    const halo = c.createRadialGradient(x, y, R * 0.8, x, y, R * 3.4);
-    halo.addColorStop(0, alpha(p.sun[0], 0.6));
-    halo.addColorStop(0.25, alpha(p.sun[1], 0.3));
-    halo.addColorStop(1, alpha(p.sun[1], 0));
-    c.globalCompositeOperation = 'screen';
-    c.fillStyle = halo;
-    c.fillRect(0, 0, w, h);
-    c.globalCompositeOperation = 'source-over';
+    this.shine(c, v, x, y, R * 2, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]], 1 - night * 0.4);
     const face = c.createLinearGradient(0, y - R, 0, y + R);
     face.addColorStop(0, p.sun[0]);
     face.addColorStop(1, p.sun[1]);
@@ -308,13 +340,13 @@ export class Backdrop {
     c.globalAlpha = 1;
   }
 
-  private range(c: Ctx, v: View, shapes: Mountain[], spots: P3[], base: number, row: number, p: Palette, air: number, detail: boolean, flip = 1): void {
-    const { w, h } = v, dark = mixColor(p.rock[row], p.haze, air * 0.35), lit = mixColor(p.lit[row], p.haze, air * 0.5);
+  private range(c: Ctx, w: number, h: number, shapes: Mountain[], spots: P3[], base: number, row: number, p: Palette, air: number, detail: boolean): void {
+    const dark = mixColor(p.rock[row], p.haze, air * 0.35), lit = mixColor(p.lit[row], p.haze, air * 0.5);
     shapes.forEach((m, i) => {
       const [x, tall, wide] = spots[i];
       c.save();
-      c.translate(x * w, base - tall * h * flip);
-      c.scale(x < SUN ? wide * w : -wide * w, tall * h * flip); // the lit side faces the sun
+      c.translate(x * w, base - tall * h);
+      c.scale(x < SUN ? wide * w : -wide * w, tall * h); // the lit side faces the sun
       c.fillStyle = dark;
       c.fill(m.body);
       c.fillStyle = lit;
@@ -331,16 +363,16 @@ export class Backdrop {
     });
   }
 
-  private mist(c: Ctx, v: View, p: Palette, top: number, deep: number, a: number): void {
+  private mist(c: Ctx, w: number, p: Palette, top: number, deep: number, a: number): void {
     const g = c.createLinearGradient(0, top, 0, top + deep);
     g.addColorStop(0, alpha(p.haze, 0));
     g.addColorStop(1, alpha(p.haze, a));
     c.fillStyle = g;
-    c.fillRect(0, top, v.w, deep + 2);
+    c.fillRect(0, top, w, deep + 2);
   }
 
   /** Still water: the sky upside down, the hills' dark edge, and a path of light under the sun. */
-  private lake(c: Ctx, v: View, p: Palette, shore: number, night: number): void {
+  private lake(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
     const { w, h } = v;
     if (shore > h) return;
     const deep = h * 0.17 + v.up * 0.16;
@@ -355,13 +387,11 @@ export class Backdrop {
     c.beginPath();
     c.rect(0, shore, w, deep);
     c.clip();
-    c.globalAlpha = 0.36;
-    this.range(c, v, this.near, NEAR, shore, 1, p, 0, false, -0.62 - Math.min(0.5, v.up / h) * 0.4);
+    c.globalAlpha = 0.42;
+    const tall = 0.62 + Math.min(0.5, v.up / h) * 0.4;
     c.translate(0, shore);
-    c.scale(w, -h * 0.9);
-    c.globalAlpha = 0.6;
-    c.fillStyle = p.rock[2];
-    c.fill(this.foothills[1]);
+    c.scale(1, -tall);
+    this.hills.draw(c, hour, 0, -h * RISE, w, h * RISE);
     c.restore();
     const fade = c.createLinearGradient(0, shore, 0, shore + deep);
     fade.addColorStop(0.25, alpha(p.water[1], 0));
@@ -431,16 +461,21 @@ export class Backdrop {
     c.restore();
   }
 
-  /** Light spilling over the edges of whatever stands in front of the sun. */
+  /** Glow round the sun, spilling over the edges of whatever stands in front of it. */
   private bloom(c: Ctx, v: View, p: Palette, night: number): void {
-    const { x, y, R } = this.sunAt(v), reach = R * 3.2, a = 0.42 * (1 - night * 0.6);
+    const { x, y, R } = this.sunAt(v);
+    this.shine(c, v, x, y, R * 2.7, [[0, p.sun[1], 0.34], [0.3, p.sun[1], 0.24], [0.6, p.sun[1], 0.09], [1, p.sun[1], 0]], 1 - night * 0.6);
+  }
+
+  /** A round light, added to what is there. */
+  private shine(c: Ctx, v: View, x: number, y: number, reach: number, stops: [number, string, number][], power: number): void {
+    const l = Math.max(0, x - reach), t = Math.max(0, y - reach), w = Math.min(v.w, x + reach) - l, h = Math.min(v.h, y + reach) - t;
+    if (w <= 0 || h <= 0) return;
     const g = c.createRadialGradient(x, y, 0, x, y, reach);
-    g.addColorStop(0, alpha(p.sun[1], a));
-    g.addColorStop(0.35, alpha(p.sun[1], a * 0.45));
-    g.addColorStop(1, alpha(p.sun[1], 0));
+    for (const [at, color, a] of stops) g.addColorStop(at, alpha(color, a * power));
     c.globalCompositeOperation = 'screen';
     c.fillStyle = g;
-    c.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+    c.fillRect(l, t, w, h);
     c.globalCompositeOperation = 'source-over';
   }
 
@@ -466,64 +501,60 @@ export class Backdrop {
     return v.h / 2 + (v.camY - height) * v.scale * depth;
   }
 
-  private drawClouds(c: Ctx, v: View, p: Palette, title: boolean): void {
+  private drawClouds(c: Ctx, v: View, hour: Hour, title: boolean): void {
     const { w, h, scale } = v, clear = title ? 0.34 : 0.17; // thinner at the top, where the words are
     for (const k of this.clouds) {
       const y = this.farY(v, k.y, k.depth) - h * 0.1, s = scale * k.s * (0.5 + k.depth);
       const fade = Math.min(1, (y / h - clear) / 0.14);
       if (fade <= 0 || y > h + s) continue;
       const span = w + s * 2.6, x = ((((k.x * span + this.time * scale * 0.06 * k.depth) % span) + span) % span) - s * 1.3;
-      const far = (1 - k.depth) * 0.5;
-      c.save();
-      c.translate(x, y);
-      c.scale(s, s);
-      c.globalAlpha = fade * (0.55 + k.depth * 0.5);
-      const { puffs } = this.shapes[k.kind];
-      // The belly melts into the air.
-      const g = c.createLinearGradient(0, -0.5, 0, 0.1);
-      g.addColorStop(0, mixColor(p.cloud[2], p.haze, far));
-      g.addColorStop(0.55, mixColor(p.cloud[2], p.haze, far));
-      g.addColorStop(1, alpha(mixColor(p.cloud[2], p.haze, far), 0));
-      c.fillStyle = g;
-      c.fill(puffs[0]);
-      const m = c.createLinearGradient(0, -0.5, 0, 0.02);
-      m.addColorStop(0.4, mixColor(p.cloud[1], p.haze, far));
-      m.addColorStop(1, alpha(mixColor(p.cloud[1], p.haze, far), 0));
-      c.fillStyle = m;
-      c.fill(puffs[1]);
-      const l = c.createLinearGradient(0, -0.5, 0, -0.06);
-      l.addColorStop(0.3, mixColor(p.cloud[0], p.haze, far * 0.7));
-      l.addColorStop(1, alpha(mixColor(p.cloud[0], p.haze, far * 0.7), 0));
-      c.fillStyle = l;
-      c.fill(puffs[2]);
-      c.restore();
+      c.globalAlpha = fade * Math.min(1, 0.5 + k.depth * 0.65);
+      this.cloudPlates[k.kind].draw(c, hour, x - s * 1.2, y - s * 0.8, s * 2.4, s * 0.95);
     }
+    c.globalAlpha = 1;
+  }
+
+  /** Three tones, each melting into the air at the bottom. */
+  private paintCloud(c: Ctx, { puffs }: Cloud, p: Palette): void {
+    puffs.forEach((q, n) => {
+      const color = mixColor(p.cloud[2 - n], p.haze, 0.14 - n * 0.04), g = c.createLinearGradient(0, -0.5, 0, [0.1, 0.02, -0.06][n]);
+      g.addColorStop([0.55, 0.4, 0.3][n], color);
+      g.addColorStop(1, alpha(color, 0));
+      c.fillStyle = g;
+      c.fill(q);
+    });
   }
 
   /** High up, a floor of cloud closes over the valley. */
-  private cloudSea(c: Ctx, v: View, p: Palette): void {
+  private cloudSea(c: Ctx, v: View, p: Palette, hour: Hour): void {
     const { w, h, camY } = v, in_ = clamp((camY - 7.5) / 5);
     if (in_ <= 0) return;
     for (let i = 0; i < 5; i++) {
       const y = h * (1.13 - in_ * 0.29 + i * 0.05) + (camY - 12) * h * 0.004 * (i + 1);
       if (y > h * 1.1) continue;
       const drift = Math.sin(this.time * 0.03 * (i + 1) + i * 2) * 0.06 * w;
-      const mixes = [p.cloud[2], p.cloud[1], p.cloud[0]].map((q) => mixColor(q, p.haze, Math.max(0, 0.42 - i * 0.13)));
-      c.save();
       c.globalAlpha = Math.min(1, in_ * 1.6);
-      c.fillStyle = mixes[0];
-      c.fillRect(0, y, w, h);
-      c.translate(drift, y);
-      c.scale(w, w);
-      this.seaRows[i].forEach((q, n) => {
-        const g = c.createLinearGradient(0, -0.09 - i * 0.02, 0, 0.07 - n * 0.03);
-        g.addColorStop(0.3, mixes[n]);
-        g.addColorStop(1, n ? alpha(mixes[n], 0) : mixes[n]);
-        c.fillStyle = g;
-        c.fill(q);
-      });
-      c.restore();
+      this.seaPlates[i].draw(c, hour, drift - w * 0.15, y - w * 0.13, w * 1.3, w * 1.3 * 0.22);
+      c.fillStyle = mixColor(p.cloud[2], p.haze, Math.max(0, 0.42 - i * 0.13));
+      c.fillRect(0, y + w * 0.154, w, i < 4 ? h * 0.12 : h);
     }
+    c.globalAlpha = 1;
+  }
+
+  /** One row: puffs across the top of a solid bank. `w` is 1.3 screens wide. */
+  private paintSea(c: Ctx, w: number, i: number, p: Palette): void {
+    const mixes = [p.cloud[2], p.cloud[1], p.cloud[0]].map((q) => mixColor(q, p.haze, Math.max(0, 0.42 - i * 0.13)));
+    c.scale(w / 1.3, w / 1.3);
+    c.translate(0.15, 0.13);
+    c.fillStyle = mixes[0];
+    c.fillRect(-0.15, 0, 1.3, 1);
+    this.seaRows[i].forEach((q, n) => {
+      const g = c.createLinearGradient(0, -0.09 - i * 0.012, 0, 0.07 - n * 0.03);
+      g.addColorStop(0.3, mixes[n]);
+      g.addColorStop(1, n ? alpha(mixes[n], 0) : mixes[n]);
+      c.fillStyle = g;
+      c.fill(q);
+    });
   }
 
   /** Hot-air balloons to climb up to. */
@@ -574,20 +605,18 @@ export class Backdrop {
     }
   }
 
-  /** The near bank and its pines, just behind the lawn. */
-  private shoreline(c: Ctx, v: View, p: Palette): void {
-    const { w, h, scale } = v, base = h - 1.62 * scale + v.up * 0.5;
-    if (base - h * 0.2 > h) return;
+  /** The near bank and its pines, just behind the lawn. The waterline is 0.24 h down. */
+  private paintBank(c: Ctx, w: number, h: number, p: Palette): void {
+    const base = h * 0.24;
     for (const row of [0, 1]) {
       const dark = row ? p.bank[0] : mixColor(p.bank[0], p.haze, 0.22), lit = row ? p.bank[1] : mixColor(p.bank[1], p.haze, 0.2);
       const y = base - (1 - row) * h * 0.012;
       for (const t of this.bank) {
         if (t.row !== row) continue;
-        const s = t.s * h * 1.15, tree = this.trees[t.kind], sway = Math.sin(this.time * 0.9 + t.x * 9) * 0.008;
+        const s = t.s * h * 1.15, tree = this.trees[t.kind];
         c.save();
         c.translate(t.x * w, y + h * 0.012);
-        c.transform(t.x < SUN ? 1 : -1, 0, sway, 1, 0, 0);
-        c.scale(s, s);
+        c.scale(t.x < SUN ? s : -s, s);
         c.fillStyle = dark;
         c.fill(tree.body);
         c.fillStyle = lit;

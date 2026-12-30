@@ -25,26 +25,26 @@ export const POSES = {
   tuck: pose({ hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6, split: 0, look: 0.35, point: 1 }),
   pike: pose({ hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3, point: 1 }),
   twist: pose({ hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0, swing: 0.15, point: 1 }), // wrapped up tight: fast
-  twistWide: pose({ hip: 0.05, knee: 0.05, shoulder: 1.45, elbow: 0.7, spine: -0.03, split: 0.05, look: 0, swing: 0.45, wide: 0.6, point: 1 }), // arms out: slow
+  twistWide: pose({ hip: 0.02, knee: 0.03, shoulder: 0.42, elbow: 0.25, spine: -0.03, split: 0.02, look: -0.05, swing: 0.2, wide: 0.15, point: 1 }), // arms long at the sides: slow
   stall: pose({ wide: 0.45, hip: -0.2, knee: 0.12, shoulder: 1.75, elbow: 0.08, spine: -0.22, split: 0.05, look: -0.35, point: 1 }), // hung open mid-air
-  arch: pose({ hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06, look: -0.38, point: 1 }), // back layout
+  arch: pose({ hip: -0.1, knee: 0.06, shoulder: 0.55, elbow: 0.2, spine: -0.12, split: 0.04, look: -0.38, point: 1 }), // back layout
   hollow: pose({ hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05, look: 0.25, point: 1 }), // front layout
   // The throw into a flip: arms up and back, or tall and then shot forward.
-  setBack: pose({ hip: -0.2, knee: 0.1, shoulder: 3.25, elbow: 0.1, spine: -0.24, split: 0, look: -0.5, point: 1 }),
+  setBack: pose({ hip: -0.18, knee: 0.06, shoulder: 3.12, elbow: 0.06, spine: -0.16, split: 0, look: -0.12, point: 1 }),
   reachUp: pose({ hip: 0, knee: 0.05, shoulder: 3.05, elbow: 0.12, spine: -0.1, split: 0, look: -0.2, point: 1 }), // tall, before a front
-  setFront: pose({ hip: 0.55, knee: 0.08, shoulder: 1.3, elbow: 0.04, spine: 0.5, split: 0, look: 0.4, point: 1 }), // then the arms shoot forward
+  setFront: pose({ hip: 0.42, knee: 0.06, shoulder: 2.2, elbow: 0.05, spine: 0.4, split: 0, look: 0.2, point: 1 }), // then the arms shoot forward
   // Coming down with the arms back, ready to swing.
   ready: pose({ hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0, look: 0.3 }),
   // The arms sweep low past the hips before a slanted throw, one knee already lifting.
   sweep: pose({ hip: 0.55, knee: 0.6, shoulder: 0.35, elbow: 0.15, spine: 0.12, split: 0.45, look: 0.1, swing: -0.5, kick: -0.3 }),
-  meet: pose({ wide: 0.3, hip: 0.26, knee: 0.3, shoulder: 2.2, elbow: 0.25, spine: 0.02, look: 0.4 }), // soft knees, eyes on the bed
-  heels: pose({ hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0, look: -0.3 }), // a kaboom's kick into the bed
+  meet: pose({ wide: 0.3, hip: 0.32, knee: 0.36, shoulder: 2.2, elbow: 0.25, spine: 0.02, look: 0.4 }), // soft knees, eyes on the bed
+  heels: pose({ hip: -0.12, knee: 0.6, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0, look: -0.3 }), // a kaboom's kick into the bed
   sides: pose({ wide: 0.4, hip: 0.1, knee: 0.16, shoulder: 0.75, elbow: 0.3, spine: 0.02, split: 0.08, look: 0.2 }), // coming down from a jump
   stand: pose({ hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05, split: 0, look: 0 }),
-  crouch: pose({ hip: 1.1, knee: 1.35, shoulder: -0.95, elbow: 0.35, spine: 0.5, split: 0, look: 0.15 }),
+  crouch: pose({ hip: 0.85, knee: 1.0, shoulder: -0.9, elbow: 0.35, spine: 0.36, split: 0, look: 0.15 }),
   seat: pose({ hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0, look: 0 }),
-  onBack: pose({ hip: 0.75, knee: 0.25, shoulder: 1.35, elbow: 0.2, spine: 0.12, split: 0, look: 0.25 }),
-  onFront: pose({ hip: -0.12, knee: 0.5, shoulder: 2.3, elbow: 0.9, spine: -0.18, split: 0, look: -0.45 }),
+  onBack: pose({ hip: 0.75, knee: 0.06, shoulder: 2.3, elbow: 0.2, wide: 0.4, spine: 0.12, split: 0, look: 0.25 }),
+  onFront: pose({ hip: -0.05, knee: 1.2, shoulder: 2.1, elbow: 1.7, spine: -0.04, split: 0, look: -0.2, point: 1 }),
 } satisfies Record<string, Pose>;
 
 const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'look', 'swing', 'kick', 'wide', 'point'] as const;

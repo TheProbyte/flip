@@ -3,7 +3,7 @@ import {
 } from './body';
 import { Ragdoll } from './ragdoll';
 import { nameTrick, type AirShape, type Surface } from './tricks';
-import { flipMove, jumpMove, type Style } from './moves';
+import { flipMove, jumpMove, landingPose, type Style } from './moves';
 import type { Tuning } from './tuning';
 
 export const STEP = 1 / 240;
@@ -311,7 +311,7 @@ export class Trampoline {
       move.shoulder += 0.12 * drift;
       move.swing += 0.1 * drift;
       move.split += 0.05 * drift;
-      const land = mixPose(POSES.open, POSES.meet, meet);
+      const land = mixPose(landingPose(this.style, back), POSES.meet, meet * (this.style ? 0.35 : 1));
       // A thumb already down for the next one: the arms start back early.
       return mixPose(move, this.loading && this.vy < 0 ? mixPose(land, POSES.ready, meet * 0.7) : land, reach);
     }
@@ -412,14 +412,20 @@ export class Trampoline {
     const across = input.dx - this.dxRef, down = input.dy - this.dyRef;
     const twisting = holding && Math.abs(across) > T.twistSlide && Math.abs(across) >= Math.abs(down);
     // Tip off axis at take-off, and square up again to meet the bed.
-    const tip = this.style === 'cork' && toBed > 0.3 ? (this.momentum * Math.cos(this.startTwist) < 0 ? 0.6 : 0.78) : 0;
+    const tip = this.style === 'cork' && toBed > 0.3 ? (this.momentum * Math.cos(this.startTwist) < 0 ? 0.4 : 0.76) : 0;
     this.tilt += (tip - this.tilt) * (1 - Math.exp(-(tip ? 9 : 12) * STEP));
     if (twisting) {
       this.freeTwist = false;
       // Further is faster, and a quick flick counts for more. Tight arms go with a fast twist.
       const slid = clamp((Math.abs(across) - T.twistSlide) / 85, 0, 1), flicked = clamp((Math.abs(this.pace) - 250) / 900, 0, 1);
       this.power = Math.max(slid, this.power * Math.exp(-1.2 * STEP), flicked);
-      this.shapeTo(mixPose(POSES.twistWide, POSES.twist, this.power ** 0.6), T.poseSpeed * 1.2);
+      const wrap = mixPose(POSES.twistWide, POSES.twist, this.power ** 0.6);
+      // One arm drops to start the twist and the other follows it down.
+      const start = clamp(1 - Math.abs(this.twist - this.startTwist) / 1.5, 0, 1) * (this.style ? 0 : 1);
+      wrap.shoulder += 1.1 * start;
+      wrap.swing -= 1.1 * start * Math.sign(across);
+      wrap.elbow *= 1 - 0.7 * start;
+      this.shapeTo(wrap, T.poseSpeed * 1.2);
       const rate = T.twistRate * (0.3 + 0.7 * this.power);
       // It winds up rather than starting at full speed, so many twists take height.
       this.twistVel += (Math.sign(across) * rate - this.twistVel) * (1 - Math.exp(-4.5 * STEP));

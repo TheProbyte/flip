@@ -13,7 +13,7 @@ export interface Palette {
 }
 
 /** The climb passes from golden hour through sunset into the night. Blended by altitude in metres. */
-const LAYERS: { at: number; p: Palette }[] = [
+export const LAYERS: { at: number; p: Palette }[] = [
   { at: 2, p: { sky: ['#0f6a94', '#33a3b8', '#8fd6c4', '#fbe3a6', '#ffbf7a'], sun: ['#fffbe0', '#ffa347'], haze: '#ffdca0', rock: ['#8ec4c6', '#3f8fa3', '#1f6f7e'], lit: ['#ffd9a6', '#ffbd83'], snow: ['#fffaf0', '#b5dfe6'],
     water: ['#ffd99b', '#6fc3bd', '#1f7c96'], bank: ['#0f4653', '#2f8a6e'], lawn: ['#8fc75e', '#1f6b54'], cloud: ['#ffffff', '#ffe9c4', '#a9d8d6'] } },
   { at: 7, p: { sky: ['#1b4f9a', '#4f94d4', '#a9c8e8', '#ffcfb0', '#ff9d76'], sun: ['#fff6c8', '#ff8a45'], haze: '#ffc6a0', rock: ['#a3a7d6', '#5c79bd', '#345a94'], lit: ['#ffc9ad', '#ffa886'], snow: ['#fffaf2', '#bccdf2'],

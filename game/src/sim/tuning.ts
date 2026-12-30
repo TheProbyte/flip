@@ -6,9 +6,9 @@ export const DEFAULTS = {
   assist: 24, // how much an open body can stretch or hurry its last turn to land on its feet
   bedTime: 1, // multiplier on how long the bed holds you
 
-  minLean: 0.6, // the smallest swipe gives this share of a full lean, so a flip is always possible
+  minLean: 0.5, // the smallest flip swipe gives this share of a full lean
   dropSwipe: 0.42, // swipes shorter than this share of a full one drop to the back or front
-  twistRate: 10.5, // rad/s while twisting
+  twistRate: 19, // rad/s twisting with the thumb slid right across; a small slide twists slowly
   poseSpeed: 17, // how fast the body changes shape, 1/s
   slideRange: 70, // css px of thumb travel for a full lean
   twistSlide: 34, // css px of travel in the air before it counts as a twist or a pike
@@ -19,10 +19,11 @@ export const DEFAULTS = {
   sketchy: 55, // beyond this, close to flat is a back or front drop and the rest is a flop
   drop: 34, // how far from flat a meant drop can be
   flat: 17, // the same after a flip, where landing flat should take some doing
-  flatSpin: 0.78, // share of the usual spin when flipping up off the back or stomach
+  flatSpin: 0.94, // share of the usual spin when flipping up off the back or stomach
 
   minHeight: 1.3, // m, the gentle idle bounce
-  startHeight: 2.1, // also the least you come back with after a flop
+  startHeight: 2.1, // where a new game starts, and the least you come back with after a flop
+  recoverHeight: 3.2, // the most you come back with, so a flop costs you the climb
   maxHeight: 26,
   sweetSpot: 0.57, // where in the bounce to let go: 0 touch, 0.5 lowest, 1 take-off
   perfect: 0.115, // how far either side of that is perfect

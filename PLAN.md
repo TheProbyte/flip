@@ -27,7 +27,8 @@ Portrait, one thumb, anywhere on the screen.
 | On the bed | Slide a little and let go | Drop to your back or front; bounce back up, or flip out of it |
 | In the air | Hold | Tuck: spin fast |
 | In the air | Hold and slide down | Pike. Hold a pike to the bed for a seat drop |
-| In the air | Hold and slide sideways | Snap straight with arms in: twist |
+| In the air | Hold and slide sideways | Twist. Slide further, or flick, to twist faster; the turns are counted beside the jumper |
+| In the air | Tuck, let go, tuck again | Hang open between two flips: a Coca-Cola |
 | In the air | Release | Open up and float round to the landing named beside the jumper: Single, Double, Triple |
 
 **Landing.** Close to upright is *clean*: you keep your height and gain some. A bit off is *sketchy*: you wobble and lose a little. Way off, or still tucked, is a floppy ragdoll flop. The bed bounces you back up and you carry on. It should be funny, never a punishment.
@@ -102,9 +103,10 @@ Each step ends in an APK you can install.
 2. **0.2 Bounce (built).** From playing 0.1: timing you can see and feel, drops, pike and split, names a tricker would use, a trampoline that stretches.
 3. **0.3 Swing (built).** From playing 0.2: flips thrown by the arms, lights to time it by, a jumper you can see twist, harder flat landings.
 4. **0.4 Control (built).** From playing 0.3: you choose how many flips at any height, combos, no jolts and full screen refresh rate, solid ground.
-5. **0.5 Tricks.** Trick book, unlocks, ribbon poster, more life in the sky.
-6. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-7. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+5. **0.5 Twist (built).** From playing 0.4: twist speed by thumb, swipes that are never lost, Coca-Cola and Frydolph, easier kabooms and codys, a slower climb back after a flop, mountains and balloons.
+6. **0.6 Tricks.** Trick book, unlocks, ribbon poster.
+7. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+8. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

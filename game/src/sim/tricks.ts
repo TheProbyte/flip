@@ -11,6 +11,8 @@ export interface TrickInput {
   /** Half twists done during each flip, first to last. */
   twists: number[];
   shape: AirShape;
+  /** Times the body opened right up and hung there between two tucks or pikes. */
+  stalls?: number;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -24,7 +26,7 @@ function twistWord(h: number): string {
   return h === 2 ? 'full' : `${count(h / 2)} full`;
 }
 /** Front flips have their own names for the odd twists. */
-const FRONT_ODD: Record<number, string> = { 1: 'barani', 3: 'rudi', 5: 'randi', 7: 'adolph' };
+const FRONT_ODD: Record<number, string> = { 1: 'barani', 3: 'rudi', 5: 'randi', 7: 'adolph', 9: 'frydolph' };
 const partWord = (h: number, forward: boolean) => (forward && FRONT_ODD[h]) || twistWord(h);
 
 function flipName(flips: number, forward: boolean, twists: number[], shape: AirShape): string {
@@ -65,7 +67,7 @@ export function nameTrick(t: TrickInput): string {
   const h = sum(t.twists);
 
   // Down onto the bed is named for the landing alone, however it got there.
-  if (to === 'seat') return from === 'seat' && q === 0 && h === 1 ? 'Swivel hips' : 'Seat drop';
+  if (to === 'seat') return from === 'seat' && q === 0 && h ? (h === 1 ? 'Swivel hips' : 'Roller') : 'Seat drop';
   if (to !== 'feet') return from === 'back' && to === 'back' && q === 2 && h === 1 ? 'Cradle' : to === 'back' ? 'Back drop' : 'Front drop';
 
   if (q === 0) {
@@ -83,5 +85,11 @@ export function nameTrick(t: TrickInput): string {
     if (from === 'front') return cap(`${many}${twist}${forward ? 'front out' : 'cody'}`);
     return cap(`${many}${twist}${forward ? 'ball-out' : 'kaboom'}`);
   }
-  return cap(flipName(Math.round(q / 4), forward, t.twists, shape));
+  const flips = Math.round(q / 4);
+  if (t.stalls && flips > 1 && !h) {
+    // Flip, open and hang, flip again.
+    const kind = `${forward ? 'front ' : ''}${shape === 'pike' ? 'pike ' : ''}coca-cola`;
+    return cap(flips === 2 ? kind : `${count(flips)} ${kind}`).replace(/coca-cola/i, 'Coca-Cola');
+  }
+  return cap(flipName(flips, forward, t.twists, shape));
 }

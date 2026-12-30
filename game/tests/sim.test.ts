@@ -184,6 +184,30 @@ describe('drops', () => {
     expect(flat.every((l) => l.grade === 'sketchy')).toBe(true);
   });
 
+  it('kabooms and codys work from a modest height, with a forgiving moment to let go', () => {
+    for (const [surface, way, name] of [['back', -1, 'Kaboom'], ['front', -1, 'Cody'], ['back', 1, 'Ball-out']] as const) {
+      let good = 0;
+      const holds = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95];
+      for (const hold of holds) {
+        const sim = new Trampoline({ ...DEFAULTS });
+        const rest = surface === 'back' ? -Math.PI / 2 : Math.PI / 2;
+        Object.assign(sim, { phase: 'air', vy: -6, y: 0.9, jumpHeight: 4, angle: rest, startAngle: rest, meantFlat: true });
+        let landed = '', first = true;
+        for (let i = 0; i < 1600 && !landed; i++) {
+          const swing = sim.phase === 'bed' ? sim.bedProgress > 0.57 : !first && sim.airTime < hold;
+          sim.step({ down: swing || sim.phase === 'bed', dx: swing ? way * 70 : 0, dy: 0 });
+          for (const e of sim.events.splice(0)) if (e.type === 'land') {
+            if (first) expect(e.surface).toBe(surface);
+            else landed = `${e.trick} ${e.grade}`;
+            first = false;
+          }
+        }
+        if (landed.startsWith(name) && /clean|stomped/.test(landed)) good++;
+      }
+      expect([name, good >= 4]).toEqual([name, true]);
+    }
+  });
+
   it('a kaboom drives the heels into the bed', () => {
     const sim = new Trampoline({ ...DEFAULTS });
     let gap = Infinity, seenBack = false, trick = '', kicks = 0;
@@ -230,6 +254,58 @@ describe('swing', () => {
     }
   });
 
+  /** Bounces to the second landing with a thumb path given in px, then says whether a back flip was thrown. */
+  const thrown = (press: number, path: (bed: number, s: Trampoline) => number, wait = (_: number) => 0, lift = 9) => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    let held = -1, spin = 0;
+    for (let i = 0; i < 6 / STEP; i++) {
+      const g = sim.tuning.gravity;
+      const left = sim.phase === 'air' && sim.vy < 0 ? (sim.vy + Math.sqrt(sim.vy ** 2 + 2 * g * sim.height)) / g : 9;
+      if (held < 0 && left < press) held = 0;
+      if (held >= 0) held += STEP;
+      const since = sim.phase === 'bed' ? sim.bedProgress : sim.vy > 0 && held >= 0 ? 1 + sim.airTime * 2 : -1;
+      sim.step({ down: held >= 0 && since < lift, dx: held < 0 ? 0 : wait(held) + (since > 0 ? path(since, sim) : 0), dy: 0 });
+      sim.events.length = 0;
+      if (held >= 0 && sim.phase === 'air' && sim.vy > 0 && sim.airTime > 0.4) { spin = sim.momentum; break; }
+    }
+    return spin;
+  };
+  const flick = (at: number, px: number, over = 0.16) => (p: number) => Math.min(1, Math.max(0, (p - at) / over)) * -px;
+
+  it('a flip is never lost: thumb drifting while it waits', () => {
+    expect(thrown(0.45, flick(0.5, 48), (t) => Math.min(30, t * 60))).toBeLessThan(-0.9);
+  });
+  it('a flip is never lost: thumb springing back after the flick', () => {
+    expect(thrown(0.3, (p) => (p < 0.7 ? flick(0.5, 60)(p) : -60 + Math.min(56, (p - 0.7) * 300)))).toBeLessThan(-0.9);
+  });
+  it('a flip is never lost: swipe finishing just after take-off', () => {
+    expect(thrown(0.3, flick(1.25, 60, 0.2))).toBeLessThan(-0.9);
+  });
+  it('a flip is never lost: a flick that ends within a frame', () => {
+    expect(thrown(0.3, (p) => (p > 0.6 ? -60 : 0), undefined, 0.6)).toBeLessThan(-0.9);
+  });
+  it('a flip is never lost: holding early while coming down from a flip', () => {
+    for (const early of [0.9, 0.7, 0.5, 0.3]) {
+      const sim = new Trampoline({ ...DEFAULTS });
+      Object.assign(sim, { vy: -7, jumpHeight: 5, y: 1.2 });
+      let stage = 0, spin = 0, let_go = false;
+      for (let i = 0; i < 8 / STEP && !spin; i++) {
+        const g = sim.tuning.gravity, left = (sim.vy + Math.sqrt(Math.max(0, sim.vy ** 2 + 2 * g * sim.height))) / g;
+        if (stage === 0 && sim.phase === 'bed') stage = 1; // first bounce: throw a single
+        if (stage === 1 && sim.phase === 'air' && sim.vy < 0 && left < early) stage = 2; // thumb back down, early
+        const o = sim.outlook();
+        if (stage === 1 && sim.phase === 'air' && sim.airTime > 0.2 && o.good > 0.9) let_go = true;
+        const swipe = sim.phase === 'bed' && sim.bedProgress > 0.57 ? -60 : 0;
+        if (stage === 1) sim.step({ down: !let_go, dx: sim.phase === 'air' ? -60 : swipe, dy: 0 });
+        else sim.step({ down: stage === 2, dx: stage === 2 ? (sim.vy > 0 && sim.phase === 'air' ? -60 : swipe) : 0, dy: 0 });
+        sim.events.length = 0;
+        if (stage === 2 && sim.phase === 'flop') spin = 99;
+        if (stage === 2 && sim.phase === 'air' && sim.vy > 0 && sim.airTime > 0.25) spin = sim.momentum;
+      }
+      expect([early, spin < -0.9]).toEqual([early, true]);
+    }
+  });
+
   it('a well-timed swing spins harder than a poor one', () => {
     const good = swing(0.2, 0.57), poor = swing(0.2, 0.05);
     expect(poor.call).toBe('early');
@@ -263,6 +339,59 @@ describe('swing', () => {
       last = now;
     }
     expect(at).toBeCloseTo(DEFAULTS.sweetSpot, 1);
+  });
+});
+
+describe('twist', () => {
+  /** Half twists a second with the thumb slid this far. */
+  const speed = (px: number) => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    Object.assign(sim, { vy: 9, y: 2 });
+    for (let i = 0; i < 40; i++) sim.step(idle);
+    const slide = (i: number) => Math.min(px, i * 1.2);
+    for (let i = 0; i < 180; i++) sim.step({ down: true, dx: slide(i), dy: 0 });
+    const from = sim.twist;
+    for (let i = 0; i < 60; i++) sim.step({ down: true, dx: px, dy: 0 });
+    return Math.abs(sim.twist - from) / Math.PI / (60 * STEP);
+  };
+  it('sliding further twists faster, by about three times', () => {
+    const [small, middle, far] = [40, 80, 125].map(speed);
+    expect(small).toBeGreaterThan(1.2);
+    expect(middle).toBeGreaterThan(small * 1.5);
+    expect(far).toBeGreaterThan(small * 2.5);
+  });
+
+  it('comes back low after a flop, however high it was', () => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    Object.assign(sim, { jumpHeight: 20, vy: -14, y: 1.5, angle: 2.6 });
+    let back = 0;
+    for (let i = 0; i < 1500 && !back; i++) {
+      sim.step(idle);
+      for (const e of sim.events.splice(0)) if (e.type === 'recover') back = sim.jumpHeight;
+    }
+    expect(back).toBe(DEFAULTS.recoverHeight);
+  });
+
+  it('flip, hang open, flip again is a Coca-Cola; straight through is a double back', () => {
+    const go = (gap: number) => {
+      const sim = new Trampoline({ ...DEFAULTS });
+      Object.assign(sim, { vy: -10, jumpHeight: 9, y: 1.2 });
+      let thrown = false, second = -1;
+      for (let i = 0; i < 3000; i++) {
+        thrown ||= sim.phase === 'bed' && sim.bedProgress >= 0.57;
+        const turned = Math.abs(sim.angle) / (Math.PI * 2);
+        const air = sim.phase === 'air' && thrown;
+        if (air && turned > 0.72 && second < 0) second = sim.airTime + gap;
+        const o = sim.outlook();
+        const down = !air || second < 0 || (sim.airTime > second && !(o.flips >= 2 && o.good > 0.8));
+        if (air && sim.airTime > second && second > 0 && !down) second = 99; // done: stay open
+        sim.step({ down, dx: thrown && second < 0 ? -70 : 0, dy: 0 });
+        for (const e of sim.events.splice(0)) if (e.type === 'land' && thrown) return `${e.trick} ${e.grade}`;
+      }
+      return '';
+    };
+    expect(go(0.45)).toMatch(/^Coca-Cola (stomped|clean)/);
+    expect(go(0)).toMatch(/^Double back (stomped|clean)/);
   });
 });
 
@@ -303,7 +432,9 @@ describe('trick names', () => {
     ['Back half', n('back', [1])], ['Full', n('back', [2])],
     ['Back 1½', n('back', [3])], ['Double full', n('back', [4])], ['Triple full', n('back', [6])],
     ['Front tuck', n('front', [0])], ['Barani', n('front', [1])], ['Front full', n('front', [2])],
-    ['Rudi', n('front', [3])], ['Randi', n('front', [5])],
+    ['Rudi', n('front', [3])], ['Randi', n('front', [5])], ['Adolph', n('front', [7])], ['Frydolph', n('front', [9])],
+    ['Coca-Cola', n('back', [0, 0], 'tuck', { stalls: 1 })], ['Pike Coca-Cola', n('back', [0, 0], 'pike', { stalls: 1 })],
+    ['Triple Coca-Cola', n('back', [0, 0, 0], 'tuck', { stalls: 2 })], ['Front Coca-Cola', n('front', [0, 0], 'tuck', { stalls: 1 })],
     ['Double back', n('back', [0, 0])], ['Double back pike', n('back', [0, 0], 'pike')], ['Double layout', n('back', [0, 0], 'layout')],
     ['Full-in', n('back', [2, 0])], ['Full-out', n('back', [0, 2])], ['Half-in half-out', n('back', [1, 1])],
     ['Full-in full-out', n('back', [2, 2])], ['Miller', n('back', [2, 4])],

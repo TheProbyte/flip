@@ -29,9 +29,10 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold before you land. Let go when the two lights meet', done: (e) => e.type === 'timing' && e.call === 'perfect' },
   { text: 'Now swipe sideways when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
   { text: 'Keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
-  { text: 'Slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+  { text: 'Slide sideways in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
+  { text: 'Tuck one flip, let go and hang, then tuck again: a Coca-Cola', done: (e) => e.type === 'land' && /coca-cola/i.test(e.trick) },
 ];
 
 function applySettings(): void {

@@ -1,6 +1,6 @@
-You choose the flips: a word beside the jumper says what letting go now will land, Single, Double or Triple
-Spin is the same speed at every height, and an opened-up body floats round to its landing
-Combos: tricks in a row are listed as Double back × Full-in × Full-out, and your longest is saved
-Front flips reach up, then the arms shoot forward
-Much smoother: no jolts on the trampoline, weightier movement, and your phone's full refresh rate
-The trampoline stands on real ground, and the face no longer glitches in a twist
+Fixed: a swipe could be lost and give you a plain jump instead of a flip
+Twist speed is yours: slide a little to twist slowly, further or with a flick to spin fast, with the twists counted beside you
+New: Coca-Cola (flip, hang open, flip again), Frydolph, Adolph and Roller
+Kabooms and codys are easier. After a flop you start low again, and weak or late swipes flip slower
+A light trail in place of the thick ribbon
+Mountains, birds, hot-air balloons and shooting stars to climb past, and livelier head and arm movement

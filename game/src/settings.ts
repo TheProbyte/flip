@@ -21,7 +21,7 @@ const SLIDERS: [keyof Tuning, string, number, number, number][] = [
   ['gravity', 'Gravity', 3, 10, 0.1],
   ['spin', 'Flip speed', 1.2, 4.5, 0.1],
   ['tuckRatio', 'Tuck power', 2, 4.6, 0.1],
-  ['twistRate', 'Twist speed', 5, 18, 0.5],
+  ['twistRate', 'Twist speed', 8, 30, 0.5],
   ['perfect', 'Perfect window', 0.05, 0.2, 0.005],
   ['assist', 'Landing help', 0, 45, 1],
   ['bedTime', 'Trampoline softness', 0.6, 1.8, 0.05],

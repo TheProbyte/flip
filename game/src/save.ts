@@ -2,7 +2,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 3;
+const VERSION = 4;
 
 export interface Save {
   version: number;
@@ -63,6 +63,10 @@ export function upgrade(old: Save): Save {
     }
     old.tricks = tricks;
     old.lessons = 0; // flips are thrown differently now
+  }
+  if (old.version < 4 && old.tricks['Front 4½']) {
+    old.tricks.Frydolph = old.tricks['Front 4½'];
+    delete old.tricks['Front 4½'];
   }
   return { ...old, version: VERSION };
 }

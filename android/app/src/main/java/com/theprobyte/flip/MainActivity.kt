@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -55,6 +56,15 @@ class MainActivity : Activity() {
             }
         }
         setContentView(web)
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Swipes that start near a side edge belong to the game, not to the back gesture. Android
+            // allows this for 200dp of each edge, so cover where a thumb rests.
+            web.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val dp = resources.displayMetrics.density
+                val top = (v.height - 340 * dp).toInt()
+                v.systemGestureExclusionRects = listOf(Rect(0, top, v.width, top + (200 * dp).toInt()))
+            }
+        }
         Updater.listener = { json -> runOnUiThread { js("window.flipUpdate?.($json)") } }
         web.loadUrl("$ORIGIN/index.html")
     }

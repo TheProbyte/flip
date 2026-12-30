@@ -23,8 +23,8 @@ export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',
   leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#f4d9b8', light: '#fff3d6', now: '#ffc55c', word: '#a8f0d0',
 };
-/** The ribbon has two sides as well. Young to old. */
-export const RIBBON = [['#fff3d6', '#ffb14a', '#ff8a4a'], ['#ff5d4d', '#e8436a', '#a8407a']];
+/** The trail has two sides as well, so it turns over with each half twist. */
+export const RIBBON = ['#fff3d6', '#ff7a5c'];
 
 const parse = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
 export function mixColor(a: string, b: string, t: number): string {

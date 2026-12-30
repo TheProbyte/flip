@@ -1,3 +1,4 @@
+import { dive } from './dives';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
 import { freshFit, newLooks, owns, PARTS, surprise } from '../src/looks';
@@ -769,5 +770,44 @@ describe('choosing a height', () => {
   it('a wobbly thumb does not soak the bounce by accident', () => {
     expect(heights(6, 8, 22).out[0]).toBeGreaterThan(5);
     expect(heights(6, -70, 40).calls).toEqual(['perfect']);
+  });
+});
+
+describe('cliff', () => {
+  it('clears the rock, goes in and comes back up from any bounce', () => {
+    for (const h of [1.5, 2.5, 5, 9, 16, 24]) for (const swipe of [0, 70, -70]) {
+      const r = dive({ h, swipe });
+      expect([h, swipe, r.clear > 0.2, r.back, r.sim.phase, r.sim.diving]).toEqual([h, swipe, true, true, 'air', false]);
+    }
+  });
+
+  it('is judged on folding late: too soon costs points, not at all is a belly flop', () => {
+    const at = (close: number) => dive({ close }).dive;
+    expect([0.2, 0.45, 0.8].map((c) => at(c).entry)).toEqual(['perfect', 'good', 'early']);
+    expect(at(0.2).score).toBeGreaterThan(at(0.45).score);
+    expect(at(0.45).score).toBeGreaterThan(at(0.8).score);
+    expect(at(0)).toMatchObject({ entry: 'slap', belly: true });
+    expect(at(0).score).toBeLessThan(2);
+  });
+
+  it('opens out belly down after any flips, and names them', () => {
+    const name = (o: Parameters<typeof dive>[0]) => { const { dive: d } = dive(o); return `${d.name}, ${d.entry}`; };
+    expect(name({})).toBe('Classic, perfect');
+    expect(name({ holds: [[0.9, 1.4, 'x']] })).toBe('Full twist classic, perfect');
+    expect(name({ swipe: 70, holds: [[0, 0.8, 't']] })).toBe('Front tuck, perfect');
+    expect(name({ swipe: -70, holds: [[0, 0.7, 't']] })).toBe('Gainer, perfect');
+    expect(name({ swipe: 70, face: -1, holds: [[0, 0.7, 't']] })).toBe('Back tuck, perfect');
+    expect(name({ swipe: -70, holds: [[0, 1.4, 't']] })).toBe('Gainer double back, perfect');
+    expect(dive({ swipe: -70, holds: [[0, 1.4, 't']] }).dive.score).toBeGreaterThan(dive({}).dive.score);
+  });
+
+  it('leaves the ordinary bounce as it was afterwards', () => {
+    const { sim } = dive({ swipe: 70 });
+    let lands = 0;
+    for (let i = 0; i < 6 / STEP; i++) {
+      sim.step({ down: false, dx: 0, dy: 0 });
+      for (const e of sim.events.splice(0)) if (e.type === 'land') { lands++; expect(e.grade).not.toBe('flop'); }
+    }
+    expect(lands).toBeGreaterThan(1);
   });
 });

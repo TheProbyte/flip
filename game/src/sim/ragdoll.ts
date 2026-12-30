@@ -36,7 +36,7 @@ export class Ragdoll {
   private quiet = 0; // s since the last hit
   private clear = 0; // s since anything touched the bed
 
-  constructor(from: Joints, vx: number, vy: number, spin: number, cx: number, cy: number, dt: number, readonly force: number) {
+  constructor(from: Joints, vx: number, vy: number, spin: number, cx: number, cy: number, dt: number, readonly force: number, private water?: number) {
     this.way = Math.sign(spin) || 1;
     this.joints = {} as Joints;
     this.prev = {} as Joints;
@@ -60,6 +60,20 @@ export class Ragdoll {
       let vx = (p.x - q.x) * 0.9992;
       let vy = (p.y - q.y) * 0.9992;
       let ay = -gravity;
+      if (this.water !== undefined) {
+        // Water stops a flat body almost dead, then holds it up.
+        const deep = this.water - p.y;
+        if (deep > 0) {
+          ay += Math.min(1, deep / 0.3) * gravity * 2.6;
+          vx *= 0.985;
+          vy *= vy < 0 ? 0.915 : 0.96;
+        }
+        q.x = p.x;
+        q.y = p.y;
+        p.x += vx;
+        p.y += vy + ay * dt * dt;
+        continue;
+      }
       if (p.y < 0) {
         const depth = -p.y;
         this.sag = Math.max(this.sag, depth);
@@ -86,7 +100,7 @@ export class Ragdoll {
       p.y += vy + ay * dt * dt;
     }
     this.clear = this.sag > 0 ? 0 : clear + dt;
-    if (!this.thrown && this.time > 0.12 && this.velocityY(dt) > 0 && (this.clear || this.joints.pelvis.y > 0.05)) this.tumble(dt);
+    if (this.water === undefined && !this.thrown && this.time > 0.12 && this.velocityY(dt) > 0 && (this.clear || this.joints.pelvis.y > 0.05)) this.tumble(dt);
     if (this.sag > 0 && clear > 0.12 && fall > 1.5) this.hit = Math.max(this.hit, fall);
     if (this.thrown && this.sag > 0 && clear > 0.12) this.downFor ||= dt;
     this.quiet += dt;

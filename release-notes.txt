@@ -1,5 +1,6 @@
-Swipes: short, fast, late or crooked ones now all throw the flip
-Lifting and pressing again to tuck no longer cancels the flip you just threw
-Either thumb can swipe, even while the other is resting on the screen
-Drops to your back or front are a short, slow slide
+Cliff diving: tap the new button at the top to put the trampoline on a cliff over the water
+Tap Jump off when you're ready, and the next bounce goes over the edge
+Stay spread out all the way down, then hold just before the water to fold. Later scores higher
+Flip and twist on the way: let go and you open up flat again
+Swipes: short, fast, late or crooked ones now all throw the flip, with either thumb
 Full screen, so swipes near the edges stay in the game

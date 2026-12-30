@@ -102,6 +102,19 @@ body {
   100% { opacity: 0; }
 }
 
+/* Sends the next bounce off the cliff. */
+#jump {
+  position: fixed; right: 14px; top: 34%; display: grid; justify-items: center; gap: 1px; min-width: 88px; padding: 11px 16px 12px; border: 0; border-radius: 26px;
+  background: #0b1a3aa6; color: var(--paper); font: inherit; font-size: 18px; font-weight: 700; line-height: 1.2; transition: transform 0.15s, background 0.15s, opacity 0.2s;
+}
+#jump::before { content: ''; width: 26px; height: 26px; background: currentColor; clip-path: polygon(0 38%, 55% 38%, 55% 12%, 100% 50%, 55% 88%, 55% 62%, 0 62%); }
+#jump:active { transform: scale(0.94); }
+#jump.armed { background: var(--amber); color: var(--ink); animation: go 0.7s ease-in-out infinite alternate; }
+@keyframes go { to { transform: translateX(6px); } }
+#wipe { position: fixed; inset: 0; background: #0f4653; pointer-events: none; opacity: 0; transition: opacity 0.28s; }
+#wipe.on { opacity: 1; }
+#hud button[aria-pressed='true'] { background: var(--amber); color: var(--ink); }
+
 /* What the last swipe was taken as. */
 #threw {
   position: fixed; left: 50%; translate: -50% 0; padding: 4px 14px 5px; border-radius: 16px; background: #0b1a3aa6; pointer-events: none;
@@ -187,7 +200,7 @@ body:not(.playing) #height { opacity: 0; }
 }
 body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.05); } }
-#hint:empty { opacity: 0; }
+#hint:empty { opacity: 0; transition: none; }
 #hint.line { font-size: 17px; }
 #hint small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
 .names span { white-space: nowrap; }

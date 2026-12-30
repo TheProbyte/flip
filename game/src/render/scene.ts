@@ -1,7 +1,9 @@
 import { JOINTS, type Joints, type Vec } from '../sim/body';
 import { STEP, type Timing, type Trampoline } from '../sim/trampoline';
 import type { Surface } from '../sim/tricks';
+import { CLIFF, EDGE } from '../sim/dive';
 import { Backdrop } from './backdrop';
+import { Cliff } from './cliff';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 import { hourAt, Plate } from './plates';
@@ -32,6 +34,10 @@ export class Scene {
   private css = 1; // canvas px per css px
   private scale = 0; // px per metre, 0 until the first frame or a resize
   private camY = 3;
+  private camX = 0;
+  private cliff = new Cliff();
+  /** The trampoline stands on a cliff over the water. */
+  high = false;
   private figure = new Figure();
   private ribbon: (Vec & { at: number; side: number })[] = []; // side: cosine of the twist, + or - by which way it faces
   private clock = 0; // game time, for the ribbon
@@ -107,6 +113,7 @@ export class Scene {
     this.css = this.h / Math.max(1, this.canvas.clientHeight);
     this.scale = 0;
     this.paintLawn();
+    this.cliff.resize(Math.min(this.w / 4.1, this.h / 7.4));
   }
 
   /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
@@ -127,20 +134,23 @@ export class Scene {
   draw(sim: Trampoline, dt: number, opts: { glow: boolean; calm: boolean; title: boolean }, t = 1): void {
     this.time += dt;
     const now = sim.view(t);
-    this.follow(now.y, sim.jumpHeight, dt, opts.calm);
+    this.follow(sim, now.y, dt, opts.calm);
     const { c, w, h } = this;
     // A crash pulls the view in on the bed, which stays where it is on screen.
     this.punch *= Math.exp(-dt * 5);
+    const wet = sim.phase === 'water';
     const zoom = opts.calm ? 1 : 1 + 0.2 * this.punch, steady = { scale: this.scale, camY: this.camY };
     this.scale *= zoom;
-    this.camY /= zoom;
+    this.camY = wet ? -CLIFF + (this.camY + CLIFF) / zoom : this.camY / zoom;
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pal = paletteAt(this.camY);
     const up = (this.camY - GROUND + GRASS) * this.scale - h / 2;
-    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up }, pal, dt, opts.title);
+    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up, cliff: this.high }, pal, dt, opts.title);
 
     // From here on, metres with y up.
-    c.setTransform(this.scale, 0, 0, -this.scale, w / 2 + (opts.calm ? 0 : this.kick * 0.5 * Math.sin(this.time * 47) * this.scale), h / 2 + this.camY * this.scale);
+    c.setTransform(this.scale, 0, 0, -this.scale, w / 2 - this.camX * this.scale + (opts.calm ? 0 : this.kick * 0.5 * Math.sin(this.time * 47) * this.scale), h / 2 + this.camY * this.scale);
+    const half = { x: w / this.scale / 2, y: h / this.scale / 2 };
+    if (this.high) this.cliff.draw(c, hourAt(this.camY), this.time, pal);
     this.lawn();
     const sag = this.bedSag(sim, now.sag, dt);
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
@@ -152,17 +162,39 @@ export class Scene {
     this.drawPetals(dt);
     this.prints = sim.phase !== 'flop' ? [] : JOINTS.filter((k) => now.joints[k].y < 0)
       .map((k) => ({ u: Math.max(-0.97, Math.min(0.97, now.joints[k].x / (BED_R * MAT_U))), deep: (k === 'head' ? 0.2 : 0.07) - now.joints[k].y * 1.05 }));
-    this.bed(sim.x, sag, sim.surface, Math.max(0, now.y - 1));
+    this.bed(sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
     this.trail();
     if (sim.phase === 'air') this.rush(sim, now.y);
-    if (sim.phase !== 'flop') this.figure.bare = this.figure.dazed = false;
+    if (!sim.ragdoll) this.figure.bare = this.figure.dazed = false;
+    if (sim.diving) {
+      this.cliff.air(c, this.camX, this.camY, half, sim.phase === 'air' ? -sim.vy : 0);
+      if (!wet) this.cliff.mark(c, sim.splashX, Math.max(0, 1 - (now.y + CLIFF) / 11), this.time);
+      this.cliff.water(c, dt, pal);
+    }
     c.save();
-    c.translate(0, this.lift);
+    c.translate(0, sim.diving ? 0 : this.lift);
     this.mood *= Math.exp(-dt * 0.35);
     this.figure.mood += (this.mood - this.figure.mood) * ease(dt, 8);
-    this.figure.draw(c, now.joints, now.twist, dt, mixColor(pal.sun[0], pal.cloud[0], 0.35));
+    const rim = mixColor(pal.sun[0], pal.cloud[0], 0.35);
+    if (sim.diving && now.y < 2 - CLIFF) { // what is under the surface only shows faintly
+      const side = (from: number, to: number, alpha: number, step: number) => {
+        c.save();
+        c.beginPath();
+        c.rect(this.camX - half.x - 1, from, half.x * 2 + 2, to - from);
+        c.clip();
+        c.globalAlpha = alpha;
+        this.figure.draw(c, now.joints, now.twist, step, rim);
+        c.restore();
+      };
+      side(-CLIFF - 9, -CLIFF, 0.3, dt);
+      side(-CLIFF, 9, 1, 0);
+    } else this.figure.draw(c, now.joints, now.twist, dt, rim);
     c.restore();
-    this.drawCap(dt, sim.phase === 'flop');
+    if (sim.diving) {
+      this.cliff.cue(c, { x: sim.x, y: now.y }, opts.title ? 0 : sim.closeCount, this.time);
+      this.cliff.spray(c, dt, pal);
+    }
+    this.drawCap(dt, !!sim.ragdoll, sim.diving ? -CLIFF : 0.05);
     this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
     this.drawMotes(pal, now.y, sim.phase === 'air' ? sim.vy : 0, dt);
@@ -170,9 +202,23 @@ export class Scene {
     Object.assign(this, steady);
   }
 
-  private follow(y: number, jump: number, dt: number, calm: boolean): void {
-    // Frame the whole jump: closer when low, wider when high.
-    const base = Math.min(this.w / 4.1, this.h / 7.4);
+  /** The view starts afresh, rather than flying across from where it was. */
+  cut(): void {
+    this.fresh = true;
+    this.scale = 0;
+    this.ribbon = [];
+    this.petals = [];
+    this.cap = null;
+    this.cliff.clear();
+  }
+
+  private fresh = true;
+  private down = 0; // 0..1 how far the view has gone over to following a dive
+
+  private follow(sim: Trampoline, y: number, dt: number, calm: boolean): void {
+    const { diving } = sim, jump = diving ? 13 : sim.jumpHeight;
+    // Frame the whole jump: closer when low, wider when high. On the cliff there is an edge to fit in.
+    const base = Math.min(this.w / (this.high ? 5 : 4.1), this.h / 7.4);
     const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
@@ -183,16 +229,23 @@ export class Scene {
     // Round the corner where it starts to follow, so the camera never starts or stops dead.
     const over = y - half * 0.1 - rest;
     const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
-    this.camY += (target - this.camY) * ease(dt, 13);
-    this.camY = Math.max(rest, this.camY);
+    if (this.fresh) this.down = 0;
+    this.down += ((diving ? 1 : 0) - this.down) * ease(dt, 2.2);
+    // Look ahead, down to where the water is, and stop above it.
+    const dive = Math.max(-CLIFF + half * 0.46, y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
+    this.camY = this.fresh ? to : this.camY + (to - this.camY) * ease(dt, 13);
+    if (!diving) this.camY = Math.max(rest, this.camY);
+    const across = !this.high ? 0 : diving ? Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12) : 0.5;
+    this.camX = this.fresh ? across : this.camX + (across - this.camX) * ease(dt, diving ? 7 : 3);
+    this.fresh = false;
     this.kick *= Math.exp(-dt * 9);
     if (!calm) this.camY -= this.kick * Math.sin(this.time * 34);
   }
 
   /** Flat ground the trampoline stands on, in metres. It runs from behind the far feet to under the hints. */
   private lawn(): void {
-    const { c } = this, wide = this.w / this.scale / 2 + 0.1;
-    if (this.camY - this.h / this.scale / 2 > LAWN + 0.2) return;
+    const { c } = this, wide = this.w / this.scale / 2 + 0.1 + Math.abs(this.camX);
+    if (this.camY - this.h / this.scale / 2 > LAWN + 0.2 || this.camY + this.h / this.scale / 2 < GROUND - 2) return;
     const hour = hourAt(this.camY);
     /** Plates are painted top down, so turn them over in here where y goes up. */
     const put = (q: Plate, x: number, y: number, w: number, h: number, lean: number) => {
@@ -202,14 +255,21 @@ export class Scene {
       c.restore();
     };
     // More of the same green under the painted part, for when the steps of a trick lift the trampoline.
+    c.save();
+    if (this.high) {
+      this.cliff.turf(c);
+      c.clip();
+    }
     const end = LAWN + 0.15 - TURF_H, low = this.camY - this.h / this.scale / 2;
     if (low < end) {
       c.fillStyle = paletteAt(this.camY).lawn[1];
       c.fillRect(-wide, low - 0.1, wide * 2, end - low + 0.12);
     }
     put(this.turf, 0, LAWN + 0.15 - TURF_H, TURF_W, TURF_H, 0);
-    for (const g of this.grass) if (Math.abs(g.x) < wide) put(this.tuft, g.x, g.y, g.s * 1.9, g.s * 1.3, this.wind(g.x) * 6);
-    for (const f of this.flowers) if (Math.abs(f.x) < wide) put(this.blooms[f.kind], f.x, f.y, f.s * 2, f.s * 3.6, this.wind(f.x) * 7);
+    c.restore();
+    const on = (q: { x: number; y: number }) => !this.high || (q.x < EDGE - 0.1 && q.y > GROUND - 0.3);
+    for (const g of this.grass) if (Math.abs(g.x) < wide && on(g)) put(this.tuft, g.x, g.y, g.s * 1.9, g.s * 1.3, this.wind(g.x) * 6);
+    for (const f of this.flowers) if (Math.abs(f.x) < wide && on(f)) put(this.blooms[f.kind], f.x, f.y, f.s * 2, f.s * 3.6, this.wind(f.x) * 7);
   }
 
   /** The parts of the lawn, painted once for each time of day. */
@@ -330,7 +390,7 @@ export class Scene {
       m.y += (m.vy + 0.05 * Math.cos(this.time * 0.8 + m.at * 2)) * dt;
       // Keep them around the view, coming back in on the other side.
       const w2 = wide + 0.3, h2 = half + 0.3;
-      m.x = ((((m.x + w2) % (2 * w2)) + 2 * w2) % (2 * w2)) - w2;
+      m.x = ((((m.x - this.camX + w2) % (2 * w2)) + 2 * w2) % (2 * w2)) - w2 + this.camX;
       m.y = ((((m.y - this.camY + h2) % (2 * h2)) + 2 * h2) % (2 * h2)) - h2 + this.camY;
       c.globalAlpha = 0.75 * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 0.9 + m.at)));
       c.beginPath();
@@ -386,11 +446,11 @@ export class Scene {
     c.font = "800 100px 'Gabarito Variable', sans-serif";
     const size = 22 * px, long = (Math.max(c.measureText(this.said).width, c.measureText(this.turned).width * 0.78) / 100) * size;
     // On whichever side has room, sliding across if that changes.
-    const side = x > 0.35 ? -1 : x < -0.35 ? 1 : this.wordSide;
+    const off = x - this.camX, side = off > 0.35 ? -1 : off < -0.35 ? 1 : this.wordSide;
     this.wordSide = side;
     this.wordX += (side - this.wordX) * ease(dt, 10);
     const at = x + this.wordX * (0.85 + long / 2);
-    c.translate(Math.max(-half + long / 2 + 12 * px, Math.min(half - long / 2 - 12 * px, at)), y);
+    c.translate(this.camX + Math.max(-half + long / 2 + 12 * px, Math.min(half - long / 2 - 12 * px, at - this.camX)), y);
     c.scale(size / 100, -size / 100);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -686,12 +746,12 @@ export class Scene {
     if (this.figure.loose && force > 0.45) {
       this.figure.bare = true;
       const way = Math.sign(at.head.x - at.pelvis.x) || 1;
-      this.cap = { x: at.head.x, y: Math.max(0.1, at.head.y), vx: vx + way * (0.5 + 0.5 * force), vy: 3.6 + 2 * force, a: 0, va: way * (5 + 5 * force) };
+      this.cap = { x: at.head.x, y: at.head.y > -2 ? Math.max(0.1, at.head.y) : at.head.y, vx: vx + way * (0.5 + 0.5 * force), vy: 3.6 + 2 * force, a: 0, va: way * (5 + 5 * force) };
     }
   }
 
   /** The hat tumbles off, bounces on the bed, and is back on the head when the jumper gets up. */
-  private drawCap(dt: number, down: boolean): void {
+  private drawCap(dt: number, down: boolean, floor: number): void {
     if (!down) this.cap = null;
     const q = this.cap;
     if (!q) return;
@@ -699,8 +759,8 @@ export class Scene {
     q.x += q.vx * dt;
     q.y += q.vy * dt;
     q.a += q.va * dt;
-    if (q.y < 0.05 && q.vy < 0) {
-      q.y = 0.05;
+    if (q.y < floor && q.vy < 0) {
+      q.y = floor;
       q.vy *= -0.55;
       q.vx *= 0.7;
       q.va *= 0.6;
@@ -731,6 +791,11 @@ export class Scene {
       }
     }
     c.globalAlpha = 1;
+  }
+
+  /** A dive goes in. */
+  splash(x: number, kind: 'column' | 'plain' | 'sheet', power: number): void {
+    this.cliff.splash(x, kind, power);
   }
 
   /** What the face says, for a while. */

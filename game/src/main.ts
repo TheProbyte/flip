@@ -27,6 +27,7 @@ const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
 const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
 
+const jump = $<HTMLButtonElement>('#jump'), wipe = $('#wipe');
 const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), coach = $('#coach');
 
 let playing = false;
@@ -49,7 +50,45 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Tucked? Slide up while you hold to squeeze tight and spin faster', done: (e) => e.type === 'land' && e.tight && e.grade !== 'flop' },
 ];
 
+/** How to dive, until a few have gone in. */
+function diveHint(): string {
+  const n = Object.keys(save.dives).length;
+  if (!save.cliff || lesson || sim.phase === 'water') return '';
+  if (sim.diving) return n < 4 ? 'Stay spread out. Hold when the ring turns gold' : '';
+  if (sim.armed) return n < 3 ? 'The next bounce goes off the edge. Swipe for a flip, or just let go for a classic' : '';
+  return n < 1 ? 'Tap Jump off when you are ready to go over the edge' : '';
+}
+
+let place = save.cliff;
+/** Moves between the meadow and the cliff. */
+function moveTo(cliff: boolean): void {
+  if (place === cliff) return;
+  place = cliff;
+  scene.high = cliff;
+  sim.restart();
+  showBest();
+}
+function showBest(): void {
+  const top = Math.max(0, ...Object.values(save.dives));
+  heightBest.textContent = save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
+  $('#open-cliff').setAttribute('aria-pressed', `${save.cliff}`);
+  $('#cliff-dot').hidden = save.cliffSeen ||= save.cliff;
+}
+let jumpWas = '';
+function showJump(): void {
+  const state = !save.cliff || lesson || sim.diving || sim.phase === 'flop' ? '' : sim.armed ? 'armed' : 'ready';
+  wipe.classList.toggle('on', sim.leaving);
+  if (state === jumpWas) return;
+  jumpWas = state;
+  jump.hidden = !state;
+  jump.className = state;
+  jump.textContent = state === 'armed' ? 'Next one' : 'Jump off';
+  jump.setAttribute('aria-pressed', `${state === 'armed'}`);
+  showHint();
+}
+
 function applySettings(): void {
+  moveTo(save.cliff);
   Object.assign(sim.tuning, tuningOf(save));
   sound.setEnabled(save.sound);
   if (panelOpen()) input.release();
@@ -64,10 +103,10 @@ function buzz(ms: number | number[]): void {
 function showHint(): void {
   hint.hidden = !!lesson;
   if (lesson) return;
-  const { text } = LESSONS[save.lessons] ?? { text: '' };
-  const line = playing && !news && !text && save.showLine && !save.day!.done;
+  const text = diveHint() || LESSONS[save.lessons]?.text || '';
+  const line = playing && !news && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done;
   hint.classList.toggle('line', line);
-  if (!line) hint.textContent = !playing ? 'Touch to bounce' : news || text || '';
+  if (!line) hint.textContent = !playing ? 'Touch to bounce' : sim.diving ? diveHint() : news || text;
   else hint.replaceChildren(
     Object.assign(document.createElement('small'), { textContent: save.day!.n ? 'Extra line' : "Today's line" }),
     lineText(save.day!, progress(save.day!.tricks, combo)),
@@ -79,6 +118,7 @@ let lesson: { entry: Entry; guide: Guide; row: StepRow; note: HTMLElement; got: 
 function practise(entry: Entry | null): void {
   coach.hidden = !entry;
   lesson = null;
+  sim.armed = false;
   if (entry) {
     const guide = new Guide(entry), row = new StepRow(guide), h = DEMOS[entry.name].h;
     const note = Object.assign(document.createElement('p'), { textContent: h > 3 ? `Bounce up to about ${Math.ceil(h)} m first` : twoThumbs(entry) ? 'One thumb on each side of the screen' : 'Follow the steps' });
@@ -201,6 +241,36 @@ function callTiming(call: Timing, row: number, loaded = false): void {
   timing.classList.add('show');
 }
 
+const FOLD = { perfect: 'Perfect fold', good: 'Good fold', early: 'Folded early', ball: 'Never opened up', slap: '' };
+function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
+  const { entry, force, score } = dive, slap = entry === 'slap';
+  const kind = slap ? 'sheet' : entry === 'perfect' ? 'column' : 'plain';
+  scene.splash(x, kind, force);
+  sound.splash(kind, force);
+  if (!playing) return;
+  scene.feel({ perfect: 1, good: 0.6, early: 0, ball: -0.2, slap: -1 }[entry]);
+  if (slap) {
+    buzz([90, 30, 60]);
+    scene.crash(force, sim.drawJoints(), sim.vx);
+    lifted = false;
+    slowed = 0.3 + 0.25 * force;
+    frozen = 0.1;
+    say(dive.belly ? 'Belly flop' : 'Back smack', `${score.toFixed(1)}. Fold sooner`, 'flop');
+  } else {
+    buzz(entry === 'perfect' ? [30, 40, 30] : 18);
+    if (entry === 'perfect') scene.bump(0.12);
+    const best = Math.max(0, ...Object.values(save.dives));
+    say(dive.name, `${FOLD[entry]}. ${score.toFixed(1)}${score > best && best ? ', your best yet' : ''}`, entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
+    if (entry === 'perfect') sound.perfect(5);
+    save.dives[dive.name] = Math.max(save.dives[dive.name] ?? 0, score);
+  }
+  combo = [];
+  showCombo(false);
+  store(save);
+  showBest();
+  showHint();
+}
+
 function handle(e: GameEvent): void {
   if (e.type === 'touch') {
     sound.thump(Math.min(1, e.speed / 14));
@@ -212,6 +282,8 @@ function handle(e: GameEvent): void {
     buzz(12 + 25 * e.force);
     scene.bump(0.1 * e.force);
   }
+  if (e.type === 'back') scene.cut();
+  if (e.type === 'dive') goIn(e);
   if (e.type === 'kick') { sound.kick(); buzz(6); }
   if (!playing) return;
 
@@ -262,7 +334,7 @@ function handle(e: GameEvent): void {
       tell('Want a new trick? Open it in the book and tap Practise this');
     }
     showHint();
-    heightBest.textContent = `best ${save.best.toFixed(1)} m`;
+    showBest();
     store(save);
   }
   if (LESSONS[save.lessons]?.done(e)) {
@@ -286,6 +358,18 @@ input.onFirstTouch = () => {
 $('#open-book').onclick = () => {
   freshDay();
   book.openAt($('#book-dot').hidden ? 'tricks' : 'looks');
+};
+$('#open-cliff').onclick = () => {
+  input.onFirstTouch();
+  save.cliff = !save.cliff;
+  if (save.cliff) practise(null);
+  store(save);
+  applySettings();
+  showHint();
+};
+jump.onclick = () => {
+  sim.armed = !sim.armed;
+  buzz(12);
 };
 $('#open-settings').onclick = () => settings.open();
 window.flipBack = () => {
@@ -339,7 +423,8 @@ if (version && save.lastVersion !== version) {
 }
 if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!.checkForUpdate();
 
-heightBest.textContent = `best ${save.best.toFixed(1)} m`;
+scene.high = save.cliff;
+showBest();
 freshDay();
 wear(save.fit, save.bed);
 showHint();
@@ -364,7 +449,7 @@ function showMoves(): void {
   showSpot();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const word = !save.guides || phase === 'flop' ? '' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const word = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   if (word && word !== threwWas) {
     threw.textContent = word;
     threw.classList.add('show');
@@ -372,8 +457,8 @@ function showMoves(): void {
   }
   if (threwWas && !word) threwAt = Math.max(threwAt, now);
   threwWas = word;
-  if (!word && now - threwAt > 500) threw.classList.remove('show');
-  threw.style.top = `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
+  if (phase === 'water' || (!word && now - threwAt > 500)) threw.classList.remove('show');
+  threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
 
   const wanted = lesson ? twoThumbs(lesson.entry) : save.guides && save.twoHands;
   let place = !wanted ? '' : phase === 'air' && !sim.nearBed && !(input.state.down && sim.airTime < 0.1) ? 'Kick' : phase === 'flop' ? '' : 'Side flip';
@@ -403,7 +488,7 @@ function frame(now: number): void {
     passed = 0;
   } else if (slowed > 0) {
     lifted ||= !input.state.down; // a thumb still down from the trick doesn't count
-    slowed = (lifted && input.state.down) || sim.phase !== 'flop' ? 0 : slowed - real;
+    slowed = (lifted && input.state.down) || !sim.ragdoll ? 0 : slowed - real;
     passed = real * (slowed > 0.15 ? 0.28 : 1 - 4.8 * Math.max(0, slowed));
   }
   owed += passed;
@@ -417,7 +502,7 @@ function frame(now: number): void {
   if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
   scene.draw(sim, passed, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
-  if (playing) showMoves();
+  if (playing) { showMoves(); showJump(); }
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }

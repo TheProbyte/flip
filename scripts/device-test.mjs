@@ -89,6 +89,14 @@ try {
   const fps = await page(`new Promise(r => { let n = 0; const t = performance.now(); const f = () => ++n < 20 ? requestAnimationFrame(f) : r(Math.round(20000 / (performance.now() - t))); f(); })`);
   console.log(`    ${fps} frames a second here, ${await page('navigator.userAgent.match(/Chrome.[0-9.]+/)[0]')}`);
 
+  await page(`document.querySelector('#open-cliff').click()`);
+  await sleep(1500);
+  shot('2-cliff');
+  await until('the next bounce can go off the cliff', () => page(`(() => { const b = document.querySelector('#jump'); if (b.hidden) return false; if (!b.classList.contains('armed')) b.click(); return true; })()`));
+  await until('a dive ends in the water', () => page(`/flop|smack/i.test(document.querySelector('#callout strong').textContent)`), 90);
+  shot('2-water');
+  await page(`document.querySelector('#open-cliff').click()`);
+
   await page(`document.querySelector('#open-book').click(); document.querySelector('.tricks button').click()`);
   await until('the trick book plays a trick', () => page(`document.querySelector('.demo canvas')?.width > 300`));
   await sleep(1500);

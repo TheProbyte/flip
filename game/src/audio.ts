@@ -91,6 +91,20 @@ export class Sound {
     }
   }
 
+  /** Into the water: a deep plunge and bubbles, or a slap like a door. */
+  splash(kind: 'column' | 'plain' | 'sheet', force: number): void {
+    if (kind === 'sheet') {
+      this.slap(0.12, 3800, 0.95);
+      this.slap(0.5, 1300, 0.5 + 0.3 * force);
+      this.tone(170, 40, 0.3, 0.5, 'sine');
+      return;
+    }
+    this.tone(260, 38, 0.5, 0.55, 'sine');
+    this.slap(kind === 'column' ? 1.3 : 0.9, 1700, 0.5);
+    this.slap(0.3, 500, 0.6);
+    for (let i = 0; i < 7; i++) this.tone(240 + ((i * 137) % 260), 520 + ((i * 211) % 400), 0.09, 0.05, 'sine', 0.35 + i * 0.09);
+  }
+
   /** Down again, softer. */
   slam(force: number): void {
     this.slap(0.08, 1500, 0.3 + 0.4 * force);

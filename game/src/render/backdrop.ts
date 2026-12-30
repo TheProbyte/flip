@@ -9,6 +9,7 @@ export interface View {
   scale: number; // px per metre
   camY: number; // m, the height at the middle of the screen
   up: number; // px the view has climbed
+  cliff?: boolean; // high over open water: no near shore, and the view can go down to it
 }
 
 const RISE = 0.34; // share of the screen the mountains take up
@@ -243,11 +244,11 @@ export class Backdrop {
     this.balloons(c, v, p);
     this.cloudSea(c, v, p, hour);
     const base = h - 1.62 * v.scale + v.up * 0.5;
-    if (base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+    if (!v.cliff && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
   }
 
   private sunAt(v: View): { x: number; y: number; R: number } {
-    return { x: v.w * SUN, y: v.h * 0.44 + (v.camY - 3) * v.h * 0.0165, R: Math.min(v.w * 0.25, v.h * 0.17) };
+    return { x: v.w * SUN, y: v.h * 0.44 + (Math.max(1.5, v.camY) - 3) * v.h * 0.0165, R: Math.min(v.w * 0.25, v.h * 0.17) };
   }
 
   private sky(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
@@ -383,7 +384,7 @@ export class Backdrop {
   private lake(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
     const { w, h } = v;
     if (shore > h) return;
-    const deep = h * 0.17 + v.up * 0.16;
+    const deep = h * 0.17 + (v.up < 0 ? v.up * -0.07 : v.up * 0.16);
     const g = c.createLinearGradient(0, shore, 0, shore + deep);
     g.addColorStop(0, p.water[0]);
     g.addColorStop(0.5, p.water[1]);
@@ -396,7 +397,7 @@ export class Backdrop {
     c.rect(0, shore, w, deep);
     c.clip();
     c.globalAlpha = 0.42;
-    const tall = 0.62 + Math.min(0.5, v.up / h) * 0.4;
+    const tall = 0.62 + Math.max(-0.2, Math.min(0.5, v.up / h)) * 0.4;
     c.translate(0, shore);
     c.scale(1, -tall);
     this.hills.draw(c, hour, 0, -h * RISE, w, h * RISE);

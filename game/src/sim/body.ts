@@ -57,6 +57,10 @@ export const POSES = {
   crouch: pose({ hip: 0.85, knee: 1.0, shoulder: -0.9, elbow: 0.35, spine: 0.36, split: 0, look: 0.15 }),
   seat: pose({ hip: 1.62, knee: 0.05, shoulder: -0.35, elbow: 0.15, spine: -0.05, split: 0, look: 0 }),
   onBack: pose({ hip: 0.75, knee: 0.06, shoulder: 2.3, elbow: 0.2, wide: 0.4, spine: 0.12, split: 0, look: 0.25 }),
+  // A death dive: belly down, chest out, everything spread. Then folded at the last moment, hands and feet first.
+  flat: pose({ hip: -0.3, knee: 0.85, shoulder: 3.45, elbow: 0.12, wide: 0.42, spine: -0.36, split: 0.1, look: -0.55, swing: 0.16, point: 1, apart: 0.35 }),
+  shrimp: pose({ hip: 2.2, knee: 0.75, shoulder: 1.75, elbow: 0.12, spine: 0.62, look: 0.6, point: 0.4 }),
+  float: pose({ hip: 0.35, knee: 0.7, shoulder: 1.5, elbow: 0.5, wide: 0.8, spine: 0, split: 0.3, look: -0.1, point: 1 }), // head out of the water
   onFront: pose({ hip: -0.05, knee: 1.2, shoulder: 2.1, elbow: 1.7, spine: -0.04, split: 0, look: -0.2, point: 1 }),
 } satisfies Record<string, Pose>;
 

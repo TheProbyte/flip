@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -136,7 +137,11 @@ class MainActivity : Activity() {
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            recreate() // Android reclaimed the page's memory: start it again instead of crashing
+            // Android reclaimed the page's memory: start it again instead of crashing.
+            // If it dies again straight away something is wrong, so close rather than loop.
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRestart > 10_000) recreate() else finish()
+            lastRestart = now
             return true
         }
     }
@@ -153,5 +158,6 @@ class MainActivity : Activity() {
     private companion object {
         const val HOST = "flip.invalid" // reserved, so it can never be a real site
         const val ORIGIN = "https://$HOST"
+        var lastRestart = -10_001L
     }
 }

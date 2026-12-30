@@ -73,6 +73,46 @@ describe('trampoline', () => {
     expect(lands.some((l) => l.halfTwists === 2)).toBe(true);
   });
 
+  it('never jolts on an open landing: speed carries through touchdown and take-off', () => {
+    const sim = new Trampoline({ ...DEFAULTS });
+    let y = sim.y, v = NaN, worst = 0;
+    for (let i = 0; i < 40 / STEP; i++) {
+      const thrown = sim.phase === 'bed' ? sim.bedProgress > 0.57 : sim.airTime < 0.7;
+      sim.step({ down: thrown || sim.phase === 'bed', dx: thrown ? -70 : 0, dy: 0 });
+      sim.events.length = 0;
+      const now = (sim.y - y) / STEP;
+      if (sim.phase === 'flop') v = NaN;
+      else {
+        if (!Number.isNaN(v)) worst = Math.max(worst, Math.abs(now - v) / Math.max(5, Math.abs(sim.vy)));
+        v = now;
+      }
+      y = sim.y;
+    }
+    expect(worst).toBeLessThan(0.2); // of the speed it is moving at, in one step
+  });
+
+  it('a single, a double or a triple is a choice at any height', () => {
+    for (const height of [5, 9, 14]) {
+      for (const want of [1, 2, 3]) {
+        const sim = new Trampoline({ ...DEFAULTS });
+        const vy = Math.sqrt(2 * sim.tuning.gravity * height);
+        Object.assign(sim, { vy: -vy, jumpHeight: height, y: 1.2 });
+        let done = false, flips = -1, bounced = false;
+        while (flips < 0) {
+          const ready = sim.phase === 'bed' && sim.bedProgress >= 0.57;
+          bounced ||= ready;
+          const o = sim.outlook();
+          done ||= bounced && sim.phase === 'air' && sim.airTime > 0.2 && o.flips >= want && o.good > 0.8;
+          sim.step({ down: !done, dx: bounced ? -70 : 0, dy: 0 });
+          for (const e of sim.events.splice(0)) if (e.type === 'land' && bounced) {
+            flips = e.flips;
+            expect([height, want, e.flips, e.grade === 'flop']).toEqual([height, want, want, false]);
+          }
+        }
+      }
+    }
+  });
+
   it('gives the same result every time for the same input', () => {
     const a = play(60, { lean: 1, flips: 2 }, 80, 3), b = play(60, { lean: 1, flips: 2 }, 80, 3);
     expect(a.lands).toEqual(b.lands);

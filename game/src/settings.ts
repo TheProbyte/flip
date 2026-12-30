@@ -76,6 +76,8 @@ export class Settings {
     out.push(this.updateBox);
     if (bridge()) out.push(this.toggle('autoCheck', 'Check once a day'));
 
+    const best = this.save.combo;
+    if (best.length > 1) out.push(el('p', { textContent: `Best combo, ${best.length} tricks: ${best.slice(0, 12).join(' × ')}${best.length > 12 ? ' …' : ''}` }));
     const tricks = Object.entries(this.save.tricks).sort((a, b) => b[1] - a[1]);
     out.push(el('h3', { textContent: 'Tricks landed' }));
     if (!tricks.length) out.push(el('p', { textContent: 'None yet. Land a flip and it shows up here.' }));

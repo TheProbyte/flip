@@ -21,7 +21,7 @@ export const BODY = {
 };
 export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',
-  leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#f4d9b8', light: '#fff3d6', now: '#ffc55c',
+  leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#f4d9b8', light: '#fff3d6', now: '#ffc55c', word: '#a8f0d0',
 };
 /** The ribbon has two sides as well. Young to old. */
 export const RIBBON = [['#fff3d6', '#ffb14a', '#ff8a4a'], ['#ff5d4d', '#e8436a', '#a8407a']];

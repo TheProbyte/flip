@@ -17,10 +17,10 @@ const input = new Input(canvas);
 const sound = new Sound();
 const settings = new Settings($('#settings'), save, applySettings);
 const heightNow = $('#height b'), heightBest = $('#height span');
-const callout = $('#callout'), hint = $('#hint'), timing = $('#timing');
+const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLine = $('#combo');
 
 let playing = false;
-let streak = 0;
+let combo: string[] = [];
 let hidden = false;
 let timingShown = -1e9;
 
@@ -28,7 +28,7 @@ let timingShown = -1e9;
 const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold before you land. Let go when the two lights meet', done: (e) => e.type === 'timing' && e.call === 'perfect' },
   { text: 'Now swipe sideways when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
-  { text: 'Keep holding to tuck and spin. Let go when the mat turns green', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
+  { text: 'Keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
   { text: 'Slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Hold, slide just a little, and let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
@@ -55,6 +55,29 @@ function say(title: string, sub: string): void {
   callout.classList.remove('show');
   void callout.offsetWidth; // restart the animation
   callout.classList.add('show');
+}
+
+/** The run of tricks so far, newest last: Double back × Full-in × Full-out. */
+function showCombo(over: boolean): void {
+  comboLine.hidden = combo.length < 2;
+  comboLine.classList.toggle('over', over);
+  if (over || combo.length < 2) return;
+  const recent = combo.slice(-4), hidden = combo.length - recent.length;
+  const cross = () => Object.assign(document.createElement('i'), { textContent: '×' });
+  comboLine.replaceChildren();
+  if (hidden) comboLine.append(`+${hidden}`, cross());
+  recent.forEach((name, i) => {
+    if (i) comboLine.append(cross());
+    comboLine.append(Object.assign(document.createElement('span'), { textContent: name, className: i === recent.length - 1 ? 'new' : '' }));
+  });
+}
+
+/** A plain bounce or a flop ends the run. */
+function endCombo(title: string): void {
+  const n = combo.length;
+  if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '');
+  if (n > 1) showCombo(true);
+  combo = [];
 }
 
 /** Says how the release was, right at the trampoline where the eyes are. */
@@ -84,20 +107,20 @@ function handle(e: GameEvent): void {
 
   if (e.type === 'land') {
     if (e.grade === 'flop') {
-      streak = 0;
       sound.flop();
       buzz(45);
       scene.bump(0.12);
-      say('Flop', '');
+      endCombo('Flop');
     } else {
       buzz(e.grade === 'stomped' ? 22 : 10);
       if (e.trick) {
-        streak = e.grade === 'sketchy' ? 0 : streak + 1;
-        const grade = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
-        say(e.trick, streak > 1 ? `${grade}, ${streak} in a row` : grade);
+        combo.push(e.trick);
+        say(e.trick, { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade]);
+        showCombo(false);
         save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
-        save.streak = Math.max(save.streak, streak);
-      }
+        save.streak = Math.max(save.streak, combo.length);
+        if (combo.length > 1 && combo.length > save.combo.length) save.combo = combo.slice();
+      } else endCombo('');
       if (e.height > save.best) save.best = Math.round(e.height * 10) / 10;
     }
     heightBest.textContent = `best ${save.best.toFixed(1)} m`;
@@ -183,9 +206,7 @@ function frame(now: number): void {
   const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (settings.isOpen || hidden) return;
-  // Big jumps float for a moment at the top.
-  const float = sim.phase === 'air' && sim.jumpHeight > 3.5 ? 0.22 * Math.exp(-((sim.vy / 1.6) ** 2)) : 0;
-  owed += real * (1 - float);
+  owed += real;
   while (owed >= STEP) {
     owed -= STEP;
     sim.step(input.state);
@@ -193,7 +214,7 @@ function frame(now: number): void {
     for (const e of sim.events.splice(0)) handle(e);
   }
   sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
-  scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing });
+  scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;

@@ -112,39 +112,44 @@ export class Figure {
     const at = (x: number, y: number): Vec => off(off(j.head, across, x * R), up, y * R);
     limb(c, BODY.skin, off(j.neck, up, -0.02), j.head, 0.052, 0.055);
 
-    // A ball of hair with the face as a patch on the front of it. `face` turns a direction to the screen.
-    const face = (turn: number) => ({
-      x: ct * Math.cos(turn) + st * Math.sin(turn), z: -st * Math.cos(turn) + ct * Math.sin(turn),
-    });
+    // A ball of hair with a round-the-front patch of face. The patch runs from one meridian to another,
+    // so it slides off the edge as the head turns away and nothing pops in or out.
     dot(c, BODY.hair, j.head, R);
+    const way = ct >= 0 ? 1 : -1, turned = Math.atan2(Math.abs(ct), -st); // 0 looking at us, PI looking away
+    const HALF = 1.25;
+    const from = Math.sin(Math.max(-Math.PI / 2, turned - HALF)), to = Math.sin(Math.min(Math.PI / 2, turned + HALF));
+    if (turned - HALF < Math.PI / 2 - 0.02) {
+      c.fillStyle = BODY.skin;
+      c.beginPath();
+      for (const [x, lo, hi] of [[from, -1.45, 0.62], [to, 0.62, -1.45]]) {
+        for (let i = 0; i <= 10; i++) {
+          const t = lo + ((hi - lo) * i) / 10, p = at(way * x * Math.cos(t), Math.sin(t));
+          c.lineTo(p.x, p.y);
+        }
+      }
+      c.fill();
+    }
+    // Nose: only in profile and never past the far side of the face.
+    const nose = Math.max(0, 1 - Math.abs(turned - 1.45) / 0.5);
+    if (nose > 0) dot(c, BODY.skin, at(way * (0.9 + 0.12 * nose), -0.26), 0.028 * Math.min(1, nose * 1.6));
+    // Headband all the way round, so the head never loses its up.
     c.save();
     c.beginPath();
     c.arc(j.head.x, j.head.y, R, 0, 7);
     c.clip();
-    const front = face(0), toUs = Math.max(-0.35, front.z);
-    if (toUs > -0.3) {
-      // Side-on it covers the front half; face-on it is nearly the whole head.
-      const m = at(front.x * 0.62, -0.2), wide = R * (0.62 + 0.24 * Math.max(0, toUs));
-      c.fillStyle = BODY.skin;
-      c.beginPath();
-      c.ellipse(m.x, m.y, wide, R * 0.92, Math.atan2(across.y, across.x), 0, 7);
-      c.fill();
-    }
-    // Headband all the way round, so the head never loses its up.
     c.strokeStyle = BODY.band;
     c.lineWidth = 0.034;
     c.beginPath();
-    const a = at(-1.1, 0.42), b = at(1.1, 0.42);
+    const a = at(-1.1, 0.46), b = at(1.1, 0.46);
     c.moveTo(a.x, a.y);
     c.lineTo(b.x, b.y);
     c.stroke();
     c.restore();
     for (const turn of [-0.45, 0.45]) {
-      const e = face(turn);
-      if (e.z < 0.12 && !(Math.abs(e.x) < 0.93 && e.z > 0)) continue;
-      dot(c, BODY.eye, at(e.x * 0.86, -0.08), 0.017);
+      const x = ct * Math.cos(turn) + st * Math.sin(turn), z = -st * Math.cos(turn) + ct * Math.sin(turn);
+      const seen = Math.min(1, Math.max(0, z / 0.3)); // closes to nothing at the edge
+      if (seen > 0) dot(c, BODY.eye, at(x * 0.88, -0.08), 0.018 * seen);
     }
-    if (Math.abs(front.x) > 0.5) dot(c, BODY.skin, at(front.x * 1.0, -0.26), 0.026); // nose, in profile
   }
 
   /** A little rope: it lags, flies out in a spin and swings round in a twist. */

@@ -37,7 +37,7 @@ body {
 #update-dot { position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: var(--coral); }
 
 #callout {
-  position: fixed; top: calc(var(--top) + 92px); left: 0; right: 0; padding: 0 24px;
+  position: fixed; top: calc(var(--top) + 84px); left: 0; right: 0; padding: 0 24px;
   text-align: center; pointer-events: none; opacity: 0;
 }
 #callout strong { display: block; font-size: 38px; font-weight: 800; line-height: 1.05; text-wrap: balance; }
@@ -49,6 +49,18 @@ body {
   16%, 72% { opacity: 1; transform: none; }
   100% { opacity: 0; }
 }
+
+/* The run so far, one quiet line at a time under the trick name. */
+#combo {
+  position: fixed; top: calc(var(--top) + 152px); left: 0; right: 0; padding: 0 28px;
+  text-align: center; font-size: 17px; font-weight: 600; line-height: 1.35; text-wrap: balance;
+  pointer-events: none; transition: opacity 0.6s;
+}
+#combo span { white-space: nowrap; }
+#combo i { font-style: normal; opacity: 0.55; margin: 0 0.35em; }
+#combo .new { color: var(--amber); display: inline-block; animation: link 0.3s ease-out; }
+#combo.over { opacity: 0; transition-delay: 1.4s; }
+@keyframes link { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: none; } }
 
 #timing {
   position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0;

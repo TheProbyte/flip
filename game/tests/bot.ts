@@ -24,7 +24,7 @@ export function play(seconds: number, plan: Plan, errorMs: number, seed = 7, tun
   const lands: Land[] = [];
   const calls = { perfect: 0, good: 0, early: 0, late: 0 };
   let t = 0, press = 0.02, letGoBed = 0, letGoAir = -1, down = false, dx = 0, dy = 0, airPress = 0.25;
-  let bedTime = 0, prev = sim.phase, launchAngle = 0, launchTwist = 0;
+  let bedTime = 0, prev = sim.phase, launchTwist = 0;
   let bounced = false; // the first fall is just a fall
   let peak = 0, look = 0, tick = 0;
   while (t < seconds) {
@@ -46,16 +46,17 @@ export function play(seconds: number, plan: Plan, errorMs: number, seed = 7, tun
       if (prev !== 'air') {
         airPress = 0.22 + jitter();
         letGoAir = -1;
-        launchAngle = sim.angle;
         launchTwist = sim.twist;
       }
       // Nobody tries a triple from knee height: bigger tricks wait for the room to do them.
       const goalFlips = Math.min(plan.flips, sim.jumpHeight < 4 ? 1 : sim.jumpHeight < 8 ? 2 : 9);
-      const turned = Math.abs(sim.angle - launchAngle) / (2 * Math.PI);
-      if (tick++ % 8 === 0) look = sim.landingOutlook(); // eyes, not a computer: 30 looks a second
+      if (tick++ % 8 === 0) { // eyes, not a computer: 30 looks a second
+        const o = sim.outlook();
+        look = o.flips >= goalFlips ? o.good : 0; // waits for the word it wants
+      }
       const goal = plan.twist
         ? Math.abs(sim.twist - launchTwist) > 1.75 * Math.PI
-        : turned > goalFlips - 0.85 && look > 0.85;
+        : look > 0.85;
       if (letGoAir < 0 && goal) letGoAir = sim.airTime + 0.05 + jitter();
       down = plan.flips > 0 && bounced && (letGoAir < 0 || sim.airTime < letGoAir);
       const shaping = down && sim.airTime > airPress;

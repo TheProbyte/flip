@@ -34,6 +34,7 @@ class MainActivity : Activity() {
             }
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        useFastestScreenMode()
 
         web = WebView(this).apply {
             setBackgroundColor(Color.rgb(0x17, 0x32, 0x4d))
@@ -56,6 +57,19 @@ class MainActivity : Activity() {
         setContentView(web)
         Updater.listener = { json -> runOnUiThread { js("window.flipUpdate?.($json)") } }
         web.loadUrl("$ORIGIN/index.html")
+    }
+
+    /** Many phones hold apps at 60 frames a second unless they ask for more. Keeps the resolution as it is. */
+    private fun useFastestScreenMode() {
+        @Suppress("DEPRECATION")
+        val screen = (if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay) ?: return
+        val now = screen.mode
+        val best = screen.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate > now.refreshRate) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
     }
 
     override fun onResume() {

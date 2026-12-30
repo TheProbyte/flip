@@ -19,9 +19,10 @@ export const POSES = {
   twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0 },
   arch: { hip: -0.16, knee: 0.14, shoulder: 0.55, elbow: 0.25, spine: -0.2, split: 0.06 }, // back layout
   hollow: { hip: 0.3, knee: 0.04, shoulder: 0.45, elbow: 0.2, spine: 0.16, split: 0.05 }, // front layout
-  // The throw into a flip: arms up and back, or up and over.
+  // The throw into a flip: arms up and back, or tall and then shot forward.
   setBack: { hip: -0.2, knee: 0.1, shoulder: 3.25, elbow: 0.1, spine: -0.24, split: 0 },
-  setFront: { hip: 0.45, knee: 0.1, shoulder: 1.9, elbow: 0.3, spine: 0.42, split: 0 },
+  reachUp: { hip: 0, knee: 0.05, shoulder: 3.05, elbow: 0.12, spine: -0.1, split: 0 }, // tall, before a front
+  setFront: { hip: 0.55, knee: 0.08, shoulder: 1.3, elbow: 0.04, spine: 0.5, split: 0 }, // then the arms shoot forward
   // Coming down with the arms back, ready to swing.
   ready: { hip: 0.35, knee: 0.45, shoulder: -0.75, elbow: 0.15, spine: 0.2, split: 0 },
   heels: { hip: -0.12, knee: 0.95, shoulder: 2.5, elbow: 0.3, spine: -0.12, split: 0 }, // a kaboom's kick into the bed
@@ -48,6 +49,17 @@ export function easePose(a: Pose, b: Pose, amount: number, armPace = PACE.should
   const out = { ...a };
   for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * (1 - Math.exp(-amount * (k === 'shoulder' ? armPace : PACE[k])));
   return out;
+}
+
+export const STILL: Pose = { hip: 0, knee: 0, shoulder: 0, elbow: 0, spine: 0, split: 0 };
+
+/** Like `easePose` but with weight: joints pick up speed and slow down instead of jerking. Changes both poses. */
+export function springPose(a: Pose, vel: Pose, b: Pose, speed: number, dt: number, armPace = PACE.shoulder): void {
+  for (const k of KEYS) {
+    const w = 2 * speed * (k === 'shoulder' ? armPace : PACE[k]);
+    vel[k] += ((b[k] - a[k]) * w * w - 2 * w * vel[k]) * dt;
+    a[k] += vel[k] * dt;
+  }
 }
 
 export interface Vec {

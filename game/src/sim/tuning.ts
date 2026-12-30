@@ -1,10 +1,9 @@
 /** Every number that shapes how the game feels. The Feel lab in settings edits these live. */
 export const DEFAULTS = {
   gravity: 5.9, // m/s², about 60% of real
-  spin: 2.1, // rad/s in an open body at full lean; low jumps need a tuck, high ones have room for a layout
-  longFlight: 2, // s; flights longer than this start with a slower spin, so big air stays controllable
+  spin: 2.1, // rad/s in an open body at full lean, the same at every height; low jumps need a tuck
   tuckRatio: 3.2, // how many times faster a tuck spins (real bodies manage about 4.6)
-  assist: 24, // degrees of hidden help lining up a landing
+  assist: 24, // how much an open body can stretch or hurry its last turn to land on its feet
   bedTime: 1, // multiplier on how long the bed holds you
 
   minLean: 0.6, // the smallest swipe gives this share of a full lean, so a flip is always possible

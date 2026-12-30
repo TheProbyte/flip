@@ -9,6 +9,7 @@ export interface Save {
   best: number;
   streak: number;
   perfects: number;
+  combo: string[]; // the longest run of tricks in a row
   tricks: Record<string, number>; // times landed, by name
   lessons: number;
   sound: boolean;
@@ -22,7 +23,7 @@ export interface Save {
 }
 
 const fresh = (): Save => ({
-  version: VERSION, best: 0, streak: 0, perfects: 0, tricks: {}, lessons: 0,
+  version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0,
   sound: true, vibration: true, glow: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},

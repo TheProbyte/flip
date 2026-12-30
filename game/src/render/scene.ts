@@ -11,6 +11,8 @@ const MAT_V = 0.215;
 const MAT_U = 0.86; // the mat's share of the length
 const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
+const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
+const FLIPS = ['', 'Single', 'Double', 'Triple', 'Quad', 'Quint'];
 
 interface Spot { x: number; y: number; s: number; depth: number }
 
@@ -24,6 +26,7 @@ export class Scene {
   private c: CanvasRenderingContext2D;
   private w = 1;
   private h = 1;
+  private css = 1; // canvas px per css px
   private scale = 0; // px per metre, 0 until the first frame or a resize
   private camY = 3;
   private figure = new Figure();
@@ -39,6 +42,11 @@ export class Scene {
   private stars: Spot[] = [];
   private trees: Spot[][] = [];
   private kick = 0;
+  private grass: { x: number; y: number; s: number }[] = [];
+  private said = '';
+  private wordAlpha = 0;
+  private wordSide = 1;
+  private wordX = 1;
   private press = { x: 0, sag: 0, wide: 0 };
   private lift = 0; // the body's thickness: keeps skin on top of the mat instead of in it
   private called: { at: number; age: number; call: Timing } | null = null; // where the lights stopped
@@ -54,6 +62,11 @@ export class Scene {
     for (let row = 0; row < 2; row++) {
       this.trees.push(Array.from({ length: 11 }, (_, i) => ({ x: (i + r() * 0.8) / 11, y: 0, s: 0.75 + r() * 0.6, depth: 0 })));
     }
+    for (let i = 0; i < 46; i++) {
+      const y = GROUND + (r() - 0.62) * 0.95;
+      this.grass.push({ x: (r() - 0.5) * 8, y, s: 0.07 + r() * 0.07 + (GROUND - y) * 0.05 });
+    }
+    for (const x of [-1.72, -1.3, 1.24, 1.66]) this.grass.push({ x, y: GROUND - 0.12, s: 0.13 }); // tucked round the feet
     this.resize();
   }
 
@@ -61,6 +74,7 @@ export class Scene {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.w = this.canvas.width = Math.round(this.canvas.clientWidth * dpr);
     this.h = this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
+    this.css = this.h / Math.max(1, this.canvas.clientHeight);
     this.scale = 0;
   }
 
@@ -78,9 +92,11 @@ export class Scene {
     this.kick = amount;
   }
 
-  draw(sim: Trampoline, dt: number, opts: { glow: boolean; calm: boolean; title: boolean }): void {
+  /** `t` is how far between the last two physics steps this frame falls. */
+  draw(sim: Trampoline, dt: number, opts: { glow: boolean; calm: boolean; title: boolean }, t = 1): void {
     this.time += dt;
-    this.follow(sim, dt, opts.calm);
+    const now = sim.view(t);
+    this.follow(now.y, sim.jumpHeight, dt, opts.calm);
     const { c, w, h } = this;
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pal = paletteAt(this.camY);
@@ -90,34 +106,38 @@ export class Scene {
 
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2, h / 2 + this.camY * this.scale);
-    const sag = this.bedSag(sim, dt);
-    const want = opts.glow ? sim.landingOutlook() : 0;
-    this.glow += (want - this.glow) * Math.min(1, dt * 16);
+    this.lawn(pal);
+    const sag = this.bedSag(sim, now.sag, dt);
+    const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
+    this.glow += (out.good - this.glow) * ease(dt, 16);
     if (this.called && (this.called.age += dt) > 0.7) this.called = null;
     const flat = sim.surface !== 'feet' && sim.phase === 'bed';
-    this.lift += ((flat ? 0.1 : 0.05) - this.lift) * Math.min(1, dt * 20);
+    this.lift += ((flat ? 0.1 : 0.05) - this.lift) * ease(dt, 20);
 
-    this.bed(sim.x, sag, sim.surface);
+    this.bed(sim.x, sag, sim.surface, Math.max(0, now.y - 1));
     this.trail();
     c.save();
     c.translate(0, this.lift);
-    this.figure.draw(c, sim.drawJoints(), sim.twist, dt);
+    this.figure.draw(c, now.joints, now.twist, dt);
     c.restore();
     this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
+    this.word(out.good > 0.8 && !opts.title ? out.flips : 0, sim.x, now.y, dt);
   }
 
-  private follow(sim: Trampoline, dt: number, calm: boolean): void {
+  private follow(y: number, jump: number, dt: number, calm: boolean): void {
     // Frame the whole jump: closer when low, wider when high.
     const base = Math.min(this.w / 4.1, this.h / 7.4);
-    const wide = base / (1 + Math.min(1, Math.max(0, sim.jumpHeight - 4) / 16) * 0.75);
+    const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.75);
     if (!this.scale) this.scale = wide;
-    this.scale += (wide - this.scale) * Math.min(1, dt * 1.2);
+    this.scale += (wide - this.scale) * ease(dt, 1.2);
     const half = this.h / this.scale / 2;
     const rest = GROUND - GRASS + half; // bed sits near the bottom of the screen
-    const target = Math.max(rest, sim.y + half * 0.12 + sim.vy * (calm ? 0 : 0.05));
-    this.camY += (target - this.camY) * Math.min(1, dt * 9);
-    this.camY = Math.max(rest, Math.min(this.camY, Math.max(rest, sim.y + half * 0.62)));
+    // Round the corner where it starts to follow, so the camera never starts or stops dead.
+    const over = y + half * 0.12 - rest;
+    const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
+    this.camY += (target - this.camY) * ease(dt, 13);
+    this.camY = Math.max(rest, this.camY);
     this.kick *= Math.exp(-dt * 9);
     if (!calm) this.camY -= this.kick * Math.sin(this.time * 34);
   }
@@ -149,11 +169,11 @@ export class Scene {
 
   private land(p: Palette): void {
     const { c, w, h, scale } = this;
-    for (let i = 0; i < 4; i++) {
-      const near = [0.16, 0.3, 0.52, 1][i];
+    for (let i = 0; i < 3; i++) {
+      const near = [0.16, 0.3, 0.52][i];
       const groundY = h / 2 + (this.camY - GROUND) * scale; // true ground line on screen
       const restY = h - GRASS * scale;
-      const base = restY + (groundY - restY) * near - [0.2, 0.145, 0.085, 0.01][i] * h;
+      const base = restY + (groundY - restY) * near - [0.215, 0.165, 0.12][i] * h;
       if (base > h + h * 0.05) continue;
       const crest = (x: number) =>
         base + Math.sin(x * (5 + i * 0.7) + i * 2.1) * h * (0.024 - i * 0.006) + Math.sin(x * 13 + i) * h * 0.004;
@@ -175,6 +195,74 @@ export class Scene {
         }
       }
     }
+  }
+
+  /** Flat ground the trampoline stands on, in metres. It runs from behind the far feet to under the hints. */
+  private lawn(p: Palette): void {
+    const { c } = this;
+    const wide = this.w / this.scale / 2 + 0.1, low = this.camY - this.h / this.scale / 2 - 0.1;
+    if (low > LAWN + 0.1) return;
+    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.5);
+    c.beginPath();
+    c.moveTo(-wide, low);
+    for (let i = 0; i <= 24; i++) {
+      const x = (i / 12 - 1) * wide;
+      c.lineTo(x, LAWN + 0.03 * Math.sin(x * 1.7 + 1) + 0.012 * Math.sin(x * 5));
+    }
+    c.lineTo(wide, low);
+    c.fill();
+    // A lit patch, then the trampoline's own shadow in it.
+    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.85);
+    c.beginPath();
+    c.ellipse(0, GROUND + 0.02, BED_R * 1.5, 0.46, 0, 0, 7);
+    c.fill();
+    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.22);
+    c.beginPath();
+    c.ellipse(0, GROUND + 0.05, BED_R * 1.02, 0.21, 0, 0, 7);
+    c.fill();
+    // Blades of grass, all leaning a little with the wind.
+    c.strokeStyle = mixColor(p.hills[2], p.hills[1], 0.7);
+    c.lineWidth = 0.022;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (const g of this.grass) {
+      if (Math.abs(g.x) > wide) continue;
+      const lean = 0.03 * Math.sin(this.time * 1.4 + g.x * 2);
+      for (const k of [-1, 0, 1]) {
+        c.moveTo(g.x + k * 0.035, g.y);
+        c.lineTo(g.x + k * 0.07 + lean, g.y + g.s * (k ? 0.75 : 1));
+      }
+    }
+    c.stroke();
+  }
+
+  /** What letting go now would land, beside the jumper where the eyes are. */
+  private word(flips: number, x: number, y: number, dt: number): void {
+    if (flips) this.said = FLIPS[flips] ?? `${flips} flips`;
+    this.wordAlpha += ((flips ? 1 : 0) - this.wordAlpha) * ease(dt, flips ? 22 : 9);
+    if (this.wordAlpha < 0.02) return;
+    const { c } = this, px = this.css / this.scale; // one css px in metres
+    const half = this.w / this.scale / 2;
+    c.save();
+    c.font = "800 100px 'Gabarito Variable', sans-serif";
+    const size = 22 * px, long = (c.measureText(this.said).width / 100) * size;
+    // On whichever side has room, sliding across if that changes.
+    const side = x > 0.35 ? -1 : x < -0.35 ? 1 : this.wordSide;
+    this.wordSide = side;
+    this.wordX += (side - this.wordX) * ease(dt, 10);
+    const at = x + this.wordX * (0.85 + long / 2);
+    c.translate(Math.max(-half + long / 2 + 12 * px, Math.min(half - long / 2 - 12 * px, at)), y);
+    c.scale(size / 100, -size / 100);
+    c.globalAlpha = this.wordAlpha;
+    c.fillStyle = BED.word;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.strokeStyle = BED.mat;
+    c.lineWidth = 16;
+    c.lineJoin = 'round';
+    c.strokeText(this.said, 0, 0);
+    c.fillText(this.said, 0, 0);
+    c.restore();
   }
 
   private drawClouds(p: Palette, title: boolean): void {
@@ -201,15 +289,15 @@ export class Scene {
   }
 
   /** The mat follows the jumper down, then rings for a moment after they leave. */
-  private bedSag(sim: Trampoline, dt: number): number {
-    if (sim.sag > 0) {
-      this.lastSag = sim.sag;
+  private bedSag(sim: Trampoline, sag: number, dt: number): number {
+    if (sag > 0) {
+      this.lastSag = 1;
       this.wobble = 0;
       this.wobbleVel = 0;
-      return sim.sag;
+      return sag;
     }
     if (this.lastSag > 0) {
-      this.wobbleVel = 5.5 * Math.min(1, this.lastSag);
+      this.wobbleVel = Math.min(5, Math.abs(sim.vy) * 0.6); // the mat carries on up when the feet leave it
       this.lastSag = 0;
     }
     const d = Math.min(dt, 1 / 30);
@@ -248,7 +336,7 @@ export class Scene {
     c.stroke();
   }
 
-  private bed(x: number, sag: number, surface: Surface): void {
+  private bed(x: number, sag: number, surface: Surface, height: number): void {
     const { c } = this;
     // The mat dips under whatever is on it and keeps the spot while it springs back.
     const wide = { feet: 0.07, seat: 0.22, back: 0.46, front: 0.46 }[surface];
@@ -311,6 +399,14 @@ export class Scene {
     for (const u of [-0.94, -0.42, 0.42, 0.94]) path(u, -0.8, u, 0.8);
     path(-0.12, 0, 0.12, 0);
     path(0, -0.28, 0, 0.28);
+    // The jumper's shadow, to judge the height by.
+    c.globalAlpha = (0.45 / (1 + height * 0.45)) * Math.max(0, 1 - sag * 5);
+    c.fillStyle = '#04090f';
+    c.beginPath();
+    const u = Math.max(-0.8, Math.min(0.8, x / (BED_R * MAT_U)));
+    c.ellipse(this.matX(u, 0), this.matY(u, 0), 0.3 + 0.03 * Math.min(8, height), 0.055, 0, 0, 7);
+    c.fill();
+    c.globalAlpha = 1;
     c.restore();
   }
 
@@ -325,7 +421,7 @@ export class Scene {
     const { c } = this;
     c.strokeStyle = far ? BED.legFar : BED.leg;
     c.lineWidth = far ? 0.06 : 0.075;
-    const top = (far ? RIM_V : -RIM_V) * 0.9 - flex, foot = GROUND + (far ? 0.2 : -0.06);
+    const top = (far ? RIM_V : -RIM_V) * 0.9 - flex, foot = GROUND + (far ? 0.24 : -0.12);
     const k = BED_R * (far ? 1 - SPLAY : 1 + SPLAY);
     c.beginPath();
     for (const s of [-1, 1]) {
@@ -442,7 +538,7 @@ export class Scene {
 
   /** Where the middle of the trampoline is on screen, in css px. */
   bedOnScreen(): number {
-    return (this.h / 2 + this.camY * this.scale) / (this.h / this.canvas.clientHeight);
+    return (this.h / 2 + this.camY * this.scale) / this.css;
   }
 
   private trail(): void {
@@ -478,6 +574,9 @@ export class Scene {
     }
   }
 }
+
+/** Share of the way to go this frame, the same at any frame rate. */
+const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
 function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
   const r = h / 2;

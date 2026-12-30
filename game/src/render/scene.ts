@@ -1,10 +1,11 @@
 import type { Vec } from '../sim/body';
-import type { Trampoline } from '../sim/trampoline';
+import { STEP, type Trampoline } from '../sim/trampoline';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.75;
+const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 
 interface Spot { x: number; y: number; s: number; depth: number }
 
@@ -21,7 +22,9 @@ export class Scene {
   private scale = 0; // px per metre, 0 until the first frame or a resize
   private camY = 3;
   private figure = new Figure();
-  private ribbon: (Vec & { t: number })[] = [];
+  private ribbon: (Vec & { at: number })[] = [];
+  private clock = 0; // game time, for the ribbon
+  private traced = 0;
   private time = 0;
   private wobble = 0;
   private wobbleVel = 0;
@@ -52,6 +55,15 @@ export class Scene {
     this.scale = 0;
   }
 
+  /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
+  trace(sim: Trampoline): void {
+    this.clock += STEP;
+    if (sim.phase === 'bed' || this.clock - this.traced < 1 / 85) return;
+    this.traced = this.clock;
+    const j = sim.drawJoints();
+    this.ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, at: this.clock });
+  }
+
   /** A small camera nudge, e.g. on a hard landing. */
   bump(amount: number): void {
     this.kick = amount;
@@ -74,7 +86,7 @@ export class Scene {
     this.glow += (want - this.glow) * Math.min(1, dt * 16);
     this.bed(sim.x, sag);
     const joints = sim.drawJoints();
-    this.trail(joints, sim, dt);
+    this.trail();
     this.figure.draw(c, joints, sim.twist, dt);
     this.bedFront();
 
@@ -87,7 +99,7 @@ export class Scene {
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * Math.min(1, dt * 1.2);
     const half = this.h / this.scale / 2;
-    const rest = GROUND - 0.55 + half; // bed sits near the bottom of the screen
+    const rest = GROUND - GRASS + half; // bed sits near the bottom of the screen
     const target = Math.max(rest, sim.y + half * 0.12 + sim.vy * (calm ? 0 : 0.05));
     this.camY += (target - this.camY) * Math.min(1, dt * 9);
     this.camY = Math.max(rest, Math.min(this.camY, Math.max(rest, sim.y + half * 0.62)));
@@ -125,7 +137,7 @@ export class Scene {
     for (let i = 0; i < 4; i++) {
       const near = [0.16, 0.3, 0.52, 1][i];
       const groundY = h / 2 + (this.camY - GROUND) * scale; // true ground line on screen
-      const restY = h - 0.55 * scale;
+      const restY = h - GRASS * scale;
       const base = restY + (groundY - restY) * near - [0.2, 0.145, 0.085, 0.01][i] * h;
       if (base > h + h * 0.05) continue;
       const crest = (x: number) =>
@@ -229,19 +241,15 @@ export class Scene {
     c.stroke();
   }
 
-  private trail(j: { ankleL: Vec; ankleR: Vec }, sim: Trampoline, dt: number): void {
+  private trail(): void {
     const LIFE = 1.9;
     const { c, ribbon } = this;
-    for (const p of ribbon) p.t += dt;
-    while (ribbon.length && ribbon[0].t > LIFE) ribbon.shift();
-    if (dt > 0 && sim.phase !== 'bed') {
-      ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, t: 0 });
-    }
+    while (ribbon.length && this.clock - ribbon[0].at > LIFE) ribbon.shift();
     c.lineCap = 'round';
     for (let i = 1; i < ribbon.length; i++) {
       const a = ribbon[i - 1], b = ribbon[i];
-      if (Math.abs(a.t - b.t) > 0.09) continue; // lifted off again: a new stroke
-      const age = b.t / LIFE;
+      if (b.at - a.at > 0.05) continue; // lifted off again: a new stroke
+      const age = (this.clock - b.at) / LIFE;
       const z = Math.min(1.999, age * 2);
       c.strokeStyle = mixColor(RIBBON[Math.floor(z)], RIBBON[Math.floor(z) + 1], z % 1);
       c.lineWidth = 0.14 * (1 - age) ** 0.8 + 0.004;

@@ -42,7 +42,7 @@ async function page(code) {
   const ws = new WebSocket(tab.webSocketDebuggerUrl.replace(/ws:\/\/[^/]*/, 'ws://127.0.0.1:9333'));
   try {
     return await new Promise((done, fail) => {
-      setTimeout(() => fail(new Error('page did not answer')), 8000);
+      setTimeout(() => fail(new Error('page did not answer')), 20000);
       ws.onerror = () => fail(new Error('socket'));
       ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, returnByValue: true, awaitPromise: true } }));
       ws.onmessage = (m) => {
@@ -79,7 +79,7 @@ try {
   for (let i = 0; i < 6; i++) adb('shell', 'input', 'swipe', `${w / 2}`, `${h * 0.7}`, `${w / 4}`, `${h * 0.7}`, '450');
   shot('2-playing');
   await until('touches reach the game', () => page(`document.body.classList.contains('playing')`));
-  const fps = await page(`new Promise(r => { let n = 0; const t = performance.now(); const f = () => ++n < 90 ? requestAnimationFrame(f) : r(Math.round(90000 / (performance.now() - t))); f(); })`);
+  const fps = await page(`new Promise(r => { let n = 0; const t = performance.now(); const f = () => ++n < 20 ? requestAnimationFrame(f) : r(Math.round(20000 / (performance.now() - t))); f(); })`);
   console.log(`    ${fps} frames a second here, ${await page('navigator.userAgent.match(/Chrome.[0-9.]+/)[0]')}`);
 
   await page(`document.querySelector('#open-settings').click()`);

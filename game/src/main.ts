@@ -167,6 +167,7 @@ function frame(now: number): void {
   while (owed >= STEP) {
     owed -= STEP;
     sim.step(input.state);
+    scene.trace(sim);
     for (const e of sim.events.splice(0)) handle(e);
   }
   sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));

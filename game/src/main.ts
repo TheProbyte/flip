@@ -138,7 +138,10 @@ function callTiming(call: Timing, row: number): void {
 }
 
 function handle(e: GameEvent): void {
-  if (e.type === 'touch') sound.thump(Math.min(1, e.speed / 14));
+  if (e.type === 'touch') {
+    sound.thump(Math.min(1, e.speed / 14));
+    scene.puff(Math.min(1, e.speed / 14));
+  }
   if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
   if (!playing) return;
 
@@ -237,7 +240,7 @@ addEventListener('contextmenu', (e) => e.preventDefault());
   const c = t.getContext('2d')!, d = c.createImageData(192, 192);
   for (let i = 0; i < d.data.length; i += 4) {
     d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() < 0.5 ? 0 : 255;
-    d.data[i + 3] = Math.random() * 22;
+    d.data[i + 3] = Math.random() * 12;
   }
   c.putImageData(d, 0, 0);
   const grain = $('#grain');

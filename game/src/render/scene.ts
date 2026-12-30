@@ -1,6 +1,7 @@
 import type { Vec } from '../sim/body';
 import { STEP, type Timing, type Trampoline } from '../sim/trampoline';
 import type { Surface } from '../sim/tricks';
+import { Backdrop } from './backdrop';
 import { Figure } from './figure';
 import { BED, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 
@@ -12,15 +13,8 @@ const MAT_U = 0.86; // the mat's share of the length
 const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
-/** x, height and half-width as shares of the screen. */
-const PEAKS = [[0.1, 0.17, 0.34], [0.86, 0.2, 0.36], [0.47, 0.13, 0.3]];
-/** x, height in m, depth, size, colour. */
-const BALLOONS: [number, number, number, number, string][] = [
-  [0.17, 9, 0.5, 0.062, '#ff5d4d'], [0.86, 13.5, 0.55, 0.075, '#2b7f8c'], [0.3, 17.5, 0.42, 0.045, '#ffb14a'],
-];
+const PETALS = ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'];
 const FLIPS = ['', 'Single', 'Double', 'Triple', 'Quad', 'Quint'];
-
-interface Spot { x: number; y: number; s: number; depth: number }
 
 function seeded(seed: number) {
   let s = seed;
@@ -44,11 +38,12 @@ export class Scene {
   private wobbleVel = 0;
   private lastSag = 0;
   private glow = 0;
-  private clouds: Spot[] = [];
-  private stars: Spot[] = [];
-  private trees: Spot[][] = [];
+  private backdrop = new Backdrop();
   private kick = 0;
   private grass: { x: number; y: number; s: number }[] = [];
+  private flowers: { x: number; y: number; s: number; kind: number }[] = [];
+  private motes: { x: number; y: number; s: number; at: number; vy: number }[] = [];
+  private petals: { x: number; y: number; vx: number; vy: number; a: number; age: number; kind: number }[] = [];
   private said = '';
   private turned = '';
   private twistAlpha = 0;
@@ -63,18 +58,19 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d', { alpha: false })!;
     const r = seeded(21);
-    for (let i = 0; i < 26; i++) {
-      this.clouds.push({ x: (r() - 0.5) * 9, y: 3.5 + i * 0.75 + r(), s: 0.7 + r() * 0.8, depth: 0.45 + r() * 0.5 });
-    }
-    for (let i = 0; i < 90; i++) this.stars.push({ x: r(), y: r(), s: 0.6 + r() * 1.5, depth: r() });
-    for (let row = 0; row < 2; row++) {
-      this.trees.push(Array.from({ length: 15 }, (_, i) => ({ x: (i + r() * 0.9) / 15, y: 0, s: 0.55 + r() * 0.75, depth: 0 })));
-    }
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 64; i++) {
       const y = GROUND + (r() - 0.62) * 0.95;
       this.grass.push({ x: (r() - 0.5) * 8, y, s: 0.07 + r() * 0.07 + (GROUND - y) * 0.05 });
     }
     for (const x of [-1.72, -1.3, 1.24, 1.66]) this.grass.push({ x, y: GROUND - 0.12, s: 0.13 }); // tucked round the feet
+    for (let i = 0; i < 34; i++) {
+      const y = GROUND + 0.36 - r() * 1.25, near = GROUND - y;
+      const x = (r() < 0.5 ? -1 : 1) * (near > 0.35 ? 0.9 + r() * 1.6 : 0.3 + r() * 3);
+      this.flowers.push({ x, y, s: 0.05 + Math.max(0, near) * 0.035, kind: Math.floor(r() * 4) });
+    }
+    this.flowers.sort((a, b) => b.y - a.y);
+    this.grass.sort((a, b) => b.y - a.y);
+    for (let i = 0; i < 26; i++) this.motes.push({ x: (r() - 0.5) * 6, y: r() * 9, s: 0.008 + r() * 0.016, at: r() * 20, vy: 0 });
     this.resize();
   }
 
@@ -108,12 +104,8 @@ export class Scene {
     const { c, w, h } = this;
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pal = paletteAt(this.camY);
-    this.sky(pal);
-    this.peaks(pal);
-    this.balloons(pal);
-    this.birds(pal);
-    this.land(pal);
-    this.drawClouds(pal, opts.title);
+    const up = (this.camY - GROUND + GRASS) * this.scale - h / 2;
+    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up }, pal, dt, opts.title);
 
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2, h / 2 + this.camY * this.scale);
@@ -125,21 +117,23 @@ export class Scene {
     const flat = sim.surface !== 'feet' && sim.phase === 'bed';
     this.lift += ((flat ? 0.1 : 0.05) - this.lift) * ease(dt, 20);
 
+    this.drawPetals(dt);
     this.bed(sim.x, sag, sim.surface, Math.max(0, now.y - 1));
     this.trail();
     c.save();
     c.translate(0, this.lift);
-    this.figure.draw(c, now.joints, now.twist, dt);
+    this.figure.draw(c, now.joints, now.twist, dt, mixColor(pal.sun[0], pal.cloud[0], 0.35));
     c.restore();
     this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
+    this.drawMotes(pal, now.y, sim.phase === 'air' ? sim.vy : 0, dt);
     this.word(out.good > 0.8 && !opts.title ? out.flips : 0, opts.glow && !opts.title ? sim.halfTwists : 0, sim.x, now.y, dt);
   }
 
   private follow(y: number, jump: number, dt: number, calm: boolean): void {
     // Frame the whole jump: closer when low, wider when high.
     const base = Math.min(this.w / 4.1, this.h / 7.4);
-    const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.75);
+    const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
     const half = this.h / this.scale / 2;
@@ -153,210 +147,16 @@ export class Scene {
     if (!calm) this.camY -= this.kick * Math.sin(this.time * 34);
   }
 
-  private sky(p: Palette): void {
-    const { c, w, h } = this;
-    const g = c.createLinearGradient(0, 0, 0, h * 0.84);
-    p.sky.forEach((q, i) => g.addColorStop(i / 3, q));
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    const night = Math.max(0, Math.min(1, (this.camY - 11) / 7));
-    if (night > 0) {
-      c.fillStyle = '#fff3d6';
-      for (const s of this.stars) {
-        c.globalAlpha = night * (0.45 + 0.55 * Math.abs(Math.sin(this.time * 0.6 + s.depth * 20)));
-        const y = (s.y + this.camY * 0.006 * (1 + s.depth)) % 1;
-        c.beginPath();
-        c.arc(s.x * w, y * h, (s.s * w) / 420, 0, 7);
-        c.fill();
-      }
-      c.globalAlpha = 1;
-    }
-    const drop = (this.camY - 3) * h * 0.016;
-    const sx = w * 0.66, sy = h * 0.43 + drop, R = Math.min(w * 0.29, h * 0.2);
-    const halo = c.createRadialGradient(sx, sy, R * 0.9, sx, sy, R * 2.7);
-    halo.addColorStop(0, p.sun + '38');
-    halo.addColorStop(1, p.sun + '00');
-    c.fillStyle = halo;
-    c.fillRect(0, 0, w, h);
-    const face = c.createLinearGradient(0, sy - R, 0, sy + R);
-    face.addColorStop(0, mixColor(p.sun, '#ffd27a', 0.45));
-    face.addColorStop(1, p.sun);
-    c.fillStyle = face;
-    c.beginPath();
-    c.arc(sx, sy, R, 0, 7);
-    c.fill();
-    if (night > 0.3) this.shootingStar(night);
-  }
-
-  /** One every dozen seconds or so, up where the sky is dark. */
-  private shootingStar(night: number): void {
-    const { c, w, h } = this, t = (this.time % 11) / 0.7, n = Math.floor(this.time / 11);
-    if (t > 1) return;
-    const x = w * (0.15 + ((n * 0.37) % 0.6) + t * 0.3), y = h * (0.12 + ((n * 0.23) % 0.2) + t * 0.1);
-    const g = c.createLinearGradient(x - w * 0.16, y - h * 0.026, x, y);
-    g.addColorStop(0, '#fff3d600');
-    g.addColorStop(1, '#fff3d6');
-    c.globalAlpha = night * Math.sin(Math.PI * t);
-    c.strokeStyle = g;
-    c.lineWidth = w / 190;
-    c.beginPath();
-    c.moveTo(x - w * 0.16, y - h * 0.026);
-    c.lineTo(x, y);
-    c.stroke();
-    c.globalAlpha = 1;
-  }
-
-  /** Far peaks, each with one side catching the sun. */
-  private peaks(p: Palette): void {
-    const { c, w, h, scale } = this;
-    const base = h - GRASS * scale + (this.camY - GROUND - (h / scale - GRASS) + h / scale / 2) * scale * 0.07 - 0.2 * h;
-    if (base > h * 1.2) return;
-    const haze = p.sky[2], dark = mixColor(p.hills[0], haze, 0.42), lit = mixColor(mixColor(dark, haze, 0.35), p.sun, 0.1);
-    // Mist fills everything below them, however high the view climbs.
-    const floor = c.createLinearGradient(0, base, 0, base + h * 0.12);
-    floor.addColorStop(0, dark);
-    floor.addColorStop(1, mixColor(dark, haze, 0.6));
-    for (const [x, tall, wide] of PEAKS) {
-      const top = base - tall * h, px = x * w, half = wide * w;
-      c.fillStyle = dark;
-      c.beginPath();
-      c.moveTo(px - half, base + h * 0.05);
-      c.lineTo(px - half * 0.42, top + tall * h * 0.5);
-      c.lineTo(px, top);
-      c.lineTo(px + half * 0.5, top + tall * h * 0.44);
-      c.lineTo(px + half, base + h * 0.05);
-      c.fill();
-      // The lit face, on the sun's side of a crooked ridge.
-      const s = x < 0.66 ? 1 : -1;
-      c.fillStyle = lit;
-      c.beginPath();
-      c.moveTo(px, top);
-      c.lineTo(px + s * half * (s > 0 ? 0.5 : 0.42), top + tall * h * (s > 0 ? 0.44 : 0.5));
-      c.lineTo(px + s * half, base + h * 0.05);
-      c.lineTo(px + s * half * 0.42, base + h * 0.05);
-      c.lineTo(px + s * half * 0.2, top + tall * h * 0.72);
-      c.lineTo(px + s * half * 0.24, top + tall * h * 0.5);
-      c.lineTo(px + s * half * 0.05, top + tall * h * 0.3);
-      c.fill();
-    }
-    c.fillStyle = floor;
-    c.fillRect(0, base + h * 0.04, w, h);
-  }
-
-  /** Where something at this height and depth sits on screen. Far things move less as the view climbs. */
-  private farY(height: number, depth: number): number {
-    return this.h / 2 + (this.camY - height) * this.scale * depth;
-  }
-
-  private birds(p: Palette): void {
-    const { c, w } = this;
-    c.strokeStyle = mixColor(p.hills[2], p.hills[1], 0.3);
-    c.lineWidth = w / 230;
-    c.lineCap = c.lineJoin = 'round';
-    c.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const side = i % 2 ? 1 : -1, row = Math.ceil(i / 2);
-      const x = (((this.time * 0.022 + 0.2) % 1.5) - 0.2 - row * 0.045) * w, y = this.farY(5.2, 0.45) + side * row * w * 0.022;
-      const flap = Math.sin(this.time * 7 - row * 0.7) * 0.5 + 0.25, s = w * 0.017;
-      c.moveTo(x - s, y - flap * s);
-      c.quadraticCurveTo(x - s * 0.4, y - s * 0.3, x, y);
-      c.quadraticCurveTo(x + s * 0.4, y - s * 0.3, x + s, y - flap * s);
-    }
-    c.stroke();
-  }
-
-  /** Hot-air balloons to climb up to. */
-  private balloons(p: Palette): void {
-    const { c, w, h } = this;
-    for (const [at, height, depth, size, hue] of BALLOONS) {
-      const r = size * w, x = (at + Math.sin(this.time * 0.07 + height) * 0.05) * w;
-      const y = this.farY(height, depth) + Math.sin(this.time * 0.5 + height) * r * 0.12;
-      if (y < -r * 2 || y > h + r * 2) continue;
-      const far = 0.42 - depth * 0.4, main = mixColor(hue, p.sky[2], far), pale = mixColor('#fff3d6', p.sky[2], far);
-      c.save();
-      c.translate(x, y);
-      const skin = () => {
-        c.beginPath();
-        c.arc(0, 0, r, Math.PI * 0.86, Math.PI * 0.14);
-        c.quadraticCurveTo(r * 0.62, r * 0.95, r * 0.24, r * 1.28);
-        c.lineTo(-r * 0.24, r * 1.28);
-        c.quadraticCurveTo(-r * 0.62, r * 0.95, Math.cos(Math.PI * 0.86) * r, Math.sin(Math.PI * 0.86) * r);
-      };
-      c.strokeStyle = mixColor(p.hills[2], p.sky[2], far);
-      c.lineWidth = r * 0.045;
-      c.beginPath();
-      for (const s of [-1, 1]) {
-        c.moveTo(s * r * 0.2, r * 1.26);
-        c.lineTo(s * r * 0.14, r * 1.62);
-      }
-      c.stroke();
-      c.fillStyle = main;
-      skin();
-      c.fill();
-      c.clip();
-      c.fillStyle = pale;
-      for (const k of [0.62, 0.2]) {
-        c.beginPath();
-        c.ellipse(0, r * 0.12, r * k, r * 1.3, 0, 0, 7);
-        c.fillStyle = k > 0.5 ? pale : main;
-        c.fill();
-      }
-      c.restore();
-      c.fillStyle = mixColor(p.hills[3], p.sky[2], far * 0.7);
-      c.fillRect(x - r * 0.17, y + r * 1.6, r * 0.34, r * 0.25);
-    }
-  }
-
-  private land(p: Palette): void {
-    const { c, w, h, scale } = this;
-    for (let i = 0; i < 3; i++) {
-      const near = [0.16, 0.3, 0.52][i];
-      const groundY = h / 2 + (this.camY - GROUND) * scale; // true ground line on screen
-      const restY = h - GRASS * scale;
-      const base = restY + (groundY - restY) * near - [0.215, 0.165, 0.12][i] * h;
-      if (base > h + h * 0.05) continue;
-      const crest = (x: number) =>
-        base + Math.sin(x * (5 + i * 0.7) + i * 2.1) * h * (0.024 - i * 0.006) + Math.sin(x * 13 + i) * h * 0.004;
-      // Mist gathers in the dips between the hills.
-      const mist = c.createLinearGradient(0, base - h * 0.02, 0, base + h * 0.15);
-      mist.addColorStop(0, p.hills[i]);
-      mist.addColorStop(1, mixColor(p.hills[i], p.sky[2], 0.34 - i * 0.07));
-      c.fillStyle = mist;
-      c.beginPath();
-      c.moveTo(0, h);
-      for (let k = 0; k <= 40; k++) c.lineTo((k / 40) * w, crest(k / 40));
-      c.lineTo(w, h);
-      c.fill();
-      if (i === 1 || i === 2) {
-        c.fillStyle = p.hills[i];
-        for (const t of this.trees[i - 1]) {
-          if (i === 2 && t.x > 0.26 && t.x < 0.76) continue;
-          const s = w * (0.036 + i * 0.016) * t.s, x = t.x * w, y = crest(t.x) + s * 0.4;
-          c.beginPath();
-          c.moveTo(x - s * 0.36, y);
-          c.quadraticCurveTo(x - s * 0.3, y - s * 1.7, x, y - s * 2.4);
-          c.quadraticCurveTo(x + s * 0.3, y - s * 1.7, x + s * 0.36, y);
-          c.fill();
-          // A sliver of sun down the side that faces it.
-          const lit = t.x < 0.66 ? 1 : -1;
-          c.fillStyle = mixColor(p.hills[i], p.sun, 0.16);
-          c.beginPath();
-          c.moveTo(x + lit * s * 0.34, y - s * 0.12);
-          c.quadraticCurveTo(x + lit * s * 0.29, y - s * 1.7, x, y - s * 2.38);
-          c.quadraticCurveTo(x + lit * s * 0.12, y - s * 1.5, x + lit * s * 0.34, y - s * 0.12);
-          c.fill();
-          c.fillStyle = p.hills[i];
-        }
-      }
-    }
-  }
-
   /** Flat ground the trampoline stands on, in metres. It runs from behind the far feet to under the hints. */
   private lawn(p: Palette): void {
     const { c } = this;
     const wide = this.w / this.scale / 2 + 0.1, low = this.camY - this.h / this.scale / 2 - 0.1;
     if (low > LAWN + 0.1) return;
-    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.5);
+    const turf = c.createLinearGradient(0, LAWN, 0, GROUND - GRASS);
+    turf.addColorStop(0, p.lawn[0]);
+    turf.addColorStop(0.5, mixColor(p.lawn[0], p.lawn[1], 0.62));
+    turf.addColorStop(1, p.lawn[1]);
+    c.fillStyle = turf;
     c.beginPath();
     c.moveTo(-wide, low);
     for (let i = 0; i <= 24; i++) {
@@ -365,29 +165,125 @@ export class Scene {
     }
     c.lineTo(wide, low);
     c.fill();
-    // A lit patch, then the trampoline's own shadow in it.
-    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.85);
+    // A sunny patch, then the trampoline's shadow, thrown away from the sun.
+    c.fillStyle = mixColor(p.lawn[0], p.sun[0], 0.16);
+    c.globalAlpha = 0.4;
     c.beginPath();
-    c.ellipse(0, GROUND + 0.02, BED_R * 1.5, 0.46, 0, 0, 7);
+    c.ellipse(0.2, GROUND + 0.06, BED_R * 1.62, 0.5, 0, 0, 7);
     c.fill();
-    c.fillStyle = mixColor(p.hills[3], p.hills[2], 0.22);
+    c.fillStyle = mixColor(p.lawn[1], '#04142a', 0.42);
+    c.globalAlpha = 0.72;
     c.beginPath();
-    c.ellipse(0, GROUND + 0.05, BED_R * 1.02, 0.21, 0, 0, 7);
+    c.ellipse(-0.16, GROUND + 0.03, BED_R * 1.1, 0.22, 0, 0, 7);
     c.fill();
-    // Blades of grass, all leaning a little with the wind.
-    c.strokeStyle = mixColor(p.hills[2], p.hills[1], 0.7);
-    c.lineWidth = 0.022;
+    c.globalAlpha = 1;
+    // A fringe along the far edge, catching the light.
+    const tip = mixColor(p.lawn[0], p.sun[0], 0.42), blade = mixColor(p.lawn[0], p.sun[0], 0.22), dark = mixColor(p.lawn[0], p.lawn[1], 0.6);
     c.lineCap = 'round';
+    c.strokeStyle = tip;
+    c.lineWidth = 0.02;
     c.beginPath();
-    for (const g of this.grass) {
-      if (Math.abs(g.x) > wide) continue;
-      const lean = 0.03 * Math.sin(this.time * 1.4 + g.x * 2);
-      for (const k of [-1, 0, 1]) {
-        c.moveTo(g.x + k * 0.035, g.y);
-        c.lineTo(g.x + k * 0.07 + lean, g.y + g.s * (k ? 0.75 : 1));
-      }
+    for (let i = 0; i < 90; i++) {
+      const x = ((i + ((i * 0.618) % 1)) / 45 - 1) * wide, y = LAWN + 0.03 * Math.sin(x * 1.7 + 1) + 0.012 * Math.sin(x * 5) - 0.02;
+      c.moveTo(x, y);
+      c.lineTo(x + 0.03 * Math.sin(i * 2.3) + this.wind(x) * 0.6, y + 0.05 + 0.045 * ((i * 0.37) % 1));
     }
     c.stroke();
+    // Tufts and flowers, nearer ones bigger, all leaning with the wind.
+    for (const [color, shift, tall] of [[dark, 0.018, 0.82], [blade, 0, 1]] as const) {
+      c.strokeStyle = color;
+      c.lineWidth = 0.022;
+      c.beginPath();
+      for (const g of this.grass) {
+        if (Math.abs(g.x) > wide) continue;
+        const lean = this.wind(g.x);
+        for (const k of [-2, -1, 0, 1, 2]) {
+          c.moveTo(g.x + k * 0.022 + shift, g.y);
+          c.quadraticCurveTo(g.x + k * 0.03 + shift, g.y + g.s * 0.6, g.x + k * 0.05 + lean + shift, g.y + g.s * tall * (1.15 - Math.abs(k) * 0.2));
+        }
+      }
+      c.stroke();
+    }
+    for (const f of this.flowers) {
+      if (Math.abs(f.x) > wide) continue;
+      const lean = this.wind(f.x) * 1.3, x = f.x + lean, y = f.y + f.s * 2.6;
+      c.strokeStyle = dark;
+      c.lineWidth = 0.014;
+      c.beginPath();
+      c.moveTo(f.x, f.y);
+      c.quadraticCurveTo(f.x, f.y + f.s * 1.5, x, y);
+      c.stroke();
+      c.fillStyle = mixColor(PETALS[f.kind], p.lawn[1], 0.12);
+      c.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.2566 + f.x;
+        c.moveTo(x, y);
+        c.ellipse(x + Math.cos(a) * f.s * 0.5, y + Math.sin(a) * f.s * 0.36, f.s * 0.44, f.s * 0.3, a, 0, 7);
+      }
+      c.fill();
+      c.fillStyle = f.kind === 2 ? '#c9652f' : '#ffc04f';
+      c.beginPath();
+      c.arc(x, y, f.s * 0.26, 0, 7);
+      c.fill();
+    }
+  }
+
+  private wind(x: number): number {
+    return 0.03 * Math.sin(this.time * 1.4 + x * 2) + 0.014 * Math.sin(this.time * 3.1 + x * 5);
+  }
+
+  /** Pollen in the evening light. It floats on its own and is stirred by the jumper going past. */
+  private drawMotes(p: Palette, y: number, vy: number, dt: number): void {
+    const { c } = this, half = this.h / this.scale / 2, wide = this.w / this.scale / 2;
+    c.fillStyle = p.sun[0];
+    for (const m of this.motes) {
+      const near = Math.exp(-((m.x * m.x + (m.y - y) ** 2) * 1.6));
+      m.vy += (vy * near * 0.35 - m.vy) * ease(dt, near > 0.05 ? 6 : 1.4);
+      m.x += (0.07 + 0.09 * Math.sin(this.time * 0.6 + m.at) + Math.sign(m.x || 1) * near * 0.8) * dt;
+      m.y += (m.vy + 0.05 * Math.cos(this.time * 0.8 + m.at * 2)) * dt;
+      // Keep them around the view, coming back in on the other side.
+      const w2 = wide + 0.3, h2 = half + 0.3;
+      m.x = ((((m.x + w2) % (2 * w2)) + 2 * w2) % (2 * w2)) - w2;
+      m.y = ((((m.y - this.camY + h2) % (2 * h2)) + 2 * h2) % (2 * h2)) - h2 + this.camY;
+      c.globalAlpha = 0.75 * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 0.9 + m.at)));
+      c.beginPath();
+      c.arc(m.x, m.y, m.s, 0, 7);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Petals and dust thrown up from the ground round the trampoline when it takes a hit. */
+  puff(power: number): void {
+    const n = Math.round(6 + 14 * power);
+    for (let i = 0; i < n; i++) {
+      const s = i % 2 ? 1 : -1, r = Math.random();
+      this.petals.push({
+        x: s * (0.5 + r * 1.5), y: GROUND + 0.05 + Math.random() * 0.2, vx: s * (0.3 + Math.random() * 0.9), vy: (1.2 + Math.random() * 2.2) * (0.5 + power * 0.7),
+        a: Math.random() * 6, age: 0, kind: i % PETALS.length,
+      });
+    }
+    if (this.petals.length > 90) this.petals.splice(0, this.petals.length - 90);
+  }
+
+  private drawPetals(dt: number): void {
+    const { c } = this;
+    for (const q of this.petals) {
+      q.age += dt;
+      const drag = Math.exp(-dt * 1.9);
+      q.vx = q.vx * drag + 0.12 * Math.sin(this.time * 2 + q.a) * dt * 8;
+      q.vy = q.vy * drag - 1.5 * dt; // so light that they flutter down
+      q.x += q.vx * dt;
+      q.y = Math.max(GROUND - 0.3, q.y + q.vy * dt);
+      const t = this.time * 3 + q.a;
+      c.globalAlpha = Math.min(1, (2.6 - q.age) * 1.4);
+      c.fillStyle = PETALS[q.kind];
+      c.beginPath();
+      c.ellipse(q.x, q.y, 0.036, 0.008 + 0.017 * Math.abs(Math.cos(t)), t * 0.7, 0, 7);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+    this.petals = this.petals.filter((q) => q.age < 2.6);
   }
 
   /** What letting go now would land, beside the jumper where the eyes are. */
@@ -425,29 +321,6 @@ export class Scene {
     c.font = "700 78px 'Gabarito Variable', sans-serif";
     put(this.turned, BED.now, this.twistAlpha, 98);
     c.restore();
-  }
-
-  private drawClouds(p: Palette, title: boolean): void {
-    const { c, w, h, scale } = this;
-    c.fillStyle = p.cloud;
-    // Clouds thin out near the top so the words up there stay readable.
-    const clear = title ? 0.36 : 0.2;
-    for (const k of this.clouds) {
-      const depth = k.depth;
-      const y = h / 2 + (this.camY - k.y) * scale * depth - h * 0.12;
-      const span = w * 1.7;
-      const x = (((k.x * scale + this.time * scale * 0.05 * depth) % span) + span) % span - w * 0.35;
-      const s = scale * k.s * (0.35 + depth * 0.45);
-      const fade = Math.min(1, (y / h - clear) / 0.12);
-      if (fade <= 0 || y > h + s) continue;
-      c.globalAlpha = fade * (0.3 + depth * 0.55);
-      c.beginPath();
-      for (const [dx, len, dy] of [[-0.35, 1, -0.17], [0.3, 0.8, -0.33], [0, 1.45, 0], [0.2, 1.7, 0.16]]) {
-        pill(c, x + (dx - len / 2) * s, y + dy * s, len * s, 0.18 * s);
-      }
-      c.fill();
-    }
-    c.globalAlpha = 1;
   }
 
   /** The mat follows the jumper down, then rings for a moment after they leave. */
@@ -512,7 +385,11 @@ export class Scene {
 
     c.save();
     c.translate(0, -flex);
-    this.slab(mixColor(BED.padFar, BED.pad, 0.35), 0.985, RIM_V * 0.95);
+    this.slab(BED.padDark, 0.985, RIM_V * 0.95);
+    c.save();
+    c.translate(0, 0.022);
+    this.slab(mixColor(BED.padFar, BED.pad, 0.45), 0.985, RIM_V * 0.95);
+    c.restore();
     this.slab(BED.gap, 0.9, RIM_V * 0.76);
 
     // Springs, longer and thinner as the mat pulls away from them.
@@ -535,7 +412,12 @@ export class Scene {
     // The mat itself, down to whichever part of each column hangs lowest.
     const N = 40;
     const mat = mixColor(BED.mat, BED.matLand, this.glow * 0.75);
-    c.fillStyle = mat;
+    // The far side of the weave picks up the sky.
+    const sheen = c.createLinearGradient(-0.5, -MAT_V, 0.4, MAT_V);
+    sheen.addColorStop(0, mat);
+    sheen.addColorStop(0.45, mat);
+    sheen.addColorStop(1, mixColor(mat, BED.under, 0.9));
+    c.fillStyle = sheen;
     c.beginPath();
     c.moveTo(this.matX(-1, 1), MAT_V);
     c.lineTo(this.matX(1, 1), MAT_V);
@@ -581,8 +463,11 @@ export class Scene {
 
   private legs(far: boolean, flex: number): void {
     const { c } = this;
-    c.strokeStyle = far ? BED.legFar : BED.leg;
-    c.lineWidth = far ? 0.06 : 0.075;
+    const paint = (color: string, wide: number, shift: number) => {
+    c.save();
+    c.translate(shift, 0);
+    c.strokeStyle = color;
+    c.lineWidth = wide;
     const top = (far ? RIM_V : -RIM_V) * 0.9 - flex, foot = GROUND + (far ? 0.24 : -0.12);
     const k = BED_R * (far ? 1 - SPLAY : 1 + SPLAY);
     c.beginPath();
@@ -595,6 +480,12 @@ export class Scene {
       c.lineTo(s * k * 0.66, foot);
     }
     c.stroke();
+    c.restore();
+    };
+    const tone = far ? BED.legFar : BED.leg;
+    paint(mixColor(tone, '#0b1826', 0.35), far ? 0.06 : 0.078, 0);
+    paint(tone, far ? 0.036 : 0.05, 0.008);
+    if (!far) paint(mixColor(tone, '#ffffff', 0.45), 0.012, 0.02);
   }
 
   /** Everything between us and the jumper: the near slope of a stretched mat, then the near pad with its lights. */
@@ -646,6 +537,18 @@ export class Scene {
     bar(BED.padDark, -half, half, 0.2);
     c.translate(0, 0.02);
     bar(mixColor(BED.pad, BED.now, hit), -half, half, 0.165);
+    // Light along its top, and the seams between the cushions.
+    c.translate(0, 0.055);
+    bar(mixColor(mixColor(BED.pad, BED.now, hit), '#fff6e0', 0.42), -half * 0.99, half * 0.99, 0.022);
+    c.translate(0, -0.055);
+    c.strokeStyle = mixColor(BED.pad, BED.padDark, 0.6);
+    c.lineWidth = 0.012;
+    c.beginPath();
+    for (const u of [-0.72, -0.36, 0.36, 0.72]) {
+      c.moveTo(u * half, y - 0.075);
+      c.lineTo(u * half, y + 0.075);
+    }
+    c.stroke();
 
     // Two lights run in from the ends and meet at the moment to swing. Gold in the middle is the perfect
     // window, drawn to scale: inside it counts.
@@ -755,11 +658,3 @@ export class Scene {
 
 /** Share of the way to go this frame, the same at any frame rate. */
 const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
-
-function pill(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  const r = h / 2;
-  c.moveTo(x + r, y);
-  c.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
-  c.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
-  c.closePath();
-}

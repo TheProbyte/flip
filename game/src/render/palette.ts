@@ -1,16 +1,29 @@
 type RGB = [number, number, number];
 export interface Palette {
-  sky: string[];
-  hills: string[];
-  sun: string;
-  cloud: string;
+  sky: string[]; // from the top down to the horizon
+  sun: string[]; // top and bottom of the disc
+  haze: string; // the air far things fade into
+  rock: string[]; // far range, near range, foothills: in shade
+  lit: string[]; // far range, near range: in the sun
+  snow: string[]; // lit, in shade
+  water: string[]; // far, middle, near
+  bank: string[]; // pines and shore: in shade, lit
+  lawn: string[]; // far edge, near edge
+  cloud: string[]; // lit, middle, underneath
 }
 
-/** One palette per layer of the climb, blended by altitude in metres. */
+/** The climb passes from golden hour through sunset into the night. Blended by altitude in metres. */
 const LAYERS: { at: number; p: Palette }[] = [
-  { at: 2, p: { sky: ['#17324d', '#1f5a6b', '#5fa59a', '#d6dfae'], hills: ['#4a978f', '#2b7078', '#1b4c5c', '#122f42'], sun: '#ff7a3d', cloud: '#eef0cf' } },
-  { at: 11, p: { sky: ['#2a3566', '#6a5590', '#e0808a', '#ffd19a'], hills: ['#8c6b95', '#5f5488', '#403f73', '#262a55'], sun: '#ffb14a', cloud: '#ffe9d2' } },
-  { at: 21, p: { sky: ['#060b1f', '#0e1740', '#292d6e', '#6b4f93'], hills: ['#4a417f', '#322f68', '#212352', '#14173a'], sun: '#ff8f6b', cloud: '#8f8cc4' } },
+  { at: 2, p: { sky: ['#0f6a94', '#33a3b8', '#8fd6c4', '#fbe3a6', '#ffbf7a'], sun: ['#fffbe0', '#ffa347'], haze: '#ffdca0', rock: ['#8ec4c6', '#3f8fa3', '#1f6f7e'], lit: ['#ffd9a6', '#ffbd83'], snow: ['#fffaf0', '#b5dfe6'],
+    water: ['#ffd99b', '#6fc3bd', '#1f7c96'], bank: ['#0f4653', '#2f8a6e'], lawn: ['#8fc75e', '#1f6b54'], cloud: ['#ffffff', '#ffe9c4', '#a9d8d6'] } },
+  { at: 7, p: { sky: ['#1b4f9a', '#4f94d4', '#a9c8e8', '#ffcfb0', '#ff9d76'], sun: ['#fff6c8', '#ff8a45'], haze: '#ffc6a0', rock: ['#a3a7d6', '#5c79bd', '#345a94'], lit: ['#ffc9ad', '#ffa886'], snow: ['#fffaf2', '#bccdf2'],
+    water: ['#ffc39c', '#b69ac4', '#3f6fae'], bank: ['#163a66', '#3a7a92'], lawn: ['#74ad78', '#1c5566'], cloud: ['#fffdf6', '#ffd9c0', '#a6b4e4'] } },
+  { at: 12, p: { sky: ['#2a2a80', '#6a4bb8', '#cf6bb4', '#ff8d86', '#ffc27c'], sun: ['#fff0a8', '#ff6647'], haze: '#ff9f86', rock: ['#a76cb0', '#6a4ba0', '#43358a'], lit: ['#ff9f98', '#ff7f86'], snow: ['#ffe8dc', '#c39ae0'],
+    water: ['#ff9d7e', '#c565a6', '#54409c'], bank: ['#251f60', '#5a4a94'], lawn: ['#5a5f98', '#241f5c'], cloud: ['#fff0e2', '#ffb09c', '#a06cc4'] } },
+  { at: 17, p: { sky: ['#0d1048', '#2f2a8c', '#7a3fa6', '#d85a95', '#ff9478'], sun: ['#ffd08a', '#ff4d55'], haze: '#d0609c', rock: ['#7a4aa8', '#432f8e', '#2a2470'], lit: ['#e06a9c', '#c257a0'], snow: ['#f5bfe0', '#8a6ccc'],
+    water: ['#e0688f', '#7a419c', '#2f2678'], bank: ['#15164c', '#3b3486'], lawn: ['#2f3278', '#14144a'], cloud: ['#ffc6e0', '#b86cc0', '#4a3f9c'] } },
+  { at: 23, p: { sky: ['#03061a', '#08124a', '#16287a', '#3a3f9c', '#7a5fb8'], sun: ['#ff9a7a', '#d8406e'], haze: '#4348a4', rock: ['#3a45a0', '#1f2a7c', '#141d5c'], lit: ['#6a7ae0', '#5a6cd8'], snow: ['#cad8ff', '#5f70cc'],
+    water: ['#5a5cc0', '#2c358c', '#10164c'], bank: ['#080e36', '#222f74'], lawn: ['#1a2464', '#080e36'], cloud: ['#b0bffc', '#5b68cc', '#232c80'] } },
 ];
 
 /** Front and back are different colours, so a half twist is easy to see. */
@@ -34,14 +47,36 @@ export function mixColor(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 
+
+/** Blending in a colour space that matches the eye keeps the steps between two skies clean instead of grey. */
+type Lab = RGB;
+const seen = new Map<string, Lab>();
+function lab(hex: string): Lab {
+  let v = seen.get(hex);
+  if (!v) {
+    const [r, g, b] = parse(hex).map((q) => ((q /= 255) <= 0.04045 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4));
+    const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0515 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
+    v = [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+    seen.set(hex, v);
+  }
+  return v;
+}
+export function blend(x: string, y: string, t: number): string {
+  const a = lab(x), b = lab(y), [L, A, B] = a.map((v, i) => v + (b[i] - v) * t);
+  const l = (L + 0.3963 * A + 0.2158 * B) ** 3, m = (L - 0.1056 * A - 0.0639 * B) ** 3, s = (L - 0.0895 * A - 1.2915 * B) ** 3;
+  return '#' + [4.0767 * l - 3.3077 * m + 0.231 * s, -1.2684 * l + 2.6098 * m - 0.3413 * s, -0.0042 * l - 0.7034 * m + 1.7076 * s]
+    .map((v) => Math.round(255 * Math.max(0, Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.max(0, v) ** (1 / 2.4) - 0.055))).toString(16).padStart(2, '0')).join('');
+}
+
 export function paletteAt(altitude: number): Palette {
   let i = 0;
   while (i < LAYERS.length - 2 && altitude > LAYERS[i + 1].at) i++;
   const a = LAYERS[i], b = LAYERS[i + 1];
   const t = Math.max(0, Math.min(1, (altitude - a.at) / (b.at - a.at)));
-  const mix = (x: string[], y: string[]) => x.map((c, n) => mixColor(c, y[n], t));
-  return {
-    sky: mix(a.p.sky, b.p.sky), hills: mix(a.p.hills, b.p.hills),
-    sun: mixColor(a.p.sun, b.p.sun, t), cloud: mixColor(a.p.cloud, b.p.cloud, t),
-  };
+  const out = {} as Record<string, string | string[]>;
+  for (const k of Object.keys(a.p) as (keyof Palette)[]) {
+    const x = a.p[k], y = b.p[k];
+    out[k] = typeof x === 'string' ? blend(x, y as string, t) : x.map((c, n) => blend(c, y[n], t));
+  }
+  return out as unknown as Palette;
 }

@@ -37,6 +37,14 @@ export class Figure {
     this.body(c, j, twist);
   }
 
+  /** Just the shape, in one colour. */
+  silhouette(c: Ctx, j: Joints, twist: number, color: string): void {
+    this.flat = color;
+    c.lineCap = c.lineJoin = 'round';
+    this.body(c, j, twist);
+    this.flat = '';
+  }
+
   private body(c: Ctx, j: Joints, twist: number): void {
     const ct = Math.cos(twist), st = Math.sin(twist);
     const len = Math.hypot(j.neck.x - j.pelvis.x, j.neck.y - j.pelvis.y) || 1;

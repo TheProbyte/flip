@@ -105,5 +105,16 @@ export function flipMove(style: Style | undefined, back: boolean, round: number)
   return along(style === 'cork' ? (back ? CORK : BTWIST) : style === 'gainer' ? (back ? GAINER : WEBSTER) : plain, round);
 }
 
+/** Falling onto the back or the front: open and floating first, then the shape that meets the bed. */
+export function dropMove(back: boolean, near: number, drift: number): Pose {
+  const float = back
+    ? pose({ hip: 0.1, knee: 0.22, shoulder: 2.3, elbow: 0.25, spine: -0.02, split: 0.1, look: 0.1, wide: 0.75, point: 1, kick: 0.12 })
+    : pose({ hip: 0.02, knee: 0.2, shoulder: 2.5, elbow: 0.25, spine: -0.1, split: 0.08, look: -0.05, wide: 0.6, point: 1, kick: -0.1 });
+  const move = mixPose(float, back ? POSES.onBack : POSES.onFront, near * near * 0.75);
+  move.swing += 0.14 * drift;
+  move.split += 0.06 * drift;
+  return move;
+}
+
 /** A plain jump. `speed` is -1 leaving the bed, 0 at the top and 1 coming back to it. */
 export const jumpMove = (speed: number): Pose => along(JUMP, speed);

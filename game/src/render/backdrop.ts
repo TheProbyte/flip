@@ -566,6 +566,7 @@ export class Backdrop {
       if (y < -r * 2 || y > h + r * 2) continue;
       const far = 0.34 - depth * 0.4, main = mixColor(hue, p.haze, far), pale = mixColor('#fff3d6', p.haze, far), dark = mixColor(p.bank[0], p.haze, far);
       c.save();
+      c.globalAlpha = clamp((y / h - 0.06) / 0.08); // not across the numbers at the top
       c.translate(x, y);
       c.rotate(Math.sin(this.time * 0.4 + height) * 0.035);
       c.strokeStyle = dark;

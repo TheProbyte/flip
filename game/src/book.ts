@@ -5,7 +5,7 @@ import { Figure } from './render/figure';
 import { BED } from './render/palette';
 import { store, type Save } from './save';
 import { BOOK, ENTRIES, type Entry } from './sim/book';
-import { placeJoints, POSES, shapeOf } from './sim/body';
+import { placeJoints, POSES, shapeOf, type Joints } from './sim/body';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
@@ -15,6 +15,7 @@ export class Book extends Panel {
   private tab: 'tricks' | 'looks' = 'tricks';
   private shown = ''; // the trick playing
   private playing: HTMLElement | null = null;
+  private pictures!: Pictures;
 
   constructor(root: HTMLElement, private save: Save, changed: () => void) {
     super(root, () => this.sheet(), changed);
@@ -43,11 +44,16 @@ export class Book extends Panel {
   private tricks(): Node[] {
     const { tricks, combo } = this.save;
     const got = ENTRIES.filter((e) => tricks[e.name]).length;
-    const out: Node[] = [this.line(), el('p', { className: 'total', textContent: `${got} of ${ENTRIES.length} tricks landed. Tap one to watch it.` })];
+    const all = el('progress', { max: ENTRIES.length, value: got });
+    all.setAttribute('aria-label', 'Tricks landed');
+    const out: Node[] = [this.line(), el('div', { className: 'total' },
+      el('p', {}, el('b', { textContent: `${got}` }), ` of ${ENTRIES.length} tricks landed`), all)];
+    this.pictures = new Pictures(this.root);
     for (const g of BOOK) {
       const list = el('ul', { className: 'tricks' });
       for (const e of g.entries) list.append(this.row(e));
-      out.push(el('h3', { textContent: g.title }), list);
+      const n = g.entries.filter((e) => tricks[e.name]).length;
+      out.push(el('h3', {}, g.title, el('small', { textContent: `${n}/${g.entries.length}` })), list);
     }
     const others = Object.entries(tricks).filter(([name]) => !ENTRIES.some((e) => e.name === name)).sort((a, b) => b[1] - a[1]);
     if (others.length) {
@@ -78,12 +84,15 @@ export class Book extends Panel {
 
   private row(e: Entry): Node {
     const n = this.save.tricks[e.name] ?? 0;
-    const button = el('button', { className: n ? 'got' : '' }, el('span', { textContent: e.name }), el('span', { textContent: n ? `${n}` : '' }));
+    const picture = el('canvas', {});
+    picture.setAttribute('aria-hidden', 'true');
+    const button = el('button', { className: n ? 'got' : '' }, picture, el('span', { textContent: e.name }), el('span', { textContent: n ? `${n}` : '' }));
     if (n) button.lastElementChild!.setAttribute('aria-label', `landed ${n} times`);
+    this.pictures.add(picture, e, n > 0);
     const item = el('li', {}, button);
     const show = (on: boolean) => {
       button.setAttribute('aria-expanded', String(on));
-      if (on) item.append(this.demo(e));
+      if (on) item.prepend(this.demo(e));
       else item.querySelector('.demo')?.remove();
     };
     button.onclick = () => {
@@ -93,7 +102,7 @@ export class Book extends Panel {
       this.shown = on ? e.name : '';
       this.playing = on ? item : null;
       show(on);
-      if (on) item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (on) item.scrollIntoView({ block: 'center', behavior: 'smooth' });
     };
     show(false);
     return item;
@@ -206,6 +215,67 @@ function drawBed(canvas: HTMLCanvasElement): void {
   c.fillRect(w * 0.46, y - h * 0.025, w * 0.08, h * 0.05);
 }
 
+/** Draws a small strobe picture of each trick as it scrolls into view, one per frame so scrolling stays smooth. */
+class Pictures {
+  private waiting: [HTMLCanvasElement, Entry, boolean][] = [];
+  private busy = false;
+  private what = new Map<Element, [Entry, boolean]>();
+  private seen: IntersectionObserver;
+
+  constructor(root: HTMLElement) {
+    this.seen = new IntersectionObserver((list) => {
+      for (const { target, isIntersecting } of list) {
+        const w = this.what.get(target);
+        if (!isIntersecting || !w) continue;
+        this.seen.unobserve(target);
+        this.what.delete(target);
+        this.waiting.push([target as HTMLCanvasElement, ...w]);
+      }
+      this.next();
+    }, { root, rootMargin: '300px' });
+  }
+
+  add(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
+    this.what.set(canvas, [e, got]);
+    this.seen.observe(canvas);
+  }
+
+  private next(): void {
+    if (this.busy || !this.waiting.length) return;
+    this.busy = true;
+    requestAnimationFrame(() => {
+      this.busy = false;
+      const [canvas, e, got] = this.waiting.shift()!;
+      if (canvas.isConnected) strobe(canvas, e, got);
+      this.next();
+    });
+  }
+}
+
+const SHOTS = 6;
+/** One trick as a row of poses along its arc. Not landed yet, it is only a shadow. */
+function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
+  const [c, w, h] = fit(canvas), demo = new Demo(DEMOS[e.name], e.t.from), figure = new Figure();
+  const frames: { joints: Joints; twist: number; x: number; y: number }[] = [];
+  for (let i = 0; i < 4000 && !demo.landed; i++) {
+    demo.step();
+    const { sim } = demo;
+    if (demo.up && sim.phase === 'air') frames.push({ ...sim.view(1), x: sim.x });
+  }
+  if (!frames.length) return;
+  const s = h / 4, last = frames.length - 1;
+  for (let k = 0; k < SHOTS; k++) {
+    const t = (k + 0.35) / (SHOTS - 0.3), v = frames[Math.round(t * last)];
+    c.save();
+    c.translate(w * (0.09 + 0.82 * (k / (SHOTS - 1))), h * (0.7 - 0.36 * 4 * t * (1 - t)));
+    c.scale(s, -s);
+    c.translate(-v.x, -v.y);
+    if (got) figure.draw(c, v.joints, v.twist, 0);
+    else figure.silhouette(c, v.joints, v.twist, '#7f9cc4');
+    c.restore();
+  }
+}
+
 /** Loops one trick in the real physics for as long as its canvas is on the page. */
 function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
   const script = DEMOS[e.name];
@@ -231,34 +301,62 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry): void {
     const target = Math.max(1.75, v.y);
     cam = cam ? cam + (target - cam) * (1 - Math.exp(-14 * dt)) : target;
     c.clearRect(0, 0, w, h);
+    // The sun, low behind it all.
+    const sun = c.createLinearGradient(0, h * 0.34, 0, h * 0.86);
+    sun.addColorStop(0, '#fff6c8');
+    sun.addColorStop(1, '#ff8a45');
+    c.fillStyle = sun;
+    c.beginPath();
+    c.arc(w * 0.3, h * 0.6 + cam * 3, h * 0.24, 0, 7);
+    c.fill();
     c.save();
     c.translate(w * 0.42 - sim.x * s, h * 0.5 + cam * s);
     c.scale(s, -s);
     // A mark each metre shows how high it is.
-    c.fillStyle = '#ffffff30';
+    c.fillStyle = '#ffffff26';
     for (let m = Math.max(1, Math.floor(cam - 3)); m < cam + 3; m++) c.fillRect(sim.x - 9, m, 18, 0.018);
-    figure.draw(c, v.joints, v.twist, dt);
     c.lineCap = 'round';
-    c.strokeStyle = BED.pad;
-    c.lineWidth = 0.12;
+    c.strokeStyle = BED.leg;
+    c.lineWidth = 0.07;
     c.beginPath();
-    c.moveTo(-1.9, -0.07);
-    c.quadraticCurveTo(-0.7, -0.07, sim.x - 0.3, -v.sag - 0.07);
-    c.lineTo(sim.x + 0.3, -v.sag - 0.07);
-    c.quadraticCurveTo(0.7, -0.07, 1.9, -0.07);
+    for (const s of [-1, 1]) {
+      c.moveTo(s * 1.75, -0.1);
+      c.lineTo(s * 1.6, -1.1);
+      c.moveTo(s * 1.35, -0.1);
+      c.lineTo(s * 1.5, -1.1);
+    }
     c.stroke();
+    for (const [color, wide, low] of [[BED.under, 0.09, 0.05], [BED.mat, 0.05, 0.02]] as const) {
+      c.strokeStyle = color;
+      c.lineWidth = wide;
+      c.beginPath();
+      c.moveTo(-1.7, -low);
+      c.quadraticCurveTo(-0.7, -low, sim.x - 0.3, -v.sag - low);
+      c.lineTo(sim.x + 0.3, -v.sag - low);
+      c.quadraticCurveTo(0.7, -low, 1.7, -low);
+      c.stroke();
+    }
+    c.strokeStyle = BED.pad;
+    c.lineWidth = 0.14;
+    c.beginPath();
+    for (const s of [-1, 1]) {
+      c.moveTo(s * 1.45, -0.04);
+      c.lineTo(s * 1.95, -0.04);
+    }
+    c.stroke();
+    figure.draw(c, v.joints, v.twist, dt);
     c.restore();
 
     // The thumb: a ring where it went down, a dot where it is now.
     const x = w - 84, y = h - 74, r = 17;
-    c.strokeStyle = '#12304980';
+    c.strokeStyle = '#ffffff90';
     c.lineWidth = 2;
     c.beginPath();
     c.arc(x, y, r + 5, 0, 7);
     c.stroke();
     if (!thumb.down) return;
     const tx = x + thumb.dx * 0.42, ty = y + thumb.dy * 0.42;
-    c.strokeStyle = '#12304950';
+    c.strokeStyle = '#ffffff50';
     c.lineWidth = r * 1.1;
     c.lineCap = 'round';
     c.beginPath();

@@ -3,7 +3,7 @@ import {
 } from './body';
 import { Ragdoll } from './ragdoll';
 import { nameTrick, type AirShape, type Surface } from './tricks';
-import { flipMove, jumpMove, landingPose, type Style } from './moves';
+import { flipMove, dropMove, jumpMove, landingPose, type Style } from './moves';
 import type { Tuning } from './tuning';
 
 export const STEP = 1 / 240;
@@ -315,7 +315,8 @@ export class Trampoline {
       // A thumb already down for the next one: the arms start back early.
       return mixPose(move, this.loading && this.vy < 0 ? mixPose(land, POSES.ready, meet * 0.7) : land, reach);
     }
-    if (this.dropping || this.lying) return POSES.stand;
+    if (this.dropping) return dropMove(this.momentum * this.facing < 0, clamp(1.5 - toBed * 1.7, 0, 1), drift);
+    if (this.lying) return POSES.stand;
     const move = jumpMove(-this.vy / Math.max(2, Math.sqrt(2 * this.tuning.gravity * this.jumpHeight)));
     move.swing += 0.16 * drift;
     move.split += 0.08 * drift;
@@ -436,7 +437,7 @@ export class Trampoline {
       if (holding && !swinging) {
         this.held[shape] += STEP;
         this.fold();
-        this.shapeTo(this.folded(shape));
+        this.shapeTo(this.folded(shape, toBed));
       } else if (this.loading && this.vy < 0 && upright) this.shapeTo(POSES.ready, T.poseSpeed * 0.8);
       else {
         this.shapeTo(this.restingPose(toBed), T.poseSpeed, swinging ? 1.5 : undefined);
@@ -483,7 +484,9 @@ export class Trampoline {
   }
 
   /** A tuck or pike. After a kick the legs are still apart, and close on the way in. */
-  private folded(shape: 'tuck' | 'pike'): Pose {
+  private folded(shape: 'tuck' | 'pike', toBed: number): Pose {
+    // Folded with no spin and coming down: sit up into it, hands by the hips.
+    if (shape === 'pike' && Math.abs(this.momentum) < 0.5 && this.vy < 0) return mixPose(POSES.pike, POSES.seat, clamp(1.6 - toBed * 2.2, 0, 1));
     if (!this.style) return POSES[shape];
     const back = this.momentum * Math.cos(this.startTwist) < 0;
     return mixPose(POSES[shape], flipMove(this.style, back, this.round), 0.6 * clamp(1.5 - this.round * 3.6, 0, 1));

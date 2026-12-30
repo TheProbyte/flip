@@ -49,6 +49,7 @@ export class Scene {
   private blooms: Plate[] = [];
   private flowers: { x: number; y: number; s: number; kind: number }[] = [];
   private motes: { x: number; y: number; s: number; at: number; vy: number }[] = [];
+  private mood = 0;
   private petals: { x: number; y: number; vx: number; vy: number; a: number; age: number; kind: number }[] = [];
   private said = '';
   private turned = '';
@@ -129,6 +130,8 @@ export class Scene {
     this.trail();
     c.save();
     c.translate(0, this.lift);
+    this.mood *= Math.exp(-dt * 0.35);
+    this.figure.mood += (this.mood - this.figure.mood) * ease(dt, 8);
     this.figure.draw(c, now.joints, now.twist, dt, mixColor(pal.sun[0], pal.cloud[0], 0.35));
     c.restore();
     this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
@@ -627,6 +630,11 @@ export class Scene {
       const a = Math.PI * (0.12 + (0.76 * i) / 11), v = 2.6 + (i % 3) * 0.9;
       this.sparks.push({ x: x + Math.cos(a) * 0.3, y: 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0 });
     }
+  }
+
+  /** What the face says, for a while. */
+  feel(mood: number): void {
+    this.mood = mood;
   }
 
   /** A shower for landing a whole line. */

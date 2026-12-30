@@ -21,7 +21,8 @@ export class Demo {
   readonly thumb: Controls = { down: false, dx: 0, dy: 0 };
   landed = ''; // name of the trick, once it is down
   grade = '';
-  private thrown = false;
+  thrown = false; // the swing for it has begun
+  get up(): boolean { return this.thrown && this.sim.phase === 'air'; }
   private swung = 0; // s since the swipe began
   private seated: boolean;
   private dy = 0; // where the thumb got to on the bed

@@ -18,6 +18,9 @@ export class Panel {
   open(): void {
     this.opener = document.activeElement as HTMLElement | null;
     this.root.hidden = false;
+    this.root.classList.remove('in');
+    void this.root.offsetWidth; // so it slides in each time
+    this.root.classList.add('in');
     this.redraw();
     this.root.scrollTop = 0;
     this.root.querySelector('button')?.focus({ preventScroll: true });

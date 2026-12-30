@@ -97,8 +97,22 @@ function checkLine(): boolean {
   return true;
 }
 
-function say(title: string, sub: string): void {
-  callout.querySelector('strong')!.textContent = title;
+function say(title: string, sub: string, kind = ''): void {
+  // Letters flip in one by one. Words stay whole, so a long name still breaks between them.
+  let i = 0;
+  const name = callout.querySelector('strong')!;
+  name.setAttribute('aria-label', title);
+  name.replaceChildren(...title.split(' ').flatMap((word, n) => {
+    const whole = document.createElement('span');
+    whole.style.animation = 'none';
+    for (const ch of word) {
+      const letter = Object.assign(document.createElement('span'), { textContent: ch });
+      letter.style.setProperty('--i', `${i++}`);
+      whole.append(letter);
+    }
+    return n ? [' ', whole] : [whole];
+  }));
+  callout.className = kind;
   callout.querySelector('em')!.textContent = sub;
   callout.classList.remove('show');
   void callout.offsetWidth; // restart the animation
@@ -123,7 +137,7 @@ function showCombo(over: boolean): void {
 /** A plain bounce or a flop ends the run. */
 function endCombo(title: string): void {
   const n = combo.length;
-  if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '');
+  if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '', title ? 'flop' : '');
   if (n > 1) showCombo(true);
   combo = [];
 }
@@ -157,6 +171,7 @@ function handle(e: GameEvent): void {
   }
 
   if (e.type === 'land') {
+    scene.feel({ stomped: 1, clean: 0.7, sketchy: -0.3, flop: -1 }[e.grade]);
     if (e.grade === 'flop') {
       sound.flop();
       buzz(45);
@@ -167,7 +182,7 @@ function handle(e: GameEvent): void {
       if (e.trick) {
         combo.push(e.trick);
         const lined = checkLine();
-        say(e.trick, lined ? 'Line landed!' : { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade]);
+        say(e.trick, lined ? 'Line landed!' : { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade], lined ? 'line' : e.grade);
         showCombo(false);
         if (lined) {
           scene.celebrate(sim.x);

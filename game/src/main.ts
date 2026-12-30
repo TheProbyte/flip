@@ -1,3 +1,4 @@
+import { bisect } from './bisect';
 import './style.css';
 import { Sound } from './audio';
 import { Book, lineText } from './book';
@@ -301,6 +302,7 @@ function frame(now: number): void {
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }
+bisect(scene);
 requestAnimationFrame(frame);
 
 // Lets automated checks read the running game during development only.

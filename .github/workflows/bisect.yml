@@ -1,0 +1,55 @@
+name: Bisect
+on:
+  push:
+    branches: ['claude/**']
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        off: [none, plates, light, lake, lawn, figure, small, bed, css, backdrop]
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: game/package-lock.json }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          image="system-images;android-34;default;x86_64"
+          (yes || true) | $tools/sdkmanager emulator "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | $tools/avdmanager create avd -n t -k "$image" -d pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          sleep 10; cat emulator.log; kill -0 $!
+      - run: npm ci && npx vite build
+        working-directory: game
+        env: { VITE_OFF: "${{ matrix.off }}" }
+      - run: ./gradlew assembleDebug -PtestVersion=1
+        working-directory: android
+      - name: Look
+        run: |
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb install android/app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n com.theprobyte.flip.debug/com.theprobyte.flip.MainActivity
+          mkdir shots
+          for i in $(seq 1 12); do
+            sleep 5
+            if ! timeout 20 adb get-state; then echo "RESULT ${{ matrix.off }} died after $((i*5)) s"; exit 1; fi
+            [ $i = 5 ] && timeout 60 adb exec-out screencap -p > shots/${{ matrix.off }}.png
+            [ $i -gt 5 ] && timeout 20 adb shell input swipe 540 1600 270 1600 450
+          done
+          timeout 60 adb exec-out screencap -p > shots/${{ matrix.off }}-2.png
+          echo "RESULT ${{ matrix.off }} alive"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "shots-${{ matrix.off }}", path: shots, if-no-files-found: ignore }

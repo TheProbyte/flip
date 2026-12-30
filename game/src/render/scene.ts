@@ -81,8 +81,21 @@ export class Scene {
     this.resize();
   }
 
+  private sharp = 2;
+  private slow = 0;
+  /** If the phone can't keep up, draw a little less sharply. Called with each frame's time while it's on the bed. */
+  pace(dt: number): void {
+    this.slow = dt > 1 / 48 ? this.slow + 1 : Math.max(0, this.slow - 1);
+    if (this.slow < 40 || this.sharp < 1.4) return;
+    this.slow = 0;
+    this.sharp -= 0.35;
+    const { css, scale } = this;
+    this.resize();
+    this.scale = (scale * this.css) / css; // the view stays put
+  }
+
   resize(): void {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(this.sharp, window.devicePixelRatio || 1);
     this.w = this.canvas.width = Math.round(this.canvas.clientWidth * dpr);
     this.h = this.canvas.height = Math.round(this.canvas.clientHeight * dpr);
     this.css = this.h / Math.max(1, this.canvas.clientHeight);
@@ -147,9 +160,10 @@ export class Scene {
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
     const half = this.h / this.scale / 2;
-    const rest = GROUND - GRASS + half; // bed sits near the bottom of the screen
+    // The bed sits near the bottom of the screen, with room under it for the hints.
+    const rest = Math.min(GROUND - GRASS, (-190 * this.css) / this.scale) + half;
     // Round the corner where it starts to follow, so the camera never starts or stops dead.
-    const over = y + half * 0.12 - rest;
+    const over = y - half * 0.1 - rest;
     const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
     this.camY += (target - this.camY) * ease(dt, 13);
     this.camY = Math.max(rest, this.camY);

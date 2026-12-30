@@ -113,8 +113,9 @@ Each step ends in an APK you can install.
 6. **0.6 Trick book (built).** Every trick played out with the thumb that does it, a line of three tricks each day, outfits and trampolines to earn, a long swipe for a bigger throw.
 7. **0.7 Off axis (built).** Corks, B-twists, gainers and websters, thrown by slanting the swipe.
 8. **0.8 Movement (built).** From playing 0.7: every throw choreographed with its own arms, legs and toes, and height you choose.
-9. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
-10. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
+9. **0.9 Scenery (built).** From playing 0.8: a lake, mountains and a night sky as you climb, a new jumper, movement checked against film and coaching notes, a picture trick book.
+10. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+11. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**
 

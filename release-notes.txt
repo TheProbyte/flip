@@ -1,6 +1,7 @@
-You choose your height now. Swipe straight down as you land to stay low, straight up to go higher
-Flips hold the height you have instead of always climbing. Plain bounces and extra long swipes still climb
-Low single flips are much easier to land
-All new movement: corks, B-twists, gainers and websters kick a leg through, swing the arms and wrap in with a foot up
-Arms and legs now move separately, toes point, and the body gets ready before landing instead of freezing
-Fixed: holding early after a flip could tuck again and flop
+New world: a lake at sunset, a sea of clouds, then stars, a moon and northern lights the higher you jump
+New jumper with sunlight, a face that reacts, hands, shoes and a proper ponytail
+Every trick re-animated from how the real ones work. Corks kick, wrap and land on one leg
+Back, front and seat drops now float down instead of falling stiff
+New trick book: a picture of every trick, with the ones you've landed in colour
+New menus, title, landing words and app icon
+If your phone can't keep up, the picture gets slightly softer so it stays smooth

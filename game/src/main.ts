@@ -295,6 +295,7 @@ function frame(now: number): void {
     for (const e of sim.events.splice(0)) handle(e);
   }
   sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
+  if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
   scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + 50, innerHeight - 90)}px`;
   const text = sim.height.toFixed(1);

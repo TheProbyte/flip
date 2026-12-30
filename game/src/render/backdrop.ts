@@ -50,7 +50,7 @@ interface Mountain { body: Path2D; lit: Path2D; ribs: Path2D; snow: Path2D; snow
 function mountain(r: () => number): Mountain {
   const top: P = [0, 0];
   const left = jag(r, top, [-1, 1], 10, 0.1), right = jag(r, top, [1, 1], 10, 0.1);
-  const crest = jag(r, top, [0.02 + r() * 0.16, 1], 8, 0.24); // the edge between light and shade
+  const crest = jag(r, top, [0.02 + r() * 0.16, 1], 8, 0.13); // the edge between light and shade
   const body = path([...left.slice().reverse(), top, ...right]);
   const lit = path([top, ...right, ...crest.slice().reverse()]);
   // Shaded gullies running down the lit face, and lit shoulders on the dark one.
@@ -124,6 +124,7 @@ export class Backdrop {
   private stars: { x: number; y: number; s: number; at: number }[] = [];
   private heaven: HTMLCanvasElement;
   private curtain: HTMLCanvasElement;
+  private veil = document.createElement('canvas');
   private time = 0;
   private size = '';
   private hills!: Plate;
@@ -139,10 +140,10 @@ export class Backdrop {
     // Wooded foothills: a rolling line with a sawtooth of treetops.
     this.foothills = [0, 1].map((k) => {
       const pts: P[] = [[-0.02, 0.4]];
-      for (let i = 0; i <= 150; i++) {
-        const x = -0.02 + (i / 150) * 1.04;
+      for (let i = 0; i <= 190; i++) {
+        const x = -0.02 + (i / 190) * 1.04;
         const hill = k ? 0.012 + 0.035 * Math.abs(x - 0.52) ** 1.1 + 0.007 * Math.sin(x * 17) : 0.03 + 0.024 * Math.sin(x * 5.2 + 0.6) + 0.01 * Math.sin(x * 13);
-        pts.push([x, -hill - (i % 2 ? 0.004 + r() * 0.008 : 0)]);
+        pts.push([x + (r() - 0.5) * 0.005, -hill - (i % 2 ? 0.003 + r() ** 2 * 0.013 : -r() * 0.002)]);
       }
       return path([...pts, [1.02, 0.4]]);
     });
@@ -173,7 +174,7 @@ export class Backdrop {
     }
     for (let i = 0; i < 44; i++) this.stars.push({ x: r(), y: r(), s: 0.5 + r() ** 3 * 1.9, at: r() * 20 });
     this.heaven = milkyWay(r);
-    this.curtain = strip([[0, 0], [0.18, 0.1], [0.72, 0.62], [0.93, 1], [1, 0]]);
+    this.curtain = strip([[0, 0], [0.18, 0.1], [0.66, 0.6], [0.84, 1], [1, 0]]);
   }
 
   /** Set up the paintings for this screen, and paint the ones needed soon in quiet moments. */
@@ -309,18 +310,24 @@ export class Backdrop {
     c.globalAlpha = 1;
   }
 
-  /** Curtains of light, drawn as many thin columns that sway. */
+  /** Curtains of light: many thin columns that sway, painted small and stretched, which is cheaper and softer. */
   private aurora(c: Ctx, v: View, deep: number): void {
-    const { w, h } = v, t = this.time * 0.22, N = 120;
+    const t = this.time * 0.22, N = 90, w = 180, h = Math.round((w * v.h) / v.w), g = this.veil.getContext('2d')!;
+    if (this.veil.height !== h) [this.veil.width, this.veil.height] = [w, h];
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 2; k++) {
       for (let i = 0; i < N; i++) {
         const u = i / N, a = u * 6 + k * 2.4;
         const y = h * (0.4 + k * 0.07) + h * 0.05 * Math.sin(a * 0.9 + t) + h * 0.022 * Math.sin(a * 2.3 - t * 1.7);
         const tall = h * (0.2 + 0.07 * Math.sin(a * 1.7 + t * 1.3 + k)) * (0.8 + 0.2 * Math.sin(i * 2.1 + t * 5));
-        c.globalAlpha = deep * (0.3 + 0.22 * Math.sin(a * 1.3 - t * 1.9)) * (0.75 + 0.25 * Math.sin(i * 1.7 + t * 3)) * Math.sin(Math.PI * clamp(u * 1.1 + 0.02));
-        c.drawImage(this.curtain, k * 8, 0, 8, 128, u * w * 1.05 - w * 0.02, y - tall, (w * 1.05) / N + 1, tall);
+        g.globalAlpha = (0.3 + 0.22 * Math.sin(a * 1.3 - t * 1.9)) * (0.75 + 0.25 * Math.sin(i * 1.7 + t * 3)) * Math.sin(Math.PI * clamp(u * 1.1 + 0.02));
+        g.drawImage(this.curtain, k * 8, 0, 8, 128, u * w * 1.05 - w * 0.02, y - tall, (w * 1.05) / N + 1, tall);
       }
     }
+    c.globalAlpha = deep;
+    c.drawImage(this.veil, 0, 0, w, h * 0.62, 0, 0, v.w, v.h * 0.62);
   }
 
   private shootingStar(c: Ctx, v: View, night: number): void {
@@ -566,7 +573,7 @@ export class Backdrop {
       if (y < -r * 2 || y > h + r * 2) continue;
       const far = 0.34 - depth * 0.4, main = mixColor(hue, p.haze, far), pale = mixColor('#fff3d6', p.haze, far), dark = mixColor(p.bank[0], p.haze, far);
       c.save();
-      c.globalAlpha = clamp((y / h - 0.06) / 0.08); // not across the numbers at the top
+      c.globalAlpha = clamp((y / h - 0.14) / 0.06); // not across the numbers at the top
       c.translate(x, y);
       c.rotate(Math.sin(this.time * 0.4 + height) * 0.035);
       c.strokeStyle = dark;

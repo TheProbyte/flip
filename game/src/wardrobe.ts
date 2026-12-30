@@ -126,7 +126,7 @@ const VIEWS = { head: { tall: 0.6, mid: 0.64 }, body: { tall: 1.9, mid: -0.02 },
 const STAND = { ...POSES.stand, shoulder: 0.12, elbow: 0.35, wide: 0.42, split: 0.12 };
 /** A still of someone, close up on what matters. */
 function portrait(canvas: HTMLCanvasElement, fit: Fit, worn: Save, view: Part['view']): void {
-  const [c, w, h] = fitTo(canvas), { tall, mid } = VIEWS[view], s = h / tall, twist = -0.75;
+  const [c, w, h] = fitTo(canvas), { tall, mid } = VIEWS[view], s = h / tall, twist = view === 'body' ? -1.25 : -0.75;
   const j = placeJoints(shapeOf(STAND), 0, 0, 0, twist);
   const x = view === 'head' ? j.head.x : 0;
   c.translate(w / 2 - x * s, h / 2 + mid * s);

@@ -248,8 +248,8 @@ export class Backdrop {
     this.drawClouds(c, v, hour, title);
     this.balloons(c, v, p);
     this.cloudSea(c, v, p, hour);
-    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 2.5;
-    if ((v.open ?? 0) < 0.9 && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55;
+    if ((v.open ?? 0) < 0.97 && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
   }
 
   private sunAt(v: View): { x: number; y: number; R: number } {

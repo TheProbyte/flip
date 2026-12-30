@@ -802,6 +802,16 @@ describe('cliff', () => {
     expect(dive({ swipe: -70, holds: [[0, 1.4, 't']] }).dive.score).toBeGreaterThan(dive({}).dive.score);
   });
 
+  it('keeps a layout turning until just before the water', () => {
+    for (const h of [2.5, 5, 9, 16]) for (const swipe of [70, -70]) {
+      const { dive: d, log } = dive({ h, swipe }), at = log.map((l) => Number(l.split(':')[1])), n = Math.floor(at.length * 0.7);
+      expect([h, swipe, d.entry]).toEqual([h, swipe, 'perfect']);
+      expect(d.name).toMatch(/layout/i);
+      // Never slower than about 70 degrees a second, and never back the other way.
+      for (let i = 2; i < n; i++) expect((at[i] - at[i - 1]) * Math.sign(swipe)).toBeGreaterThan(6);
+    }
+  });
+
   it('leaves the ordinary bounce as it was afterwards', () => {
     const { sim } = dive({ swipe: 70 });
     let lands = 0;

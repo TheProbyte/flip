@@ -1,5 +1,5 @@
 import type { Joints, Vec } from '../sim/body';
-import { HAIR, KNOT, Ropes, type Hair, type Place, type Rope } from './hair';
+import { HAIR, KNOT, Ropes, type Hair, type Place, type Rope, type Vec3 } from './hair';
 import { BODY, mixColor } from './palette';
 
 const lerp = (a: Vec, b: Vec, t: number): Vec => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -7,6 +7,12 @@ const off = (p: Vec, d: Vec, n: number): Vec => ({ x: p.x + d.x * n, y: p.y + d.
 type Ctx = CanvasRenderingContext2D;
 
 const HEAD = 0.145;
+/** Trunks: height, half the depth from the side and half the width from the front, from hips to neck. */
+const SHAPES = {
+  curvy: { rows: [[-0.09, 0.1, 0.128], [0.04, 0.125, 0.158], [0.2, 0.09, 0.104], [0.36, 0.132, 0.156], [0.47, 0.096, 0.158], [0.53, 0.046, 0.082]], hips: 1.1, shoulders: 0.95, arms: 0.93, neck: 0.92, jaw: 0 },
+  even: { rows: [[-0.09, 0.09, 0.11], [0.04, 0.115, 0.145], [0.2, 0.096, 0.115], [0.36, 0.126, 0.165], [0.47, 0.1, 0.17], [0.53, 0.05, 0.09]], hips: 1, shoulders: 1, arms: 1, neck: 1, jaw: 0 },
+  broad: { rows: [[-0.09, 0.09, 0.106], [0.04, 0.104, 0.13], [0.2, 0.104, 0.134], [0.36, 0.142, 0.196], [0.47, 0.118, 0.208], [0.54, 0.064, 0.118]], hips: 0.94, shoulders: 1.2, arms: 1.16, neck: 1.28, jaw: 1 },
+};
 const SUN: Vec = { x: 0.74, y: 0.67 }; // where the light comes from, as the backdrop has it
 const SHADE = '#3b2355'; // what shadows lean toward
 
@@ -78,10 +84,10 @@ export class Figure {
     const shade = 0.5 + 0.5 * Math.abs(ct);
     const chestToUs = -st;
     const side = (s: 'L' | 'R') => (s === 'R' ? 1 : -1) * st;
-    const hip = (s: 'L' | 'R') => off(j.pelvis, across, side(s) * 0.075);
-    const shoulder = (s: 'L' | 'R') => off(lerp(j.pelvis, j.neck, 0.93), across, side(s) * 0.15);
+    const hip = (s: 'L' | 'R') => off(j.pelvis, across, side(s) * 0.075 * SHAPES[BODY.shape].hips);
+    const shoulder = (s: 'L' | 'R') => off(lerp(j.pelvis, j.neck, 0.93), across, side(s) * 0.15 * SHAPES[BODY.shape].shoulders);
 
-    this.strands(c, ct, st, false); // hang behind the head unless we see that side of it
+    this.strands(c, false);
     if (BODY.top === 'hoodie' && chestToUs > 0) this.hood(c, j, up, across, ct, st);
     this.arm(c, j, far, shoulder(far), shade);
     this.leg(c, j, far, hip(far), shade);
@@ -89,13 +95,13 @@ export class Figure {
     if (BODY.top === 'hoodie' && chestToUs <= 0) this.hood(c, j, up, across, ct, st);
     this.leg(c, j, near, hip(near), 0);
     this.head(c, j, ct, st);
-    this.strands(c, ct, st, true);
+    this.strands(c, true);
     this.arm(c, j, near, shoulder(near), 0);
   }
 
   /** A run of tapered pieces as one rounded form: all of it in shade first, then all of it lit from the sun's side. */
   private form(c: Ctx, color: string, run: [Vec, number][], depth = 0.24): void {
-    const k = BODY.build;
+    const k = BODY.build * this.thick;
     const pass = (tone: string, size: number, shift: number) => {
       for (let i = 1; i < run.length; i++) {
         const [a, ra] = run[i - 1], [b, rb] = run[i];
@@ -174,7 +180,14 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     c.stroke();
   }
 
+  private thick = 1;
   private arm(c: Ctx, j: Joints, s: 'L' | 'R', shoulder: Vec, far: number): void {
+    this.thick = SHAPES[BODY.shape].arms;
+    this.sleeved(c, j, s, shoulder, far);
+    this.thick = 1;
+  }
+
+  private sleeved(c: Ctx, j: Joints, s: 'L' | 'R', shoulder: Vec, far: number): void {
     const elbow = j[`elbow${s}`], hand = j[`hand${s}`], { top, hands } = BODY;
     const skin = mixColor(BODY.skin, BODY.skinFar, far), trim = mixColor(BODY.stripe, SHADE, far * 0.4);
     const reach = { x: hand.x - elbow.x, y: hand.y - elbow.y }, d = Math.hypot(reach.x, reach.y) || 1;
@@ -210,7 +223,7 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
   private torso(c: Ctx, j: Joints, up: Vec, across: Vec, ct: number, st: number): void {
     // Half-widths side-on and front-on, from hips to shoulders. Tipped toward us, the whole of it looks shorter.
     const k = Math.min(1, Math.max(0.3, Math.hypot(j.neck.x - j.pelvis.x, j.neck.y - j.pelvis.y) / 0.5));
-    const rows = [[-0.09, 0.09, 0.11], [0.04, 0.115, 0.145], [0.2, 0.096, 0.115], [0.36, 0.126, 0.165], [0.47, 0.1, 0.17], [0.53, 0.05, 0.09]]
+    const rows = SHAPES[BODY.shape].rows
       .map(([h, deep, wide]) => ({ at: off(j.pelvis, up, h * k), half: Math.hypot(deep * ct, wide * st) * (0.4 + 0.6 * BODY.build), wide }));
     const n = rows.length;
     const edge = (i: number, d: number) => off(rows[i].at, across, d * rows[i].half);
@@ -302,34 +315,43 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     /** The same with a height, and further out than the ball if asked. */
     const place = ([turn, h]: Place, out = 1) => { const s = spot(turn), r = Math.cos(h) * out; return { ...at(s.x * r, Math.sin(h) * out), z: s.z * Math.cos(h) }; };
     const strand = mixColor(BODY.hair, '#9fb8e8', 0.14);
+    /** How dark something is for being round the back. It changes little by little, so nothing blinks as it goes round. */
+    const dim = (z: number) => this.flat || mixColor(BODY.hair, SHADE, Math.max(0, Math.min(0.26, 0.16 - z * 0.4)));
+    const jig = (out: number) => { const k = Math.max(0, out - 0.8) * 0.9; return { x: this.sway.x * k, y: this.sway.y * k }; };
     /** Knots, curls and spikes on the side of the head that is nearer or further. */
     const lumps = (front: boolean) => {
       for (const [p, out, size] of hair.puffs ?? []) {
-        const q = place(p, out);
-        if (q.z > 0.1 !== front || (roof && p[1] > 0.6 && out > 0.9)) continue;
-        dot(c, this.flat || mixColor(BODY.hair, SHADE, front ? 0 : 0.25), q, size * R);
-        if (front && !this.flat && size < 1) dot(c, strand, off(q, SUN, size * R * 0.3), size * R * 0.5);
+        const q = place(p, out), s = jig(out + size * 0.4);
+        if (q.z > 0.02 !== front || (roof && p[1] > 0.6 && out > 0.9)) continue;
+        q.x += s.x; q.y += s.y;
+        dot(c, dim(q.z), q, size * R);
+        if (!this.flat && size < 1 && q.z > 0) {
+          c.globalAlpha = Math.min(1, q.z * 2.5);
+          dot(c, strand, off(q, SUN, size * R * 0.3), size * R * 0.5);
+          c.globalAlpha = 1;
+        }
       }
       const strip = (hair.strip ?? []).map((p) => place(p, 1.02));
       strip.forEach((q, i) => {
         const p = strip[i - 1];
         if (p && p.z + q.z > 0 === front) limb(c, this.flat || BODY.hair, p, q, R * 0.2, R * 0.2);
       });
-      for (const [p, long] of hair.spikes ?? []) {
-        const q = place(p, long), base = place(p, 0.72);
-        if (q.z > 0.1 !== front || (roof && p[1] > 0.5)) continue;
-        const dx = q.x - base.x, dy = q.y - base.y, d = Math.hypot(dx, dy) || 1, w = R * 0.42;
-        c.fillStyle = this.flat || mixColor(BODY.hair, SHADE, front ? 0 : 0.2);
+      for (const [p, long, lean = 0] of hair.spikes ?? []) {
+        const q = place(p, long), base = place(p, 0.72), s = jig(long);
+        if (q.z > 0.02 !== front || (roof && p[1] > 0.5)) continue;
+        const swept = off(off(q, across, -ct * lean * R + s.x), up, 0);
+        const dx = swept.x - base.x, dy = swept.y + s.y - base.y, d = Math.hypot(dx, dy) || 1, w = R * 0.42;
+        c.fillStyle = dim(q.z);
         c.beginPath();
         c.moveTo(base.x - (dy / d) * w, base.y + (dx / d) * w);
-        c.lineTo(q.x, q.y);
+        c.lineTo(swept.x, swept.y + s.y);
         c.lineTo(base.x + (dy / d) * w, base.y - (dx / d) * w);
         c.fill();
       }
     };
     lumps(false);
     this.hatBehind(c, at, spot, R);
-    limb(c, this.flat || mixColor(BODY.skin, SHADE, 0.24), off(j.neck, up, -0.02), j.head, 0.052, 0.055);
+    limb(c, this.flat || mixColor(BODY.skin, SHADE, 0.24), off(j.neck, up, -0.02), j.head, 0.052 * SHAPES[BODY.shape].neck, 0.055 * SHAPES[BODY.shape].neck);
     if (this.flat) {
       dot(c, this.flat, j.head, R);
       lumps(true);
@@ -340,6 +362,18 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     // so it slides off the edge as the head turns away and nothing pops in or out.
     const scalp = hair.shaved ? mixColor(BODY.hair, BODY.skin, hair.shaved) : BODY.hair;
     dot(c, scalp, j.head, R);
+    const { jaw } = SHAPES[BODY.shape];
+    if (jaw) for (const turn of [-0.6, 0.6]) { // a squarer chin
+      const q = place([turn, -0.72], 0.8), seen = Math.max(0, Math.min(1, (q.z + 0.25) / 0.5));
+      if (seen) dot(c, BODY.skin, q, R * 0.4 * seen);
+    }
+    if (hair.cap !== undefined) {
+      const t = Math.atan2(up.y, up.x), a = Math.acos(hair.cap / 1.03);
+      c.fillStyle = BODY.hair;
+      c.beginPath();
+      c.arc(j.head.x, j.head.y, R * 1.03, t - a, t + a);
+      c.fill();
+    }
     const way = ct >= 0 ? 1 : -1, turned = Math.atan2(Math.abs(ct), -st); // 0 looking at us, PI looking away
     const HALF = 1.14;
     /** A patch of the ball between two meridians, from one latitude to another. */
@@ -357,6 +391,12 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
       c.fill();
     };
     patch(BODY.skin, turned - HALF, turned + HALF, -1.45, hair.brow ?? 0.56);
+    const { beard } = BODY;
+    if (beard !== 'none') {
+      const tone = mixColor(BODY.skin, BODY.hair, beard === 'stubble' ? 0.3 : 0.92);
+      if (beard !== 'tache') patch(tone, turned - HALF, turned + HALF, -1.45, -0.5);
+      if (beard === 'full') for (const turn of [-0.5, 0, 0.5]) { const q = place([turn, -0.95], 0.98); if (q.z > -0.15) dot(c, tone, q, R * 0.3 * Math.min(1, (q.z + 0.15) * 4)); }
+    }
     // Under the jaw is in shade, and a lock of hair sweeps over the brow.
     patch(mixColor(BODY.skin, SHADE, 0.2), turned - HALF, turned + HALF, -1.45, -0.86);
     // A sheen on the hair, always on the sun's side.
@@ -421,6 +461,33 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
       c.moveTo(p.x, p.y);
       c.quadraticCurveTo(q.x, q.y, t.x, t.y);
       c.stroke();
+    }
+    if (beard === 'full' || beard === 'tache') {
+      for (const turn of [-0.17, 0.17]) {
+        const s = spot(turn), seen = Math.min(1, Math.max(0, s.z * 2.5));
+        if (seen) limb(c, mixColor(BODY.skin, BODY.hair, 0.92), at(s.x * 0.94, -0.42), at(spot(turn * 2.1).x * 0.93, -0.5), 0.017 * seen, 0.008 * seen);
+      }
+    }
+    if (hair.rows) { // partings running back over the head
+      c.save();
+      c.beginPath();
+      c.arc(j.head.x, j.head.y, R * 0.99, 0, 7);
+      c.clip();
+      c.strokeStyle = mixColor(BODY.hair, BODY.skin, 0.5);
+      c.lineWidth = 0.008;
+      for (let i = 0; i < hair.rows; i++) {
+        const side = ((i + 0.5) / hair.rows - 0.5) * 1.7, r = Math.sqrt(1 - side * side);
+        let pen = false;
+        c.beginPath();
+        for (let k = 0; k <= 16; k++) { // a slice through the ball from the hairline to the nape
+          const a = 0.72 + (k / 16) * 2.7, fwd = Math.cos(a) * r, h = Math.sin(a) * r, z = -st * fwd + ct * side, p = at((ct * fwd + st * side) * 1, h);
+          if (z < 0) { pen = false; continue; }
+          if (pen) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y);
+          pen = true;
+        }
+        c.stroke();
+      }
+      c.restore();
     }
     if (BODY.face === 'freckles') {
       for (const turn of [-0.62, -0.42, -0.24, 0.24, 0.42, 0.62]) {
@@ -618,26 +685,61 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const ct = Math.cos(twist), st = Math.sin(twist), len = Math.hypot(j.head.x - j.neck.x, j.head.y - j.neck.y) || 1;
     const up = { x: (j.head.x - j.neck.x) / len, y: (j.head.y - j.neck.y) / len }, across = { x: up.y, y: -up.x };
     const roof = this.wearing === 'beanie' || this.wearing === 'cap' || this.wearing === 'back';
-    this.ropes.swing(this.all, ({ at: [turn, high] }) => {
+    this.ropes.swing(this.all, { at: { ...j.head, z: 0 }, up, r: HEAD }, ({ at: [turn, high] }) => {
       const h = roof ? Math.min(high, 0.12) : high; // comes out from under a hat
-      const x = (ct * Math.cos(turn) + st * Math.sin(turn)) * Math.cos(h);
-      return { at: off(off(j.head, up, Math.sin(h) * HEAD), across, x * HEAD), out: { x: across.x * x, y: across.y * x } };
+      const flat = Math.cos(h), x = (ct * Math.cos(turn) + st * Math.sin(turn)) * flat, z = (-st * Math.cos(turn) + ct * Math.sin(turn)) * flat, y = Math.sin(h);
+      const out: Vec3 = { x: across.x * x + up.x * y * 0.5, y: across.y * x + up.y * y * 0.5, z };
+      return { at: { ...off(off(j.head, up, y * HEAD), across, x * HEAD), z: z * HEAD }, out };
     }, dt);
+    // Everything that stands off the head wobbles a little as it is thrown about.
+    const was = this.headWas;
+    this.headWas = { x: j.head.x, y: j.head.y };
+    if (!was || !dt || Math.hypot(j.head.x - was.x, j.head.y - was.y) > 0.9) return void (this.sway = { x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0 });
+    const s = this.sway, h = Math.min(dt, 0.033), hx = (j.head.x - was.x) / dt, hy = (j.head.y - was.y) / dt;
+    s.vx -= (hx - s.hx) * 0.07; s.vy -= (hy - s.hy) * 0.07;
+    s.hx = hx; s.hy = hy;
+    for (let i = 0; i < 4; i++) {
+      s.vx += (-s.x * 420 - s.vx * 13) * (h / 4); s.vy += (-s.y * 420 - s.vy * 13) * (h / 4);
+      s.x += s.vx * (h / 4); s.y += s.vy * (h / 4);
+    }
+    const far = Math.hypot(s.x, s.y);
+    if (far > 0.045) { s.x *= 0.045 / far; s.y *= 0.045 / far; }
   }
+  private headWas: Vec | null = null;
+  private sway = { x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0 };
   private all: Rope[] = [];
   private hairRopes: Rope[] | undefined;
   private hatWas = '';
 
-  private strands(c: Ctx, ct: number, st: number, front: boolean): void {
-    const shine = mixColor(BODY.hair, '#9fb8e8', 0.22), dim = mixColor(BODY.hair, SHADE, 0.2);
-    this.ropes.each((rope, run) => {
-      const [turn] = rope.at, z = -st * Math.cos(turn) + ct * Math.sin(turn);
-      if (z > 0.2 !== front) return;
-      const color = this.flat || (rope.cloth ? BODY.hat : front ? BODY.hair : dim), w = rope.width;
-      for (let i = 1; i < run.length; i++) limb(c, color, run[i - 1], run[i], w[i - 1], w[i]);
+  /** Strands behind the head's middle, or in front of it, link by link. */
+  private strands(c: Ctx, front: boolean): void {
+    const shine = mixColor(BODY.hair, '#9fb8e8', 0.22), near = (a: Vec3, b: Vec3) => a.z + b.z > 0.004 === front;
+    const tone = (rope: Rope, z: number) => this.flat || mixColor(rope.cloth ? BODY.hat : BODY.hair, SHADE, Math.max(0, Math.min(0.24, 0.12 - z * 1.3)));
+    this.ropes.each((rope, run, beside) => {
+      const w = rope.width;
+      // Hair of one sheet closes up between its strands.
+      if (beside) for (let i = 1; i < Math.min(run.length, beside.length); i++) {
+        const a = beside[i - 1], b = run[i - 1], d = run[i], e = beside[i];
+        if (!near({ x: 0, y: 0, z: (a.z + b.z) / 2 }, { x: 0, y: 0, z: (d.z + e.z) / 2 }) || Math.hypot(d.x - e.x, d.y - e.y, d.z - e.z) > 0.2) continue;
+        c.fillStyle = tone(rope, (a.z + b.z + d.z + e.z) / 4);
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.lineTo(d.x, d.y);
+        c.lineTo(e.x, e.y);
+        c.fill();
+      }
+      for (let i = 1; i < run.length; i++) if (near(run[i - 1], run[i])) limb(c, tone(rope, run[i].z), run[i - 1], run[i], w[i - 1], w[i]);
       if (this.flat || rope.cloth) return;
-      if (front || rope.bead) for (let i = 2; i < run.length - 1; i++) limb(c, shine, off(run[i - 1], SUN, w[i] * 0.36), off(run[i], SUN, w[i] * 0.36), w[i] * 0.2, w[i] * 0.16);
-      if (rope.bead) dot(c, BODY.hat, run[turn === Math.PI ? 0 : run.length - 2], turn === Math.PI ? 0.038 : 0.03);
+      for (let i = 2; i < run.length - 1; i++) {
+        const z = (run[i - 1].z + run[i].z) / 2, seen = rope.bead ? 1 : Math.min(1, Math.max(0, z / 0.07));
+        if (!seen || !near(run[i - 1], run[i])) continue;
+        c.globalAlpha = seen;
+        limb(c, shine, off(run[i - 1], SUN, w[i] * 0.36), off(run[i], SUN, w[i] * 0.36), w[i] * 0.2, w[i] * 0.16);
+        c.globalAlpha = 1;
+      }
+      const top = rope.at[1] > 0.3, bead = run[top ? 0 : run.length - 2];
+      if (rope.bead && near(bead, bead)) dot(c, BODY.hat, bead, Math.min(0.038, top ? 0.038 : w[run.length - 2] * 0.95));
     });
   }
 }

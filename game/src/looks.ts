@@ -7,6 +7,8 @@ import { ENTRIES } from './sim/book';
 export interface Fit {
   skin: string;
   build: 'slim' | 'medium' | 'strong';
+  shape: typeof BODY.shape;
+  beard: typeof BODY.beard;
   hair: HairStyle;
   hairColor: string;
   face: typeof BODY.face;
@@ -35,7 +37,7 @@ export interface Look {
 }
 export const owns = (l: Look, s: Save): boolean => !l.got || l.got(s);
 
-type StyleKey = 'build' | 'hair' | 'face' | 'hat' | 'top' | 'legs' | 'feet' | 'hands';
+type StyleKey = 'build' | 'shape' | 'beard' | 'hair' | 'face' | 'hat' | 'top' | 'legs' | 'feet' | 'hands';
 type ColorKey = 'skin' | 'hairColor' | 'hatColor' | 'front' | 'back' | 'legsColor' | 'feetColor' | 'trim';
 export interface Part {
   title: string;
@@ -56,13 +58,22 @@ const CLOTHES = [
 ];
 
 export const PARTS: Part[] = [
-  { title: 'Body', style: 'build', view: 'body', colors: [{ key: 'skin', name: 'Skin', from: SKINS }], options: [
+  { title: 'Body', style: 'shape', view: 'body', colors: [{ key: 'skin', name: 'Skin', from: SKINS }], options: [
+    { id: 'broad', name: 'Broad' }, { id: 'even', name: 'Straight' }, { id: 'curvy', name: 'Curvy' },
+  ] },
+  { title: 'Build', style: 'build', view: 'body', colors: [], options: [
     { id: 'slim', name: 'Slim' }, { id: 'medium', name: 'Medium' }, { id: 'strong', name: 'Strong' },
   ] },
   { title: 'Hair', style: 'hair', view: 'head', colors: [{ key: 'hairColor', name: 'Hair colour', from: HAIRS }], options: [
-    { id: 'tail', name: 'Ponytail' }, { id: 'short', name: 'Short' }, { id: 'buzz', name: 'Buzz' }, { id: 'curls', name: 'Curls' },
-    { id: 'afro', name: 'Afro' }, { id: 'locs', name: 'Locs' }, { id: 'braids', name: 'Braids' }, { id: 'long', name: 'Long' },
-    { id: 'bob', name: 'Bob' }, { id: 'bun', name: 'Bun' }, { id: 'buns', name: 'Space buns' }, { id: 'spiky', name: 'Spiky' }, { id: 'mohawk', name: 'Mohawk' },
+    { id: 'short', name: 'Short' }, { id: 'buzz', name: 'Buzz' }, { id: 'fade', name: 'Fade' }, { id: 'crop', name: 'Textured crop' }, { id: 'quiff', name: 'Quiff' },
+    { id: 'slick', name: 'Slicked back' }, { id: 'curtains', name: 'Curtains' }, { id: 'flow', name: 'Flow' }, { id: 'mullet', name: 'Mullet' }, { id: 'topknot', name: 'Top knot' },
+    { id: 'curltop', name: 'Curly top' }, { id: 'curls', name: 'Curls' }, { id: 'afro', name: 'Afro' }, { id: 'puff', name: 'High puff' },
+    { id: 'loctop', name: 'Short locs' }, { id: 'locs', name: 'Locs' }, { id: 'rows', name: 'Cornrows' }, { id: 'braids', name: 'Braids' },
+    { id: 'tail', name: 'Ponytail' }, { id: 'pigtails', name: 'Pigtails' }, { id: 'bob', name: 'Bob' }, { id: 'wolf', name: 'Wolf cut' }, { id: 'long', name: 'Long' }, { id: 'sideswept', name: 'Side shave' },
+    { id: 'bun', name: 'Bun' }, { id: 'buns', name: 'Space buns' }, { id: 'spiky', name: 'Spiky' }, { id: 'mohawk', name: 'Mohawk' },
+  ] },
+  { title: 'Beard', style: 'beard', view: 'head', colors: [{ key: 'hairColor', name: 'Hair colour', from: HAIRS }], options: [
+    { id: 'none', name: 'None' }, { id: 'stubble', name: 'Stubble' }, { id: 'tache', name: 'Moustache' }, { id: 'full', name: 'Beard' },
   ] },
   { title: 'Face', style: 'face', view: 'head', colors: [], options: [
     { id: 'none', name: 'Plain' }, { id: 'freckles', name: 'Freckles' }, { id: 'glasses', name: 'Glasses' },
@@ -93,14 +104,14 @@ export const PARTS: Part[] = [
 ];
 
 const base: Fit = {
-  skin: '#f0a77c', build: 'medium', hair: 'tail', hairColor: '#12202f', face: 'none', hat: 'band', hatColor: '#ffb14a',
+  skin: '#f0a77c', build: 'medium', shape: 'even', beard: 'none', hair: 'tail', hairColor: '#12202f', face: 'none', hat: 'band', hatColor: '#ffb14a',
   top: 'tank', front: '#fff3d6', back: '#ff5d4d', legs: 'shorts', legsColor: '#1d4f63', feet: 'shoes', feetColor: '#fff3d6', hands: 'bands', trim: '#ffb14a',
 };
 export const freshFit = (): Fit => ({ ...base });
 
 /** Whole outfits to start from. They change the clothes and leave the person alone. */
-export type Clothes = Omit<Fit, 'skin' | 'build' | 'hair' | 'hairColor' | 'face'>;
-export const clothesOf = ({ skin, build, hair, hairColor, face, ...clothes }: Fit): Clothes => clothes;
+export type Clothes = Omit<Fit, 'skin' | 'build' | 'shape' | 'beard' | 'hair' | 'hairColor' | 'face'>;
+export const clothesOf = ({ skin, build, shape, beard, hair, hairColor, face, ...clothes }: Fit): Clothes => clothes;
 const set = (name: string, c: Partial<Clothes>) => ({ id: name.toLowerCase(), name, clothes: { ...clothesOf(base), ...c } });
 export const SETS: { id: string; name: string; clothes: Clothes }[] = [
   set('Sunrise', {}),
@@ -135,7 +146,7 @@ const WIDTH = { slim: 0.9, medium: 1, strong: 1.14 };
 export function wear(f: Fit, bed: string): void {
   const far = (c: string) => mixColor(c, '#2b1a3f', 0.26);
   Object.assign(BODY, {
-    skin: f.skin, skinFar: mixColor(f.skin, '#661b13', 0.4), build: WIDTH[f.build],
+    skin: f.skin, skinFar: mixColor(f.skin, '#661b13', 0.4), build: WIDTH[f.build], shape: f.shape, beard: f.beard,
     hairStyle: f.hair, hair: f.hairColor, face: f.face, hatStyle: f.hat, hat: f.hatColor,
     top: f.top, front: f.front, frontFar: far(f.front), back: f.back, backFar: far(f.back),
     bottoms: f.legs, legs: f.legsColor, legsFar: far(f.legsColor), feet: f.feet, shoe: f.feetColor, shoeFar: far(f.feetColor),

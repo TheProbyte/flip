@@ -6,6 +6,7 @@ import { Plate } from './plates';
 type Ctx = CanvasRenderingContext2D;
 const TOP = -1.45; // m, the top of the rock
 const LIP = -1.75; // where the turf hanging over it ends
+const BROW = 0.75; // m, the strip of earth and hanging grass under the turf
 const LEFT = -6;
 const RIGHT = EDGE + 1.1;
 const FOOT = -CLIFF - 0.7;
@@ -26,6 +27,8 @@ function wall(y: number): number {
 /** The cliff, the falling air, and everything the water does. In metres with y up, like the rest of the scene. */
 export class Cliff {
   private rock!: Plate;
+  private brow!: Plate;
+  private away = 0; // m the edge stands further off, and its underside lower, while the view is in the meadow
   private drops: { x: number; y: number; vx: number; vy: number; s: number }[] = [];
   private rings: { x: number; age: number; big: number }[] = [];
   private jet: { x: number; age: number; tall: number; wide: number } | null = null;
@@ -40,6 +43,11 @@ export class Cliff {
     this.rock = new Plate(w, h, (c, p) => {
       c.setTransform(q, 0, 0, -q, -LEFT * q, TOP * q);
       this.paint(c, p);
+    }, true);
+    const n = m * 0.9;
+    this.brow = new Plate((RIGHT - LEFT) * n, BROW * n, (c, p) => {
+      c.setTransform(n, 0, 0, -n, -LEFT * n, 0);
+      this.paintBrow(c, p);
     }, true);
   }
 
@@ -117,20 +125,92 @@ export class Cliff {
     c.restore();
   }
 
-  /** The turf's outline on the cliff top, to clip the lawn with. It draws in to its edges as the view opens out to them. */
-  turf(c: Ctx, open: number): void {
-    const EDGE = this.edge(open), TOP = LIP - Math.max(0, 1 - open * 6) * 2;
-    c.beginPath();
-    c.moveTo(LEFT - 2, 1);
-    c.lineTo(EDGE + 0.12, 1);
-    c.quadraticCurveTo(EDGE + 0.16, TOP + 0.55, EDGE + 0.05, TOP + 0.12);
-    for (let x = EDGE; x > LEFT - 2; x -= 0.16) c.quadraticCurveTo(x - 0.06, TOP - 0.13 - 0.07 * Math.sin(x * 5.3), x - 0.16, TOP + 0.05 * Math.sin(x * 2.1));
-    c.closePath();
+  /** `open` 0..1 is how far the view has come over from the meadow. `wide` is half the view, in m. */
+  set(open: number, wide: number): void {
+    this.away = (1 - open) * Math.max(1.2, wide + 0.7 - EDGE);
   }
 
   /** Where the ground ends. */
-  edge(open: number): number {
-    return EDGE + Math.max(0, 1 - open * 6) * 2;
+  get edge(): number {
+    return EDGE + this.away;
+  }
+
+  /** The height of the turf's underside. */
+  get under(): number {
+    return LIP - this.away * 1.4;
+  }
+
+  /** The turf's outline on the cliff top, to clip the lawn with: a rounded shoulder on the right, then the underside. */
+  turf(c: Ctx, top: number): void {
+    const x = this.edge, low = LIP - this.away * 1.4;
+    c.beginPath();
+    c.moveTo(LEFT - 4, top + 0.6);
+    c.lineTo(x - 0.62, top + 0.6);
+    c.lineTo(x - 0.62, top);
+    c.bezierCurveTo(x - 0.28, top - 0.02, x - 0.06, top - 0.16, x + 0.02, top - 0.42);
+    c.bezierCurveTo(x + 0.1, top - 0.66, x + 0.12, top - 0.86, x + 0.03, low + 0.02);
+    c.lineTo(LEFT - 4, low + 0.02);
+    c.closePath();
+  }
+
+  /** The grass that hangs over the edge, in front of the rock. `top` is the far edge of the lawn. */
+  overhang(c: Ctx, hour: Hour, top: number, p: Palette, wind: number): void {
+    c.save();
+    c.transform(1, 0, 0, -1, LEFT + this.away, LIP + 0.28 - this.away * 1.4);
+    this.brow.draw(c, hour, 0, 0, RIGHT - LEFT, BROW);
+    c.restore();
+    // Blades round the shoulder, leaning out over the drop.
+    const x = this.edge, r = seeded(23);
+    const dark = mixColor(p.lawn[0], p.lawn[1], 0.55), tip = mixColor(p.lawn[0], p.sun[0], 0.3);
+    c.lineCap = 'round';
+    for (const [color, wide, shift] of [[dark, 0.05, 0], [p.lawn[0], 0.036, 0.4], [tip, 0.022, 0.7]] as const) {
+      c.strokeStyle = color;
+      c.lineWidth = wide;
+      c.beginPath();
+      for (let i = 0; i < 30; i++) {
+        const t = clamp((i + shift + r() * 1.4) / 31), u = 1 - t; // along the same curve as the turf
+        const bx = u ** 3 * -0.62 + 3 * u * u * t * -0.2 + 3 * u * t * t * 0.08 + t ** 3 * 0.05, by = 3 * u * u * t * -0.04 + 3 * u * t * t * -0.55 + t ** 3 * -1.12;
+        const lean = -0.35 + r() * 0.8 + t * 1.5, long = (0.05 + 0.13 * r() ** 1.6) * (1 - 0.25 * t), sway = wind * 0.05 * (1 - t);
+        const gx = x + bx - 0.03, gy = top + by - 0.03;
+        c.moveTo(gx, gy);
+        c.quadraticCurveTo(gx + Math.sin(lean * 0.5) * long * 0.6, gy + Math.cos(lean * 0.5) * long * 0.6, gx + Math.sin(lean) * long + sway, gy + Math.cos(lean) * long - t * 0.04);
+      }
+      c.stroke();
+    }
+  }
+
+  /** Earth under the turf, roots, and tufts hanging down over it. Its own zero is the top of the plate. */
+  private paintBrow(c: Ctx, p: Palette): void {
+    const r = seeded(31), end = EDGE + 0.03;
+    const soil = mixColor(p.bank[0], '#5a3a2c', 0.45), green = p.lawn[1], dark = mixColor(p.lawn[1], p.bank[0], 0.5), light = mixColor(p.lawn[0], p.lawn[1], 0.5);
+    c.fillStyle = soil;
+    c.beginPath();
+    c.moveTo(LEFT, -0.2);
+    c.lineTo(end - 0.02, -0.2);
+    c.quadraticCurveTo(end - 0.04, -0.4, end - 0.16, -0.5);
+    for (let x = end - 0.16; x > LEFT; x -= 0.34) c.quadraticCurveTo(x - 0.17, -0.5 - 0.14 * r(), x - 0.34, -0.46 - 0.08 * r());
+    c.lineTo(LEFT, -0.2);
+    c.fill();
+    c.fillStyle = mixColor(soil, p.lit[1], 0.35); // stones in it
+    for (let i = 0; i < 26; i++) {
+      c.beginPath();
+      c.ellipse(LEFT + r() * (end - LEFT - 0.3), -0.36 - r() * 0.1, 0.03 + 0.05 * r(), 0.02 + 0.025 * r(), r(), 0, 7);
+      c.fill();
+    }
+    c.lineCap = 'round';
+    for (const [color, wide, long] of [[dark, 0.05, 0.36], [green, 0.045, 0.27], [light, 0.026, 0.2]] as const) {
+      c.strokeStyle = c.fillStyle = color;
+      c.lineWidth = wide;
+      c.beginPath();
+      for (let x = LEFT; x < end; x += 0.045) {
+        const clump = 0.55 + 0.45 * Math.sin(x * 4.1 + wide * 60) * Math.sin(x * 1.7 + 2), l = long * (0.35 + 0.65 * r()) * (0.5 + 0.7 * Math.max(0, clump));
+        c.moveTo(x, -0.2);
+        c.quadraticCurveTo(x + 0.02, -0.24 - l * 0.5, x + (r() - 0.4) * 0.09, -0.24 - l);
+      }
+      c.stroke();
+    }
+    c.fillStyle = green;
+    c.fillRect(LEFT, -0.27, end - LEFT, 0.12);
   }
 
   draw(c: Ctx, hour: Hour, time: number, p: Palette): void {
@@ -149,6 +229,49 @@ export class Cliff {
       c.moveTo(LEFT, SEA - 0.32 - i * 0.12);
       for (let x = LEFT; x < EDGE + 0.4 + i * 0.25 + s * 0.06; x += 0.3) c.lineTo(x, SEA - 0.32 - i * 0.12 + 0.035 * Math.sin(x * 4 + time * 1.6 + i));
       c.quadraticCurveTo(EDGE + 0.75 + i * 0.25 + s * 0.06, SEA - 0.28, EDGE + 0.62 + i * 0.25, SEA - 0.05);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /**
+   * The water as if cut open just in front of the dive: dark and plain below, one bright line on top. The reflections
+   * stay behind it, so there is never a doubt where the surface is.
+   */
+  sea(c: Ctx, camX: number, half: number, low: number, time: number, p: Palette): void {
+    if (low > SEA + 0.5) return;
+    const from = camX - half - 0.2, to = camX + half + 0.2, foam = p.cloud[0], deep = mixColor(p.water[2], p.bank[0], 0.62);
+    const y = (x: number, k = 0) => SEA + 0.045 * Math.sin(x * 1.9 + time * 1.7 + k) + 0.025 * Math.sin(x * 4.3 - time * 2.3 + k * 2);
+    const line = (dy: number, k = 0) => { for (let x = from; x <= to + 0.2; x += 0.2) c.lineTo(x, y(x, k) + dy); };
+    const g = c.createLinearGradient(0, SEA, 0, SEA - 3.4);
+    g.addColorStop(0, mixColor(p.water[2], p.water[1], 0.3));
+    g.addColorStop(0.35, mixColor(p.water[2], deep, 0.55));
+    g.addColorStop(1, deep);
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(from, low - 0.5);
+    line(0);
+    c.lineTo(to, low - 0.5);
+    c.fill();
+    // Shafts of light going down into it.
+    c.fillStyle = p.water[0];
+    c.globalAlpha = 0.09;
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const span = to - from + 2, x = from - 1 + ((((i * 0.37 * span + time * 0.05 - camX * 0) % span) + span) % span), w = 0.16 + 0.12 * Math.sin(i * 5);
+      c.moveTo(x, SEA - 0.05);
+      c.lineTo(x + w, SEA - 0.05);
+      c.lineTo(x + w * 2.2 - 0.9, SEA - 3.2);
+      c.lineTo(x - 0.9, SEA - 3.2);
+    }
+    c.fill();
+    c.lineJoin = 'round';
+    for (const [color, wide, dy, a] of [[p.water[0], 0.2, -0.13, 0.4], [foam, 0.075, 0, 1]] as const) {
+      c.globalAlpha = a;
+      c.strokeStyle = color;
+      c.lineWidth = wide;
+      c.beginPath();
+      line(dy);
       c.stroke();
     }
     c.globalAlpha = 1;
@@ -193,8 +316,13 @@ export class Cliff {
     c.globalAlpha = 1;
   }
 
-  /** Where the dive will go in. */
+  /** Where the dive will go in: a shadow that gathers as it comes, and rings running out from it. */
   mark(c: Ctx, x: number, near: number, time: number): void {
+    c.fillStyle = '#04142a';
+    c.globalAlpha = 0.5 * near;
+    c.beginPath();
+    c.ellipse(x, SEA + 0.02, 1.5 - 0.75 * near, 0.1, 0, 0, 7);
+    c.fill();
     c.strokeStyle = '#fff3d6';
     c.lineWidth = 0.035;
     for (let i = 0; i < 2; i++) {

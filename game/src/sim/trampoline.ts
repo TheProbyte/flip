@@ -13,6 +13,7 @@ const SWING = 0.18;
 /** How steep a swipe has to be to count as slanted: about 35 degrees. */
 const SLANT = 0.7;
 /** s after take-off in which a late swipe still throws a flip. */
+const FLAT_BY = 0.72; // s before the water a layout has come round to lie flat
 const LATE = 0.28;
 /** The steer that needs no effort: let go when it takes this and the landing is stomped. */
 const EASY = 0.6;
@@ -609,7 +610,7 @@ export class Trampoline {
         this.shapeTo(kickOver(this.folded(shape, toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed);
       } else if (this.loading && this.vy < 0 && upright) this.shapeTo(POSES.ready, T.poseSpeed * 0.8);
       else {
-        this.shapeTo(kickOver(this.diving ? mixPose(this.restingPose(9), POSES.flat, this.laid) : this.restingPose(toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed, swinging ? 1.5 : undefined);
+        this.shapeTo(kickOver(this.diving ? this.divePose() : this.restingPose(toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed, swinging ? 1.5 : undefined);
         if (this.folds) this.openTime += STEP;
       }
       if (this.freeTwist) this.corkTwist();
@@ -636,9 +637,18 @@ export class Trampoline {
     } else if (this.vy < 0 && lowest(this.joints) <= 0) this.touchDown(input);
   }
 
+  /** Off the edge in full stride, then whatever the flip looks like, then spread out. */
+  private divePose(): Pose {
+    const open = mixPose(this.restingPose(9), POSES.flat, this.laid);
+    if (this.faced < 0) return open;
+    const stride = clamp(1.5 - this.airTime / (this.flipping ? 0.16 : 0.3), 0, 1);
+    return mixPose(open, POSES.leap, stride * (!this.flipping ? 1 : this.throwsBack ? 0.35 : 0.5));
+  }
+
   /** The next belly-down angle the way the body is turning, far enough on to stop at. */
   private nextFlat(): number {
-    const twist = Math.round((this.twist + this.twistVel * 0.1) / Math.PI) * Math.PI;
+    const { twists } = wayOf(this.style, this.throwsBack);
+    const twist = this.freeTwist ? this.startTwist + twists * Math.PI : Math.round((this.twist + this.twistVel * 0.1) / Math.PI) * Math.PI;
     const base = (Math.cos(twist) >= 0 ? 1 : -1) * (Math.PI / 2);
     if (!this.flipping) return base + Math.round((this.angle - base) / TAU) * TAU;
     const dir = Math.sign(this.momentum), room = Math.abs(this.spinRate) * 0.07 - 0.3;
@@ -646,7 +656,15 @@ export class Trampoline {
     return this.angle + dir * (turn + room);
   }
 
-  /** In a dive an open body turns on to lie flat, belly down, and stays there. */
+  /** Thrown long and never tucked: a layout, which goes on turning all the way down. */
+  private get longFlip(): boolean {
+    return this.flipping && this.held.tuck + this.held.pike < 0.12;
+  }
+
+  /**
+   * In a dive an open body comes to lie flat, belly down. Out of a tuck that is the next time round. A layout keeps
+   * its spin and stops at the last one before the water, hurrying or floating a little to meet it.
+   */
   private steerFlat(open: boolean, toBed: number): void {
     const near = (rate: number) => 1 - Math.exp(-rate * STEP);
     if (!open || this.airTime < SWING) {
@@ -654,14 +672,21 @@ export class Trampoline {
       this.angVel = this.spinRate;
       this.laid += (0 - this.laid) * near(9);
     } else {
-      this.flatAt ??= this.nextFlat();
-      const dir = this.flipping ? Math.sign(this.momentum) : 1, left = dir * (this.flatAt - this.angle);
-      const most = Math.max(1.9, Math.abs(this.momentum) * 1.1);
+      const dir = this.flipping ? Math.sign(this.momentum) : 1, long = this.longFlip, time = toBed - FLAT_BY;
+      const own = Math.max(2.5, Math.abs(this.turnRate(this.size(), 1)));
+      if (this.flatAt === null) {
+        this.flatAt = this.nextFlat();
+        if (long) this.flatAt += dir * TAU * Math.max(0, Math.round((own * time - dir * (this.flatAt - this.angle)) / TAU));
+      }
+      const left = dir * (this.flatAt - this.angle);
+      const most = long && !this.closing ? clamp(left / Math.max(0.05, time), own * 0.6, own * 1.6) : Math.max(1.9, Math.abs(this.momentum) * 1.1);
       const lean = this.closing ? -0.3 * this.facing * clamp(1 - toBed * 3, 0, 1) : 0; // feet and hands go in together
       const want = dir * clamp(left * 3.6 + dir * lean * 8, -most, most);
       this.angVel += (want - this.angVel) * near(11);
-      if (!this.closing) this.laid += ((Math.abs(left) < 1.1 ? 1 : 0) - this.laid) * near(6);
-      if (this.laid > 0.7 && !this.closing) this.flatFor += STEP;
+      if (!this.closing) {
+        this.laid += ((Math.abs(left) < 1.1 ? 1 : 0) - this.laid) * near(6);
+        if (this.laid > 0.7 || long) this.flatFor += STEP; // spread out either way
+      }
     }
     this.angle += this.angVel * STEP;
   }
@@ -1136,8 +1161,9 @@ export class Trampoline {
       // Arms go back as the bed sinks and swing through as it rises, toward wherever the thumb is going.
       const way = this.lean * this.facing;
       const style = this.styleNow();
-      const throwTo = style ? mixPose(POSES.sweep, flipMove(style, way < 0, 0), clamp(this.bedPhase * 4 - 2.9, 0, 1))
+      let throwTo = style ? mixPose(POSES.sweep, flipMove(style, way < 0, 0), clamp(this.bedPhase * 4 - 2.9, 0, 1))
         : this.dropping || !way ? POSES.open : way < 0 ? POSES.setBack : POSES.reachUp;
+      if (this.armed && this.facing > 0) throwTo = mixPose(throwTo, POSES.leap, way < 0 ? 0.35 : way > 0 ? 0.6 : 1);
       const crouch = push * (this.loading ? 1 : 0.5);
       const target = mixPose(rising ? throwTo : POSES.ready, POSES.crouch, crouch);
       if (rising) target.shoulder = throwTo.shoulder;
@@ -1156,14 +1182,17 @@ export class Trampoline {
       this.kicking = kaboom;
     }
     // Settle while sinking, then turn into the flip on the way up so it leaves the bed already moving.
-    const rest = this.restAngle, off = rest - this.angle;
+    // About to leave the edge, the whole body tips out over it, pushing from the feet.
+    const out = this.armed ? clamp((this.bedPhase - 0.42) / 0.5, 0, 1) : 0;
+    const rest = this.restAngle + (this.lean < 0 ? 0.16 : 0.42) * out * out, off = rest - this.angle;
     if (!rising) this.angVel += (off * 225 - 30 * this.angVel) * STEP;
     else {
       const t = 2 * this.bedPhase - 1, ramp = t * t * (3 - 2 * t);
       const want = this.throwOf((2 * vOut) / T.gravity) * ramp + off * 10 * (1 - ramp);
-      this.angVel += (want - this.angVel) * (1 - Math.exp(-30 * STEP));
+      this.angVel += (want + (this.armed && !this.lean ? 1.1 * ramp : 0) - this.angVel) * (1 - Math.exp(-30 * STEP));
     }
     this.angle += this.angVel * STEP;
+    if (out) this.x += 1.5 * out * STEP;
     this.tilt *= Math.exp(-20 * STEP);
     this.turned *= Math.exp(-20 * STEP);
     this.taps = input.taps ?? 0; // on the bed it means sideways, not a kick
@@ -1222,7 +1251,7 @@ export class Trampoline {
     // Drift a little toward the lean, never off the bed.
     // A gainer or a webster travels the other way from its spin.
     this.vx = (this.lean * (this.style === 'gainer' ? -0.7 : 0.45) - this.x) / this.flightTime;
-    if (this.diving) this.vx = Math.max(1.5, (4.7 * T.gravity) / (2 * vOut)); // past the edge well before it is level with it
+    if (this.diving) this.vx = Math.max(2.1, (5.6 * T.gravity) / (2 * vOut)); // past the edge well before it is level with it
     this.loading = this.loading && input.down;
     if (!this.loading) this.lean = 0;
     this.armed = false;

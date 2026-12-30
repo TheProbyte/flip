@@ -66,7 +66,6 @@ function moveTo(cliff: boolean): void {
   place = cliff;
   scene.high = cliff;
   if (sim.diving) sim.restart();
-  else if (cliff && playing) scene.reveal();
   sim.armed = false;
   showBest();
 }

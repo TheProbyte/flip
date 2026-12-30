@@ -40,7 +40,6 @@ export class Scene {
   high = false;
   private open = 0; // 0..1 how far the view has moved out there
   private outAt = 0; // the same, before easing
-  private tour = 9; // s into the first look down at the water
   private left = { x: 0, y: 0, scale: 1 }; // where the view was when it set off back up from the water
   private riseAt = 9; // s since then
   private figure = new Figure();
@@ -139,7 +138,7 @@ export class Scene {
   draw(sim: Trampoline, dt: number, opts: { glow: boolean; calm: boolean; title: boolean }, t = 1): void {
     this.time += dt;
     const now = sim.view(t);
-    this.outAt = this.fresh ? +this.high : Math.max(0, Math.min(1, this.outAt + (this.high ? dt : -dt) / 2));
+    this.outAt = this.fresh ? +this.high : Math.max(0, Math.min(1, this.outAt + (this.high ? dt : -dt) / 1.5));
     this.open = smooth(this.outAt);
     this.follow(sim, now.y, dt, opts.calm);
     const { c, w, h } = this;
@@ -158,8 +157,10 @@ export class Scene {
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2 - this.camX * this.scale + (opts.calm ? 0 : this.kick * 0.5 * Math.sin(this.time * 47) * this.scale), h / 2 + this.camY * this.scale);
     const half = { x: w / this.scale / 2, y: h / this.scale / 2 };
+    this.cliff.set(this.open, half.x + Math.abs(this.camX));
     if (this.open) this.cliff.draw(c, hourAt(this.camY), this.time, pal);
     this.lawn();
+    if (this.open) this.cliff.sea(c, this.camX, half.x, this.camY - half.y, this.time, pal);
     const sag = this.bedSag(sim, now.sag, dt);
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
     this.glow += (out.good - this.glow) * ease(dt, 16);
@@ -222,11 +223,6 @@ export class Scene {
     this.cliff.clear();
   }
 
-  /** From the meadow: a slow look out over the edge and down to the water. */
-  reveal(): void {
-    this.tour = 0;
-  }
-
   /** Back up from the water, along the cliff. */
   rise(): void {
     this.left = { x: this.camX, y: this.camY, scale: this.scale };
@@ -236,20 +232,13 @@ export class Scene {
     this.cap = null;
   }
 
-  /** The two long camera moves, laid over the usual one so that it can take over at any time. */
+  /** The climb back up, laid over the usual view so that it can take over at any time. */
   private travel(dt: number): void {
     if ((this.riseAt += dt) < RISE) {
       const t = smooth(this.riseAt / RISE), { left } = this;
       this.camX = left.x + (this.camX - left.x) * smooth(this.riseAt / RISE / 0.65); // in to the rock first, then up it
       this.camY = left.y + (this.camY - left.y) * t;
       this.scale = left.scale * (this.scale / left.scale) ** t;
-    }
-    if ((this.tour += dt) < TOUR) {
-      const k = smooth(Math.min(1, this.tour / 1.5)) * smooth(Math.min(1, (TOUR - this.tour) / 1.7));
-      const far = Math.min(this.scale, this.h / (CLIFF + 8), this.w / 5.5);
-      this.scale *= (far / this.scale) ** k;
-      this.camX += (2.3 - this.camX) * k;
-      this.camY += (1.5 - CLIFF / 2 - this.camY) * k;
     }
   }
 
@@ -298,7 +287,7 @@ export class Scene {
     // More of the same green under the painted part, for when the steps of a trick lift the trampoline.
     c.save();
     if (this.open) {
-      this.cliff.turf(c, this.open);
+      this.cliff.turf(c, LAWN);
       c.clip();
     }
     const end = LAWN + 0.15 - TURF_H, low = this.camY - this.h / this.scale / 2;
@@ -308,10 +297,17 @@ export class Scene {
     }
     put(this.turf, 0, LAWN + 0.15 - TURF_H, TURF_W, TURF_H, 0);
     c.restore();
-    const edge = this.cliff.edge(this.open) - 0.12;
-    const on = (q: { x: number; y: number }) => !this.open || q.x < edge;
-    for (const g of this.grass) if (Math.abs(g.x) < wide && on(g)) put(this.tuft, g.x, g.y, g.s * 1.9, g.s * 1.3, this.wind(g.x) * 6);
-    for (const f of this.flowers) if (Math.abs(f.x) < wide && on(f)) put(this.blooms[f.kind], f.x, f.y, f.s * 2, f.s * 3.6, this.wind(f.x) * 7);
+    if (this.open) this.cliff.overhang(c, hour, LAWN, paletteAt(this.camY), this.wind(this.cliff.edge));
+    // Nothing grows right at the edge. What it reaches shrinks away instead of vanishing.
+    const room = (q: { x: number; y: number }) => !this.open ? 1 : smooth((this.cliff.edge - 0.3 - q.x - Math.max(0, q.y - LAWN + 0.35)) / 0.35) * smooth((q.y - this.cliff.under) / 0.3);
+    for (const g of this.grass) {
+      const k = Math.abs(g.x) < wide ? room(g) : 0;
+      if (k) put(this.tuft, g.x, g.y, g.s * 1.9 * k, g.s * 1.3 * k, this.wind(g.x) * 6);
+    }
+    for (const f of this.flowers) {
+      const k = Math.abs(f.x) < wide ? room(f) : 0;
+      if (k) put(this.blooms[f.kind], f.x, f.y, f.s * 2 * k, f.s * 3.6 * k, this.wind(f.x) * 7);
+    }
   }
 
   /** The parts of the lawn, painted once for each time of day. */
@@ -919,7 +915,6 @@ export class Scene {
 }
 
 const RISE = 1.6; // s back up the cliff
-const TOUR = 4.2; // s of the look down
 const smooth = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * u * (u * (6 * u - 15) + 10); };
 /** Share of the way to go this frame, the same at any frame rate. */
 const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);

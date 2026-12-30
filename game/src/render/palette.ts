@@ -41,6 +41,8 @@ export const BODY = {
   feet: 'shoes' as 'shoes' | 'high' | 'socks' | 'bare',
   hands: 'bands' as 'none' | 'bands' | 'wraps' | 'gloves',
   build: 1, // how thick the body is
+  shape: 'even' as 'curvy' | 'even' | 'broad',
+  beard: 'none' as 'none' | 'stubble' | 'full' | 'tache',
 };
 export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',

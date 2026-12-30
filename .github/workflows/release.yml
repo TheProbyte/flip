@@ -1,0 +1,51 @@
+# Publishes a version when version.properties changes on main. Does nothing if it's already out.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [version.properties]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this version new?
+        id: version
+        run: |
+          name=$(sed -n 's/^versionName=//p' version.properties)
+          echo "tag=v$name" >> "$GITHUB_OUTPUT"
+          if gh release view "v$name" > /dev/null 2>&1; then echo "new=false"; else echo "new=true"; fi >> "$GITHUB_OUTPUT"
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: game/package-lock.json }
+      - if: steps.version.outputs.new == 'true'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - if: steps.version.outputs.new == 'true'
+        run: npm ci && npm test && npm run build
+        working-directory: game
+      - name: Build and sign
+        if: steps.version.outputs.new == 'true'
+        working-directory: android
+        env:
+          KEY: ${{ secrets.FLIP_KEYSTORE_BASE64 }}
+          FLIP_KEYSTORE_PASSWORD: ${{ secrets.FLIP_KEYSTORE_PASSWORD }}
+          FLIP_KEYSTORE: ${{ runner.temp }}/flip.jks
+        run: |
+          [ -n "$KEY" ] || { echo "::error::Add the FLIP_KEYSTORE_BASE64 and FLIP_KEYSTORE_PASSWORD secrets first (see README)"; exit 1; }
+          echo "$KEY" | base64 -d > "$FLIP_KEYSTORE"
+          ./gradlew testReleaseUnitTest assembleRelease
+          rm "$FLIP_KEYSTORE"
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        run: |
+          scripts/package-release.sh android/app/build/outputs/apk/release/app-release.apk out
+          gh release create "${{ steps.version.outputs.tag }}" out/flip.apk out/update.json \
+            --target "$GITHUB_SHA" --title "Flip ${{ steps.version.outputs.tag }}" --notes-file release-notes.txt

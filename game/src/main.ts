@@ -1,0 +1,180 @@
+import './style.css';
+import { Sound } from './audio';
+import { Input } from './input';
+import { appVersion, bridge } from './native';
+import { Scene } from './render/scene';
+import { load, store, tuningOf } from './save';
+import { Settings } from './settings';
+import { STEP, Trampoline, type GameEvent } from './sim/trampoline';
+
+const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
+
+const save = load();
+const canvas = $<HTMLCanvasElement>('#stage');
+const sim = new Trampoline(tuningOf(save));
+const scene = new Scene(canvas);
+const input = new Input(canvas);
+const sound = new Sound();
+const settings = new Settings($('#settings'), save, applySettings);
+const heightNow = $('#height b'), heightBest = $('#height span');
+const callout = $('#callout'), hint = $('#hint');
+
+let playing = false;
+let streak = 0;
+let hidden = false;
+
+/** First-play lessons, one at a time. Each is ticked off by doing it. */
+const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
+  { text: 'Press as you land, let go as the trampoline springs up', done: (e) => e.type === 'launch' && e.timing > 0.55 },
+  { text: 'Swipe left or right as you press to lean into a flip', done: (e) => e.type === 'launch' && e.lean !== 0 },
+  { text: 'In the air: hold to tuck and spin, let go when the trampoline glows', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
+  { text: 'Hold and slide sideways in the air to twist', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+];
+
+function applySettings(): void {
+  Object.assign(sim.tuning, tuningOf(save));
+  sound.setEnabled(save.sound);
+  if (settings.isOpen) input.release();
+  sound.pause(settings.isOpen || hidden);
+}
+
+function buzz(ms: number): void {
+  if (save.vibration) navigator.vibrate?.(ms);
+}
+
+function showHint(): void {
+  hint.textContent = playing ? (LESSONS[save.lessons]?.text ?? '') : 'Touch to bounce';
+}
+
+function say(title: string, sub: string): void {
+  callout.querySelector('strong')!.textContent = title;
+  callout.querySelector('em')!.textContent = sub;
+  callout.classList.remove('show');
+  void callout.offsetWidth; // restart the animation
+  callout.classList.add('show');
+}
+
+function handle(e: GameEvent): void {
+  if (e.type === 'touch') sound.thump(Math.min(1, e.speed / 14));
+  if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
+  if (!playing) return;
+
+  if (e.type === 'land') {
+    if (e.grade === 'flop') {
+      streak = 0;
+      sound.flop();
+      buzz(45);
+      scene.bump(0.12);
+      say('Flop', '');
+    } else {
+      buzz(e.grade === 'stomped' ? 22 : 10);
+      if (e.trick.name) {
+        streak = e.grade === 'sketchy' ? 0 : streak + 1;
+        const grade = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
+        say(e.trick.name, streak > 1 ? `${grade}, ${streak} in a row` : grade);
+        const seen = save.tricks[e.trick.id];
+        save.tricks[e.trick.id] = { name: e.trick.name, count: (seen?.count ?? 0) + 1 };
+        save.streak = Math.max(save.streak, streak);
+      }
+      if (e.height > save.best) save.best = Math.round(e.height * 10) / 10;
+    }
+    heightBest.textContent = `best ${save.best.toFixed(1)} m`;
+    store(save);
+  }
+  if (LESSONS[save.lessons]?.done(e)) {
+    save.lessons++;
+    store(save);
+    showHint();
+  }
+}
+
+input.onFirstTouch = () => {
+  sound.unlock();
+  if (playing) return;
+  playing = true;
+  document.body.classList.add('playing');
+  showHint();
+};
+
+$('#open-settings').onclick = () => settings.open();
+window.flipBack = () => {
+  if (!settings.isOpen) return false;
+  settings.close();
+  return true;
+};
+window.flipInsets = (top, bottom) => {
+  document.documentElement.style.setProperty('--inset-top', `${top}px`);
+  document.documentElement.style.setProperty('--inset-bottom', `${bottom}px`);
+};
+window.flipPause = (paused) => {
+  hidden = paused;
+  input.release();
+  sound.pause(paused || settings.isOpen);
+};
+window.flipUpdate = (s) => {
+  settings.setUpdate(s);
+  if (s.state === 'available') $('#update-dot').hidden = false;
+  if (s.state === 'current') $('#update-dot').hidden = true;
+  // Remember only checks that got an answer, so being offline doesn't use up the day.
+  if (s.state === 'available' || s.state === 'current') {
+    save.lastCheck = Date.now();
+    store(save);
+  }
+};
+document.addEventListener('visibilitychange', () => window.flipPause!(document.hidden));
+addEventListener('resize', () => scene.resize());
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Print grain: one small noise tile, repeated by the browser, so it costs nothing per frame.
+{
+  const t = document.createElement('canvas');
+  t.width = t.height = 192;
+  const c = t.getContext('2d')!, d = c.createImageData(192, 192);
+  for (let i = 0; i < d.data.length; i += 4) {
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() < 0.5 ? 0 : 255;
+    d.data[i + 3] = Math.random() * 22;
+  }
+  c.putImageData(d, 0, 0);
+  const grain = $('#grain');
+  grain.style.backgroundImage = `url(${t.toDataURL()})`;
+  grain.style.backgroundSize = '96px';
+}
+
+const version = appVersion();
+if (version && save.lastVersion && save.lastVersion !== version) say(`Now on ${version}`, 'Update installed');
+if (version && save.lastVersion !== version) {
+  save.lastVersion = version;
+  store(save);
+}
+if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!.checkForUpdate();
+
+heightBest.textContent = `best ${save.best.toFixed(1)} m`;
+showHint();
+applySettings();
+
+let last = performance.now();
+let owed = 0;
+let shown = '';
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  // The first frame can be stamped slightly before `last` was read, so never go backwards.
+  const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
+  last = now;
+  if (settings.isOpen || hidden) return;
+  // Big jumps float for a moment at the top.
+  const float = sim.phase === 'air' && sim.jumpHeight > 3.5 ? 0.22 * Math.exp(-((sim.vy / 1.6) ** 2)) : 0;
+  owed += real * (1 - float);
+  while (owed >= STEP) {
+    owed -= STEP;
+    sim.step(input.state);
+    for (const e of sim.events.splice(0)) handle(e);
+  }
+  sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
+  scene.draw(sim, real, { glow: save.glow, calm: save.calm, title: !playing });
+  const text = sim.height.toFixed(1);
+  if (text !== shown) heightNow.textContent = shown = text;
+}
+requestAnimationFrame(frame);
+
+// Lets automated checks read the running game during development only.
+if (import.meta.env.DEV) Object.assign(window, { __flip: { sim, scene, save, input } });

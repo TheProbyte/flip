@@ -1,0 +1,134 @@
+/**
+ * The jumper's body. Bones live in a 3D body frame (up the spine, forward, sideways) and are
+ * projected to 2D, so a twist genuinely turns while the art stays flat.
+ */
+export interface Pose {
+  hip: number;
+  knee: number;
+  shoulder: number; // 0 = arms at the sides, PI = overhead
+  elbow: number;
+  spine: number;
+}
+
+export const POSES = {
+  open: { hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05 },
+  tuck: { hip: 2.3, knee: 2.3, shoulder: 0.2, elbow: 1.35, spine: 0.6 },
+  twist: { hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0 },
+  stand: { hip: 0.12, knee: 0.18, shoulder: 0.6, elbow: 0.3, spine: 0.05 },
+  crouch: { hip: 1.15, knee: 1.45, shoulder: -0.5, elbow: 0.35, spine: 0.5 },
+} satisfies Record<string, Pose>;
+
+const KEYS = ['hip', 'knee', 'shoulder', 'elbow', 'spine'] as const;
+
+export function mixPose(a: Pose, b: Pose, t: number): Pose {
+  const out = { ...a };
+  for (const k of KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
+  return out;
+}
+
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+/** Joint order used everywhere: spine first, then left (l) and right (r) limbs. */
+export const JOINTS = [
+  'pelvis', 'neck', 'head',
+  'kneeL', 'ankleL', 'toeL', 'elbowL', 'handL',
+  'kneeR', 'ankleR', 'toeR', 'elbowR', 'handR',
+] as const;
+export type JointName = (typeof JOINTS)[number];
+export type Joints = Record<JointName, Vec>;
+
+type P = [up: number, fwd: number];
+interface Shape {
+  pelvis: P; neck: P; head: P; knee: P; ankle: P; toe: P; elbow: P; hand: P;
+  comUp: number;
+  comFwd: number;
+  inertia: number;
+}
+
+const along = (o: P, angle: number, len: number): P => [
+  o[0] + Math.cos(angle) * len,
+  o[1] + Math.sin(angle) * len,
+];
+
+/** Side-on shape for a pose, with its centre of mass and moment of inertia (kg·m²). */
+export function shapeOf(p: Pose): Shape {
+  const pelvis: P = [0, 0];
+  const neck = along(pelvis, p.spine, 0.5);
+  const head = along(neck, p.spine * 1.5, 0.17);
+  const leg = Math.PI - p.hip;
+  const knee = along(pelvis, leg, 0.43);
+  const ankle = along(knee, leg + p.knee, 0.42);
+  const toe = along(ankle, leg + p.knee - 0.9, 0.14);
+  const arm = Math.PI + p.spine - p.shoulder;
+  const elbow = along(neck, arm, 0.28);
+  const hand = along(elbow, arm - p.elbow, 0.27);
+
+  // [from, to, mass]; limbs count both sides.
+  const parts: [P, P, number][] = [
+    [pelvis, neck, 33], [head, head, 5.5], [pelvis, knee, 15], [knee, ankle, 7],
+    [ankle, toe, 2], [neck, elbow, 4], [elbow, hand, 3.2],
+  ];
+  let m = 0, up = 0, fwd = 0;
+  for (const [a, b, w] of parts) {
+    m += w;
+    up += (w * (a[0] + b[0])) / 2;
+    fwd += (w * (a[1] + b[1])) / 2;
+  }
+  up /= m;
+  fwd /= m;
+  let inertia = 0.43; // thickness of the torso and head
+  for (const [a, b, w] of parts) {
+    const du = (a[0] + b[0]) / 2 - up;
+    const df = (a[1] + b[1]) / 2 - fwd;
+    const len2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+    inertia += w * (du * du + df * df + len2 / 12);
+  }
+  return { pelvis, neck, head, knee, ankle, toe, elbow, hand, comUp: up, comFwd: fwd, inertia };
+}
+
+const OPEN_INERTIA = shapeOf(POSES.open).inertia;
+const REAL_RATIO = OPEN_INERTIA / shapeOf(POSES.tuck).inertia;
+
+/** Inertia relative to an open body, eased so a full tuck spins exactly `tuckRatio` faster. */
+export function relativeInertia(shape: Shape, tuckRatio: number): number {
+  return (shape.inertia / OPEN_INERTIA) ** (Math.log(tuckRatio) / Math.log(REAL_RATIO));
+}
+
+const HIP_HALF = 0.085;
+const SHOULDER_HALF = 0.17;
+
+/** World joints. `angle` is clockwise on screen, `twist` turns about the spine (0 faces right). */
+export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number): Joints {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const ct = Math.cos(twist), st = Math.sin(twist);
+  const put = (p: P, side: number): Vec => {
+    const up = p[0] - s.comUp;
+    const across = (p[1] - s.comFwd) * ct + side * st;
+    return { x: x + across * ca + up * sa, y: y + up * ca - across * sa };
+  };
+  const h = HIP_HALF, sh = SHOULDER_HALF;
+  return {
+    pelvis: put(s.pelvis, 0), neck: put(s.neck, 0), head: put(s.head, 0),
+    kneeL: put(s.knee, -h), ankleL: put(s.ankle, -h), toeL: put(s.toe, -h),
+    elbowL: put(s.elbow, -sh), handL: put(s.hand, -sh),
+    kneeR: put(s.knee, h), ankleR: put(s.ankle, h), toeR: put(s.toe, h),
+    elbowR: put(s.elbow, sh), handR: put(s.hand, sh),
+  };
+}
+
+export function lowest(j: Joints): number {
+  let low = Infinity;
+  for (const k of JOINTS) low = Math.min(low, j[k].y);
+  return low;
+}
+
+export function mixJoints(a: Joints, b: Joints, t: number): Joints {
+  const out = {} as Joints;
+  for (const k of JOINTS) {
+    out[k] = { x: a[k].x + (b[k].x - a[k].x) * t, y: a[k].y + (b[k].y - a[k].y) * t };
+  }
+  return out;
+}

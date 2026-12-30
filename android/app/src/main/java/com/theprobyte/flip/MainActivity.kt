@@ -1,0 +1,157 @@
+package com.theprobyte.flip
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import java.io.IOException
+
+/** Shows the bundled game full screen and gives it the few things a web page can't do. */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private var waitingForPermission = false
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+
+        web = WebView(this).apply {
+            setBackgroundColor(Color.rgb(0x17, 0x32, 0x4d))
+            isVerticalScrollBarEnabled = false
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+            isHapticFeedbackEnabled = false
+            setOnLongClickListener { true }
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true // the save
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.textZoom = 100
+            webViewClient = Game()
+            addJavascriptInterface(Bridge(), "FlipNative")
+            setOnApplyWindowInsetsListener { _, insets ->
+                sendInsets(insets)
+                insets
+            }
+        }
+        setContentView(web)
+        Updater.listener = { json -> runOnUiThread { js("window.flipUpdate?.($json)") } }
+        web.loadUrl("$ORIGIN/index.html")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+        js("window.flipPause?.(false)")
+        if (waitingForPermission) {
+            waitingForPermission = false
+            if (packageManager.canRequestPackageInstalls()) Updater.start(this)
+        }
+    }
+
+    override fun onPause() {
+        js("window.flipPause?.(true)")
+        web.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        Updater.listener = null
+        web.destroy()
+        super.onDestroy()
+    }
+
+    @Deprecated("Still the simplest back handling without extra libraries")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.flipBack?.() === true") { handled ->
+            if (handled != "true") moveTaskToBack(true)
+        }
+    }
+
+    private fun js(code: String) = web.evaluateJavascript(code, null)
+
+    private fun sendInsets(insets: WindowInsets) {
+        val density = resources.displayMetrics.density
+        val (top, bottom) = if (Build.VERSION.SDK_INT >= 30) {
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            bars.top to bars.bottom
+        } else {
+            @Suppress("DEPRECATION")
+            insets.systemWindowInsetTop to insets.systemWindowInsetBottom
+        }
+        js("window.flipInsets?.(${top / density}, ${bottom / density})")
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface
+        fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun checkForUpdate() = Updater.check()
+
+        @JavascriptInterface
+        fun startUpdate() = Updater.start(this@MainActivity)
+
+        @JavascriptInterface
+        fun openInstallSettings() = runOnUiThread {
+            waitingForPermission = true
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        }
+    }
+
+    /** Serves the game from the APK on a private https origin. Nothing else ever loads here. */
+    private inner class Game : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            val path = request.url.path.orEmpty().trimStart('/')
+            if (request.url.host == HOST && ".." !in path) {
+                try {
+                    return WebResourceResponse(mime(path), "utf-8", assets.open(path))
+                } catch (_: IOException) { /* not in the APK */ }
+            }
+            return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), null)
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            web.rootWindowInsets?.let(::sendInsets)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            recreate() // Android reclaimed the page's memory: start it again instead of crashing
+            return true
+        }
+    }
+
+    private fun mime(path: String) = when (path.substringAfterLast('.')) {
+        "html" -> "text/html"
+        "js" -> "text/javascript"
+        "css" -> "text/css"
+        "woff2" -> "font/woff2"
+        "svg" -> "image/svg+xml"
+        else -> "application/octet-stream"
+    }
+
+    private companion object {
+        const val HOST = "flip.invalid" // reserved, so it can never be a real site
+        const val ORIGIN = "https://$HOST"
+    }
+}

@@ -127,6 +127,16 @@ export class Backdrop {
   private veil = document.createElement('canvas');
   private time = 0;
   private size = '';
+  // Sky and glows are worked out point by point and kept as small images. As live gradients with this many
+  // colours they crashed the graphics of Google's Android emulator, and they cost more.
+  private air = new Plate(2, 512, (c, p) => dots(c, 2, 512, (_, y) => {
+    const at = [0, 0.27, 0.52, 0.78, 1];
+    let i = 0;
+    while (i < 3 && y > at[i + 1]) i++;
+    return [blend(p.sky[i], p.sky[i + 1], clamp((y - at[i]) / (at[i + 1] - at[i]))), 1];
+  }));
+  private halo = new Plate(256, 256, (c, p) => light(c, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]]));
+  private glow = new Plate(256, 256, (c, p) => light(c, [[0, p.sun[1], 0.34], [0.3, p.sun[1], 0.24], [0.6, p.sun[1], 0.09], [1, p.sun[1], 0]]));
   private hills!: Plate;
   private bankPlate!: Plate;
   private cloudPlates: Plate[] = [];
@@ -224,10 +234,10 @@ export class Backdrop {
     this.prepare(w, h);
     // The far shore of the lake: the line everything hangs from.
     const shore = h * 0.705 + v.up * 0.1;
-    this.sky(c, v, p, shore, night);
+    this.sky(c, v, p, hour, shore, night);
     this.hills.draw(c, hour, 0, shore - h * RISE, w, h * RISE);
     this.lake(c, v, p, hour, shore, night);
-    this.bloom(c, v, p, night);
+    this.bloom(c, v, hour, night);
     this.birds(c, v, p);
     this.drawClouds(c, v, hour, title);
     this.balloons(c, v, p);
@@ -240,22 +250,13 @@ export class Backdrop {
     return { x: v.w * SUN, y: v.h * 0.44 + (v.camY - 3) * v.h * 0.0165, R: Math.min(v.w * 0.25, v.h * 0.17) };
   }
 
-  private sky(c: Ctx, v: View, p: Palette, shore: number, night: number): void {
-    const { w, h } = v;
-    const g = c.createLinearGradient(0, 0, 0, shore);
-    // Steps between the colours are blended by eye, so no two of them meet in grey.
-    const stops = [0, 0.27, 0.52, 0.78, 1];
-    stops.forEach((at, i) => {
-      g.addColorStop(at, p.sky[i]);
-      if (i < 4) for (const t of [1 / 3, 2 / 3]) g.addColorStop(at + (stops[i + 1] - at) * t, blend(p.sky[i], p.sky[i + 1], t));
-    });
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, shore + 2);
+  private sky(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
+    this.air.draw(c, hour, 0, 0, v.w, shore + 2);
     if (night > 0) this.heavens(c, v, p, night);
 
     const { x, y, R } = this.sunAt(v);
-    if (y - R * 1.1 > shore + h * 0.02) return;
-    this.shine(c, v, x, y, R * 2, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]], 1 - night * 0.4);
+    if (y - R * 1.1 > shore + v.h * 0.02) return;
+    this.shine(c, this.halo, hour, x, y, R * 2, 1 - night * 0.4);
     const face = c.createLinearGradient(0, y - R, 0, y + R);
     face.addColorStop(0, p.sun[0]);
     face.addColorStop(1, p.sun[1]);
@@ -469,20 +470,17 @@ export class Backdrop {
   }
 
   /** Glow round the sun, spilling over the edges of whatever stands in front of it. */
-  private bloom(c: Ctx, v: View, p: Palette, night: number): void {
+  private bloom(c: Ctx, v: View, hour: Hour, night: number): void {
     const { x, y, R } = this.sunAt(v);
-    this.shine(c, v, x, y, R * 2.7, [[0, p.sun[1], 0.34], [0.3, p.sun[1], 0.24], [0.6, p.sun[1], 0.09], [1, p.sun[1], 0]], 1 - night * 0.6);
+    this.shine(c, this.glow, hour, x, y, R * 2.7, 1 - night * 0.6);
   }
 
   /** A round light, added to what is there. */
-  private shine(c: Ctx, v: View, x: number, y: number, reach: number, stops: [number, string, number][], power: number): void {
-    const l = Math.max(0, x - reach), t = Math.max(0, y - reach), w = Math.min(v.w, x + reach) - l, h = Math.min(v.h, y + reach) - t;
-    if (w <= 0 || h <= 0) return;
-    const g = c.createRadialGradient(x, y, 0, x, y, reach);
-    for (const [at, color, a] of stops) g.addColorStop(at, alpha(color, a * power));
+  private shine(c: Ctx, light: Plate, hour: Hour, x: number, y: number, reach: number, power: number): void {
     c.globalCompositeOperation = 'screen';
-    c.fillStyle = g;
-    c.fillRect(l, t, w, h);
+    c.globalAlpha = power;
+    light.draw(c, hour, x - reach, y - reach, reach * 2, reach * 2);
+    c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }
 
@@ -651,6 +649,30 @@ function bar(c: Ctx, x: number, y: number, w: number, t: number): void {
 }
 
 /** A soft diagonal river of small stars, painted once. */
+/** Fills a small canvas dot by dot. `at` gets 0 to 1 across and down, and gives a colour and how solid it is. */
+function dots(c: Ctx, w: number, h: number, at: (x: number, y: number) => [string, number]): void {
+  const d = c.createImageData(w, h);
+  for (let i = 0, y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      const [color, a] = at((x + 0.5) / w, (y + 0.5) / h), n = parseInt(color.slice(1, 7), 16);
+      d.data.set([n >> 16, (n >> 8) & 255, n & 255, a * 255], i);
+    }
+  }
+  c.putImageData(d, 0, 0);
+}
+
+/** A round light from colours at distances from the middle. */
+function light(c: Ctx, stops: [number, string, number][]): void {
+  // One row of answers, looked up by distance.
+  const row = Array.from({ length: 257 }, (_, n): [string, number] => {
+    const r = n / 256, i = stops.findIndex(([at]) => at >= r);
+    if (i < 1) return [stops[0][1], stops[0][2]];
+    const [a, from, x] = stops[i - 1], [b, to, y] = stops[i], t = (r - a) / (b - a);
+    return [blend(from, to, t), x + (y - x) * t];
+  });
+  dots(c, 256, 256, (x, y) => row[Math.min(256, Math.round(Math.hypot(x - 0.5, y - 0.5) * 512))]);
+}
+
 function milkyWay(r: () => number): HTMLCanvasElement {
   const S = 1024, t = document.createElement('canvas');
   t.width = t.height = S;

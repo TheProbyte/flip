@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        off: [blankplates, flatsky, fewstops, onlysky, onlyhills, onlylake, onlybloom, onlyclouds, noblend]
+        off: [none, none2, light, lake, figure, small, noblend]
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:

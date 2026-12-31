@@ -1,8 +1,5 @@
-Pick your trick on the way down: hold and swipe, then let go when the two lights meet
-Your body gets ready in the air and lands on the right takeoff leg, so feet no longer flash back and forth
-Corks, gainers, websters, B-twists, raizes and aerials all push off one leg
-A small compass above your thumb shows which way is which trick, until you know them
-Changed your mind? Swipe again before you land
-Keep holding through the bounce to go straight into a tuck
-Raizes, side flips and aerials turn smoothly into the landing
-Fixed: with two thumbs, a swipe could be ignored jump after jump
+Twisting on the way down no longer opens the trick names: high up, your thumb belongs to the jump you are in
+Flick any time on the way down to pick your next trick early. It says what is next
+More time to pick: a swipe still counts until the trampoline is nearly at its lowest
+Hold early after a flip and you stay open and ready, instead of tucking too far
+A big swipe for the next trick no longer changes the flip you are still in

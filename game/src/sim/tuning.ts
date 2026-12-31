@@ -14,7 +14,7 @@ export const DEFAULTS = {
   poseSpeed: 17, // how fast the body changes shape, 1/s
   slideRange: 70, // css px of thumb travel for a full lean
   twistSlide: 34, // css px of travel in the air before it counts as a twist or a pike
-  loadBuffer: 0.75, // s before touching down that a press already counts as getting ready
+  loadBuffer: 0.55, // s before touching down that a swipe starts to mean the next throw. Before that it is about this jump
 
   stomped: 13, // landing error in degrees, per grade
   clean: 33,

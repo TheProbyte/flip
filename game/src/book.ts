@@ -75,7 +75,8 @@ export class Book extends Panel {
   private how(): Node {
     const MOVES: [Pick<Step, 'icon' | 'way'>, string, string][] = [
       [{ icon: 'down' }, 'Hold on the way down', 'Let go when the two lights meet to jump higher'],
-      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe while you hold', 'That picks a flip, so your feet are ready for it. Swipe again to change it, before you land'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe while you hold', 'Close to the trampoline, that picks a flip. You have until it is nearly at its lowest'],
+      [{ icon: 'swipe', way: [1, 0] }, 'Or flick high up', 'A quick flick on the way down picks your next trick early. Hold and slide still twists'],
       [{ icon: 'swipe', way: [-1, 1] }, 'Swipe slanting down', 'Backwards a cork, forwards a B-twist'],
       [{ icon: 'swipe', way: [-1, -1] }, 'Swipe slanting up', 'Backwards a gainer, forwards a webster'],
       [{ icon: 'low' }, 'Swipe straight down', 'Stay low, and your next flip spins faster. Straight up jumps higher'],

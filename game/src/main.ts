@@ -53,6 +53,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
   { text: 'Coming down high, curve your swipe down and then across. The height turns into a fast flip', done: (e) => e.type === 'launch' && e.fast },
   { text: 'Tucked? Slide up while you hold to squeeze tight and spin faster', done: (e) => e.type === 'land' && e.tight && e.grade !== 'flop' },
+  { text: 'Coming down high? Flick to pick your next trick early. Hold and slide still twists', done: (e) => e.type === 'pick' && e.early },
 ];
 
 const CORKS = LESSONS.findIndex((l) => /cork/.test(l.text));
@@ -354,6 +355,7 @@ function handle(e: GameEvent): void {
   if (e.type === 'pick') { // chosen: a small tick, so there is no need to look
     buzz(10);
     use(`pick ${e.name}`);
+    if (e.early) use('early');
     showHint();
   }
   if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
@@ -507,7 +509,7 @@ function showSpot(): void {
   wayWas = now;
   // Once every way is known the ring stays out of it, but for the way back to a tuck.
   const quiet = knows('tuck') && knows('twist') && knows('pike') && now !== 'twist' && now !== 'pike' && now !== 'low';
-  const kind = !t || quiet ? '' : now || 'still';
+  const kind = !t || quiet ? '' : (now || 'still') + (t.spent ? ' spent' : '');
   if (t) spot.style.transform = `translate(${from!.x + t.x}px, ${from!.y + t.y}px)`;
   if (kind === spotWas) return;
   spotWas = kind;
@@ -538,6 +540,13 @@ function showFan(): void {
 }
 
 let naming = ''; // + or - by whether it is shown, then the move
+let hintAt = innerHeight, hintSaid = '';
+/** Where the hint box begins, or the foot of the screen without one. Measured only when it changes, as measuring is slow. */
+function hintTop(): number {
+  const said = hint.hidden ? '' : `${hint.textContent}${innerHeight}`;
+  if (said !== hintSaid) [hintSaid, hintAt] = [said, said && hint.textContent ? hint.offsetTop : innerHeight - 16];
+  return hintAt;
+}
 let threwWas = '', threwAt = 0, padWas = '';
 /** Says what each swipe was taken as, marks where the other thumb goes, and keeps the steps in time. */
 function showMoves(): void {
@@ -546,11 +555,11 @@ function showMoves(): void {
   showFan();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const said = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const said = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   // A move is named the first few times, and again whenever it is a new one.
   if (!said) naming = '';
   else if (said !== naming.slice(1)) {
-    naming = (knows(said) && said !== 'Hold!' ? '-' : '+') + said;
+    naming = (knows(said) && said !== 'Hold!' && !said.startsWith('Next') ? '-' : '+') + said;
     use(said);
   }
   const word = naming[0] === '+' ? said : '';
@@ -562,7 +571,7 @@ function showMoves(): void {
   if (threwWas && !word) threwAt = Math.max(threwAt, now);
   threwWas = word;
   if (phase === 'water' || (!word && now - threwAt > 500)) threw.classList.remove('show');
-  if (word || now - threwAt < 700) threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
+  if (word || now - threwAt < 700) threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, hintTop() - 44)}px`;
 
   // The other thumb's place is only marked while practising a trick that needs it.
   const wanted = !!lesson && twoThumbs(lesson.entry);

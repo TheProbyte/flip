@@ -117,7 +117,7 @@ function moveTo(to: Place): void {
 }
 function showBest(): void {
   const top = Math.max(0, ...Object.values(save.dives));
-  heightBest.textContent = save.floor ? (save.pass.length ? `best pass ${save.pass.length} moves` : 'no passes yet') : save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
+  heightBest.textContent = save.floor ? (save.pass.length ? `best pass ${save.pass.length}` : 'no passes yet') : save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
   $('#open-cliff').setAttribute('aria-pressed', `${save.cliff}`);
   $('#open-floor').setAttribute('aria-pressed', `${save.floor}`);
   $('#floor-dot').hidden = save.floorSeen ||= save.floor;

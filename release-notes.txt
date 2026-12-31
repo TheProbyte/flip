@@ -5,3 +5,4 @@ A small compass above your thumb shows which way is which trick, until you know 
 Changed your mind? Swipe again before you land
 Keep holding through the bounce to go straight into a tuck
 Raizes, side flips and aerials turn smoothly into the landing
+Fixed: with two thumbs, a swipe could be ignored jump after jump

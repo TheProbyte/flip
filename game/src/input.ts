@@ -31,6 +31,7 @@ export class Input {
       const t = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: 0 };
       try { el.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
       const far = this.home >= 0 && (t.x - this.home) * this.otherSide > innerWidth * 0.24;
+      if (this.maybe) this.lead(this.maybe); // two down at once is a hold with both, not a tap: neither may be lost
       if (this.main) {
         if (this.other) return;
         this.other = t;
@@ -38,7 +39,7 @@ export class Input {
         this.state.taps++;
         this.note();
         this.onSecond();
-      } else if (!this.maybe && far && this.twoHands() && this.flying()) {
+      } else if (far && this.twoHands() && this.flying()) {
         this.maybe = t;
         this.timer = window.setTimeout(() => this.maybe && this.lead(this.maybe), TAP);
       } else this.lead(t);

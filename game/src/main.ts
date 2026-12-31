@@ -483,17 +483,28 @@ showHint();
 applySettings();
 checkLooks();
 
-let spotWas = '';
+const LEARNED = 6; // times something is spelled out before it is taken as known
+const knows = (what: string) => (save.used[what] ?? 0) >= LEARNED;
+const use = (what: string) => { save.used[what] = (save.used[what] ?? 0) + 1; };
+const WAYS = ['tuck', 'twist', 'pike', 'tight'] as const;
+
+let spotWas = '', wayWas = '';
 /** Marks the thumb's middle, the place to slide back to for a tuck, and what each way from it does. */
 function showSpot(): void {
   const from = save.guides ? input.origin : null, t = from && sim.thumb;
-  const kind = !t ? '' : t.now || 'still';
+  const now = t ? t.now : '';
+  if (now && now !== wayWas) use(now); // only what is really done counts as learned
+  wayWas = now;
+  // Once every way is known the ring stays out of it, but for the way back to a tuck.
+  const quiet = knows('tuck') && knows('twist') && knows('pike') && now !== 'twist' && now !== 'pike' && now !== 'low';
+  const kind = !t || quiet ? '' : now || 'still';
   if (t) spot.style.transform = `translate(${from!.x + t.x}px, ${from!.y + t.y}px)`;
   if (kind === spotWas) return;
   spotWas = kind;
-  spot.className = kind && `show ${kind}`;
+  spot.className = kind && `show ${kind} ${WAYS.filter(knows).map((w) => `knows-${w}`).join(' ')}`;
 }
 
+let naming = ''; // + or - by whether it is shown, then the move
 let threwWas = '', threwAt = 0, padWas = '';
 /** Says what each swipe was taken as, marks where the other thumb goes, and keeps the steps in time. */
 function showMoves(): void {
@@ -501,7 +512,14 @@ function showMoves(): void {
   showSpot();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const word = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const said = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  // A move is named the first few times, and again whenever it is a new one.
+  if (!said) naming = '';
+  else if (said !== naming.slice(1)) {
+    naming = (knows(said) && said !== 'Hold!' ? '-' : '+') + said;
+    use(said);
+  }
+  const word = naming[0] === '+' ? said : '';
   if (word && word !== threwWas) {
     threw.textContent = word;
     threw.classList.add('show');
@@ -512,14 +530,14 @@ function showMoves(): void {
   if (phase === 'water' || (!word && now - threwAt > 500)) threw.classList.remove('show');
   if (word || now - threwAt < 700) threw.style.top = sim.diving ? '66%' : `${Math.min(scene.bedOnScreen() + 84, innerHeight - 60)}px`;
 
-  const wanted = lesson ? twoThumbs(lesson.entry) : save.guides && save.twoHands;
+  // The other thumb's place is only marked while practising a trick that needs it.
+  const wanted = !!lesson && twoThumbs(lesson.entry);
   let place = !wanted ? '' : phase === 'air' && !sim.nearBed && !(input.state.down && sim.airTime < 0.1) ? 'Kick' : phase === 'flop' ? '' : 'Side flip';
-  // While practising, only the one this trick needs.
   if (lesson && place && !DEMOS[lesson.entry.name][place === 'Kick' ? 'taps' : 'second']) place = '';
-  const state = `${lesson ? 'coach' : ''}${place}${input.otherSide}${input.state.second}`;
+  const state = `${place}${input.otherSide}${input.state.second}`;
   if (state === padWas) return;
   padWas = state;
-  pad.className = `${place ? 'show' : ''} ${input.otherSide > 0 ? 'right' : 'left'} ${input.state.second ? 'on' : ''} ${lesson ? '' : 'faint'}`;
+  pad.className = `${place ? 'show' : ''} ${input.otherSide > 0 ? 'right' : 'left'} ${input.state.second ? 'on' : ''}`;
   if (place) pad.innerHTML = place === 'Kick' ? '<b>Tap</b>kick' : '<b>Hold</b>side flip';
 }
 

@@ -184,21 +184,88 @@ type V3 = [x: number, y: number, z: number]; // z toward us
  * and toward the right of the screen as that grows. A leaned axis is what makes a cork or a B-twist: the body goes
  * round flat instead of over the top.
  */
-export interface Axis { lean: number; side: number }
+export interface Axis {
+  lean: number;
+  side: number;
+  /** A path of its own through the first flip instead: how far along it, how much it counts, and -1 going the other way. */
+  path?: PathName | '';
+  at?: number;
+  much?: number;
+  way?: number;
+}
+
+type Quat = [w: number, x: number, y: number, z: number];
+const times = (a: Quat, b: Quat): Quat => [
+  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1], a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+];
+/** Part of the way from one turn to another, the short way round. */
+function between(a: Quat, b: Quat, t: number): Quat {
+  const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t;
+  const q = a.map((v, i) => v * (1 - t) + b[i] * s) as Quat, l = Math.hypot(...q) || 1;
+  return q.map((v) => v / l) as Quat;
+}
+
+/**
+ * Where the head points through a move that no single axis can describe, for a jumper facing right: how far round it
+ * has gone, how far it is tipped from upright, and which way: 0 to the right, 90 toward us, 180 to the left. Degrees.
+ */
+type Path = [at: number, tip: number, toward: number][];
+const PATHS = {
+  // Lies right back behind a leg kicked at the sky, sinks below level without ever going straight upside down, and
+  // comes up out of it chest first.
+  cork: [[0, 0, 182], [0.12, 42, 182], [0.26, 84, 174], [0.38, 112, 152], [0.5, 124, 92], [0.62, 112, 34], [0.75, 84, 8], [0.88, 40, 0], [1, 0, 0]],
+  // The chest dives to level, stays there for the whole twist while the body swings round, and comes up last.
+  btwist: [[0, 14, -34], [0.1, 58, -30], [0.2, 90, -22], [0.32, 99, -12], [0.5, 99, 2], [0.66, 95, 18], [0.79, 74, 36], [0.91, 28, 52], [1, 0, 58]],
+  // The same dive with no twist: the chest stays to the floor while the body swings right round to face the other way.
+  bkick: [[0, 12, 32], [0.1, 56, 28], [0.2, 86, 22], [0.35, 97, 12], [0.5, 98, -4], [0.66, 88, -34], [0.8, 58, -82], [0.92, 20, -135], [1, 0, -180]],
+} satisfies Record<string, Path>;
+export type PathName = keyof typeof PATHS;
+
+const POINTS = 96;
+/** Each path as a row of turns. The body is kept from rolling just because its direction swings round. */
+const TURNS = Object.fromEntries(Object.entries(PATHS as Record<string, Path>).map(([name, keys]) => {
+  const read = (at: number, k: 1 | 2): number => { // a smooth curve through the keys
+    const i = Math.max(1, keys.findIndex((q) => q[0] >= at)), [a, b] = [keys[i - 1], keys[i]], wide = b[0] - a[0], t = (at - a[0]) / wide;
+    const slope = (n: number) => { const [p, q] = [keys[Math.max(0, n - 1)], keys[Math.min(keys.length - 1, n + 1)]]; return ((q[k] - p[k]) / (q[0] - p[0])) * wide; };
+    return a[k] * (1 + 2 * t) * (1 - t) ** 2 + slope(i - 1) * t * (1 - t) ** 2 + b[k] * t * t * (3 - 2 * t) - slope(i) * t * t * (1 - t);
+  };
+  const tips: Quat[] = [], roll = [0];
+  for (let i = 0; i <= POINTS; i++) {
+    const tip = (read(i / POINTS, 1) * Math.PI) / 360, to = (read(i / POINTS, 2) * Math.PI) / 180;
+    tips.push([Math.cos(tip), Math.sin(tip) * Math.sin(to), 0, -Math.sin(tip) * Math.cos(to)]);
+    if (!i) continue;
+    const [w, x, y, z] = tips[i - 1], step = times([w, -x, -y, -z], tips[i]);
+    roll.push(roll[i - 1] - 2 * Math.atan2(step[2], step[0]));
+  }
+  // It has to end in whole turns, to stand facing the way it should.
+  const whole = Math.round(roll[POINTS] / (2 * Math.PI)) * 2 * Math.PI, fit = roll[POINTS] ? whole / roll[POINTS] : 0;
+  return [name, tips.map((q, i) => times(q, [Math.cos((roll[i] * fit) / 2), 0, Math.sin((roll[i] * fit) / 2), 0]))];
+})) as Record<PathName, Quat[]>;
+
 const LEVEL: Axis = { lean: 0, side: 0 };
 
-/** Turns something clockwise on screen by `angle`, about an axis. */
-function tumble([x, y, z]: V3, angle: number, { lean, side }: Axis): V3 {
-  const c = Math.cos(angle), s = Math.sin(angle), l = Math.sin(lean);
-  const kx = l * Math.sin(side), ky = l * Math.cos(side), kz = Math.cos(lean);
-  const along = (kx * x + ky * y + kz * z) * (1 - c);
-  return [x * c + s * (kz * y - ky * z) + kx * along, y * c + s * (kx * z - kz * x) + ky * along, z * c + s * (ky * x - kx * y) + kz * along];
+/** What turning clockwise on screen by `angle` does to anything, about an axis or along a path. */
+function tumbler(angle: number, axis: Axis): (v: V3) => V3 {
+  const l = Math.sin(axis.lean), s = -Math.sin(angle / 2);
+  let q: Quat = [Math.cos(angle / 2), s * l * Math.sin(axis.side), s * l * Math.cos(axis.side), s * Math.cos(axis.lean)];
+  if (axis.path && axis.much) {
+    const row = TURNS[axis.path], at = Math.max(0, Math.min(1, axis.at ?? 0)) * POINTS, i = Math.min(POINTS - 1, Math.floor(at));
+    const [w, x, y, z] = between(row[i], row[i + 1], at - i), m = axis.way ?? 1;
+    q = between(q, [w, x, y * m, z * m], axis.much);
+  }
+  const [w, x, y, z] = q;
+  return (v) => [
+    v[0] * (1 - 2 * (y * y + z * z)) + v[1] * 2 * (x * y - w * z) + v[2] * 2 * (x * z + w * y),
+    v[0] * 2 * (x * y + w * z) + v[1] * (1 - 2 * (x * x + z * z)) + v[2] * 2 * (y * z - w * x),
+    v[0] * 2 * (x * z - w * y) + v[1] * 2 * (y * z + w * x) + v[2] * (1 - 2 * (x * x + y * y)),
+  ];
 }
 
 /** The twist an untilted body would need to look the same from here. Equal to `twist` when there is no tilt. */
 export function seenTwist(angle: number, twist: number, axis: Axis): number {
-  if (!axis.lean) return twist;
-  const up = tumble([0, 1, 0], angle, axis), fwd = tumble([Math.cos(twist), 0, -Math.sin(twist)], angle, axis);
+  if (!axis.lean && !(axis.path && axis.much)) return twist;
+  const turn = tumbler(angle, axis), up = turn([0, 1, 0]), fwd = turn([Math.cos(twist), 0, -Math.sin(twist)]);
   const len = Math.hypot(up[0], up[1]) || 1;
   const seen = Math.atan2(-fwd[2], (fwd[0] * up[1] - fwd[1] * up[0]) / len);
   return twist + Math.atan2(Math.sin(seen - twist), Math.cos(seen - twist));
@@ -206,10 +273,10 @@ export function seenTwist(angle: number, twist: number, axis: Axis): number {
 
 /** World joints. `angle` is clockwise on screen, `twist` turns about the spine (0 faces right). */
 export function placeJoints(s: Shape, x: number, y: number, angle: number, twist: number, axis: Axis = LEVEL): Joints {
-  const ct = Math.cos(twist), st = Math.sin(twist);
+  const ct = Math.cos(twist), st = Math.sin(twist), turn = tumbler(angle, axis);
   const put = (p: P, side: number): Vec => {
     const fwd = p[1] - s.comFwd;
-    const v = tumble([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st], angle, axis);
+    const v = turn([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st]);
     return { x: x + v[0], y: y + v[1], z: v[2] };
   };
   const h = HIP_HALF, sh = SHOULDER_HALF;

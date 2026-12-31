@@ -16,7 +16,7 @@ const SWITCHES: [keyof Save & ('cliff' | 'sound' | 'vibration' | 'glow' | 'guide
   ['sound', 'Sound'],
   ['vibration', 'Vibration'],
   ['glow', 'Landing glow'],
-  ['guides', 'Show moves on screen'],
+  ['guides', 'Name moves until I know them'],
   ['replays', 'Replay button'],
   ['showLine', 'Daily line on screen'],
   ['calm', 'Steady camera'],
@@ -85,6 +85,7 @@ export class Settings extends Panel {
     box.setAttribute('role', 'switch');
     box.onchange = () => {
       this.save[key] = box.checked;
+      if (key === 'guides') this.save.used = {}; // turned back on, it starts over
       this.commit();
     };
     return el('label', { className: 'row' }, label, box);

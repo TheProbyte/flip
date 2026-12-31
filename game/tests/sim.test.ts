@@ -8,7 +8,7 @@ import { BOOK, ENTRIES } from '../src/sim/book';
 import { Demo, type Script } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
 import { describe, expect, it } from 'vitest';
-import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf } from '../src/sim/body';
+import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf, type Joints } from '../src/sim/body';
 import { upgrade, type Save } from '../src/save';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from '../src/sim/tricks';
 import { offUpright, STEP, Trampoline, type Controls, type GameEvent } from '../src/sim/trampoline';
@@ -553,6 +553,23 @@ describe('saves from 0.2', () => {
   });
 });
 
+describe('saves from 0.17', () => {
+  const from = (tricks: Record<string, number>) => upgrade({
+    version: 6, tricks, combo: ['Cork', 'Cork-in back-out'], day: { tricks: ['Cork-in back-out', 'Full', 'Cork'] }, used: {},
+  } as unknown as Save);
+  it('calls a snatch cannon by its name everywhere', () => {
+    const now = from({ 'Cork-in back-out': 3, Cork: 2 });
+    expect(now.tricks).toEqual({ 'Snatch cannon': 3, Cork: 2 });
+    expect(now.combo).toEqual(['Cork', 'Snatch cannon']);
+    expect(now.day!.tricks).toEqual(['Snatch cannon', 'Full', 'Cork']);
+    expect(ENTRIES.map((e) => e.name)).toContain('Snatch cannon');
+  });
+  it('stops spelling out the basics for someone who has played a while, not for someone new', () => {
+    expect(from({ Cork: 40 }).used.tuck).toBeGreaterThan(6);
+    expect(from({ Cork: 3 }).used).toEqual({});
+  });
+});
+
 describe('trick names', () => {
   const n = (dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', o: Partial<TrickInput> = {}) =>
     nameTrick({ from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...o });
@@ -641,6 +658,48 @@ describe('off axis', () => {
       for (const k of JOINTS) expect(Math.hypot(flat[k].x - tipped[k].x, flat[k].y - tipped[k].y)).toBeLessThan(1e-9);
     }
     expect(seenTwist(1, 2.5, { lean: 0, side: 0 })).toBe(2.5);
+  });
+
+  /** Each frame of a trick in the air: how far the head is above the hips, on screen and in depth, and the feet. */
+  const film = (name: string) => {
+    const d = new Demo(DEMOS[name], 'feet'), out: { round: number; up: number; feet: number; twist: number; joints: Joints }[] = [];
+    for (let i = 0; i < 3000 && !d.landed; i++) {
+      d.step();
+      const j = d.sim.drawJoints();
+      if (d.up) out.push({ round: d.sim.turned360, up: (j.neck.y - j.pelvis.y) / 0.5, feet: Math.max(j.ankleL.y, j.ankleR.y) - j.pelvis.y, twist: d.sim.twist, joints: j });
+    }
+    return out;
+  };
+  it('a cork lies back and sinks past level without going straight upside down, one straight leg high', () => {
+    const f = film('Cork');
+    expect(Math.min(...f.map((q) => q.up))).toBeLessThan(-0.3);
+    expect(Math.min(...f.map((q) => q.up))).toBeGreaterThan(-0.75);
+    expect(Math.max(...f.map((q) => q.feet))).toBeGreaterThan(0.7);
+  });
+  it('a B-twist dips first, twists lying level with the chest down at each end, and rises last', () => {
+    for (const name of ['B-twist', 'Double B-twist', 'Butterfly kick']) {
+      const f = film(name), mid = f.filter((q) => q.round > 0.25 && q.round < 0.65);
+      for (const q of mid) expect(Math.abs(q.up)).toBeLessThan(0.4);
+      expect(f.find((q) => q.round > 0.12)!.up).toBeLessThan(0.75);
+    }
+    const f = film('B-twist'), before = f.find((q) => q.round > 0.27)!, after = f.find((q) => q.round > 0.76)!;
+    expect(Math.abs(after.twist - before.twist)).toBeGreaterThan(5.4);
+  });
+  it('gainers, websters, corks and B-twists swing a leg from the bed, and nothing ever jumps', () => {
+    for (const name of ['Gainer', 'Webster', 'Cork', 'B-twist', 'Butterfly kick', 'Raiz', 'Snatch cannon', 'Double cork']) for (const left of [false, true]) {
+      const s = DEMOS[name], d = new Demo({ ...s, swipe: left ? -s.swipe : s.swipe }, 'feet');
+      if (left) Object.assign(d.sim, { twist: Math.PI, startTwist: Math.PI });
+      let was: Joints | null = null, x = 0, y = 0, apart = 0;
+      for (let i = 0; i < 3000 && !d.landed; i++) {
+        d.step();
+        const j = d.sim.drawJoints();
+        if (d.thrown && d.sim.phase === 'bed') apart = Math.max(apart, Math.hypot(j.ankleL.x - j.ankleR.x, j.ankleL.y - j.ankleR.y));
+        if (was && d.up) for (const k of JOINTS) expect(Math.hypot(j[k].x - d.sim.x - was[k].x + x, j[k].y - d.sim.y - was[k].y + y)).toBeLessThan(0.115); // in 1/240 s
+        [was, x, y] = [j, d.sim.x, d.sim.y];
+      }
+      expect([name, left, d.landed]).toEqual([name, left, name]);
+      expect(apart).toBeGreaterThan(0.45);
+    }
   });
 
   /** Throws one jump with a swipe of this shape, lets go, and says what it was. */

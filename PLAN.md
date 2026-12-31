@@ -121,8 +121,9 @@ Each step ends in an APK you can install.
 14. **0.14 The cliff and clean swipes (published).** Every swipe that means a flip gets one. A switch moves the trampoline to a cliff over the lake. Jump off sends the next bounce over the edge for a death dive: any tricks, then lie flat and fold as late as possible. Scored out of 10.
 15. **0.15 One map, cooler phone (published).** The meadow ends at the cliff, and the view travels between them. About half the drawing per frame, and 60 frames a second unless 120 is switched on.
 16. **0.16 Dives with drive, and hair (published).** Layouts turn all the way down, the take-off drives out over the edge, and the water has a clear surface. Hair moves in the round, with 28 styles, body shapes and beards.
-17. **0.17 Replay, and a steadier body (built).** The last trick, combo, dive or crash can be watched again at any speed and scrubbed through. Limbs, shading, soles and headphones turn without popping.
-18. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+17. **0.17 Replay, and a steadier body (published).** The last trick, combo, dive or crash can be watched again at any speed and scrubbed through. Limbs, shading, soles and headphones turn without popping.
+18. **0.18 Real corks and B-twists (built).** Moves can follow a path of their own through the air instead of one tipped axis. Kicked throws swing a leg from the bed. Hints fade once a move is known.
+19. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 12. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**

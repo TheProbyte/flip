@@ -1,10 +1,10 @@
 import { CLIFF, CLOSE, nameDive, OUT, scoreDive, UP_AT, type Dive, type Entry } from './dive';
 import {
-  easePose, lowest, mixJoints, mixPose, placeJoints, POSES, relativeInertia, seenTwist, shapeOf, springPose, STILL, type Joints, type Pose,
+  easePose, lowest, mixJoints, mixPose, placeJoints, POSES, relativeInertia, seenTwist, shapeOf, springPose, STILL, type Axis, type Joints, type PathName, type Pose,
 } from './body';
 import { Ragdoll } from './ragdoll';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from './tricks';
-import { dropMove, flipMove, jumpMove, kickOver, landingPose, wayOf, type Style } from './moves';
+import { dropMove, flipMove, jumpMove, kickOver, landingPose, wayOf, windUp, type Style } from './moves';
 import type { Tuning } from './tuning';
 
 export const STEP = 1 / 240;
@@ -126,6 +126,12 @@ export class Trampoline {
   private tightFor = 0; // s spent in a tight tuck this jump
   private tilt = 0; // rad the axis of the flip is tipped
   private axisSide = 0; // which way that axis leans
+  private path: PathName | '' = ''; // the way through the air of a move that has its own
+  private along = 0; // 0..1 how far it has got
+  private tucked = 0; // 0..1 how much smaller the body counts than it looks while a leg swings through
+  private onPath = 0; // 0..1 how much the body follows it
+  private onPathVel = 0;
+  private pathWay = 1; // -1 for a jumper who set off facing left
   private turned = 0; // rad turned toward us for a sideways throw
   private sideways = false; // the second finger was down for the throw
   private taps = 0; // of the second finger, already dealt with
@@ -328,7 +334,7 @@ export class Trampoline {
   }
 
   private get seen(): number {
-    return seenTwist(this.angle, this.twist + this.turned, { lean: this.tilt, side: this.axisSide });
+    return seenTwist(this.angle, this.twist + this.turned, this.axis);
   }
 
   /** What to draw `t` of the way from the last step to this one. */
@@ -490,11 +496,11 @@ export class Trampoline {
   }
   /** Moment of inertia next to an open body's. */
   private size(): number {
-    return this.sizeOf(this.pose);
+    return this.sizeOf(this.tucked > 0.01 ? mixPose(this.pose, POSES.tuck, this.tucked) : this.pose);
   }
 
   private place(): Joints {
-    return placeJoints(shapeOf(this.pose), this.x, this.y, this.angle, this.twist + this.turned, { lean: this.tilt, side: this.axisSide });
+    return placeJoints(shapeOf(this.pose), this.x, this.y, this.angle, this.twist + this.turned, this.axis);
   }
 
   private shapeTo(target: Pose, speed = this.tuning.poseSpeed, armPace?: number): void {
@@ -576,6 +582,15 @@ export class Trampoline {
     const way = wayOf(this.style, this.throwsBack), flying = this.diving ? toBed > 0.5 && this.laid < 0.3 && !this.closing : toBed > 0.3;
     this.tilt += ((flying ? way.axis.lean : 0) - this.tilt) * (1 - Math.exp(-(flying ? 9 : 12) * STEP));
     this.axisSide = way.axis.side * Math.sign(this.momentum);
+    this.tucked *= Math.exp(-14 * STEP);
+    if (way.path) this.path = way.path;
+    this.along = this.round;
+    this.pathWay = Math.cos(this.startTwist) >= 0 ? 1 : -1;
+    // The path ends upright, so one that will be done by the landing is followed all the way down.
+    const lands = this.round + (Math.abs(this.angVel) * toBed) / TAU, onTime = !this.diving && lands > 0.9 && lands < 1.12;
+    const go = (flying || onTime) && way.path && this.round < 0.97 ? 1 : 0, pull = go ? 34 : 18;
+    this.onPathVel += ((go - this.onPath) * pull * pull - this.onPathVel * 2 * pull) * STEP;
+    this.onPath += this.onPathVel * STEP;
     // A sideways throw turns toward us, and back again to land.
     const face = (this.diving ? flying : toBed > 0.36) ? (-way.turned * Math.PI) / 2 * Math.sign(Math.cos(this.startTwist)) : 0;
     this.turned += (face - this.turned) * (1 - Math.exp(-(face ? 14 : 13) * STEP));
@@ -767,7 +782,7 @@ export class Trampoline {
     this.diving = this.closing = this.armed = this.loading = this.swingHeld = this.dropping = false;
     this.flatAt = null;
     this.angle = this.startAngle = this.twist = this.startTwist = this.twistVel = this.momentum = this.angVel = 0;
-    this.tilt = this.turned = this.laid = this.lean = this.timing = this.x = this.vx = this.vy = 0;
+    this.tilt = this.turned = this.onPath = this.onPathVel = this.laid = this.lean = this.timing = this.x = this.vx = this.vy = 0;
     this.style = undefined;
     this.surface = 'feet';
     this.jumpHeight = this.tuning.recoverHeight;
@@ -818,6 +833,10 @@ export class Trampoline {
     this.openTime = 0;
   }
 
+  private get axis(): Axis {
+    return { lean: this.tilt, side: this.axisSide, path: this.path, at: this.along, much: this.onPath, way: this.pathWay };
+  }
+
   /** How far round the first flip is, 0..1. */
   private get round(): number {
     return Math.min(1, Math.abs(this.angle - this.startAngle) / TAU);
@@ -830,14 +849,16 @@ export class Trampoline {
     const base = shape === 'tuck' && this.squeeze ? mixPose(POSES.tuck, POSES.tight, this.squeeze) : POSES[shape];
     if (!this.style) return base;
     const back = this.momentum * Math.cos(this.startTwist) < 0;
-    return mixPose(base, flipMove(this.style, back, this.round), 0.6 * clamp(1.5 - this.round * 3.6, 0, 1));
+    // The leg swings right through before the knees come in. It is for the eye: the spin builds as if they were coming in already.
+    const swing = 0.95 * clamp(1.95 - this.round * 3.6, 0, 1), counts = 0.6 * clamp(1.5 - this.round * 3.6, 0, 1);
+    this.tucked = swing ? 1 - counts / swing : 0;
+    return mixPose(base, flipMove(this.style, back, this.round), swing);
   }
 
   /** The twist that comes with a cork, spread over the flip. */
   private corkTwist(): void {
-    // Lying flat, most of it comes in the middle, where we see the body from the side.
-    const { axis, twists } = wayOf(this.style, this.throwsBack), flat = axis.side > 0 && twists > 1;
-    const p = flat ? clamp((this.round - 0.24) / 0.5, 0, 1) : clamp((this.round - 0.06) / 0.78, 0, 1);
+    const { twists, when: [from, to] = [0.06, 0.84] } = wayOf(this.style, this.throwsBack);
+    const p = clamp((this.round - from) / (to - from), 0, 1);
     const want = this.startTwist + Math.sign(this.momentum) * twists * Math.PI * p * p * (3 - 2 * p);
     this.twistVel += ((want - this.twist) * 260 - this.twistVel * 30) * STEP;
   }
@@ -1071,7 +1092,9 @@ export class Trampoline {
     this.kicking = this.heeled = false;
     this.bedTime = this.timeOnBed(this.vIn);
     this.bedDepth = Math.min(0.92, 0.36 + 0.05 * this.vIn) * { feet: 1, seat: 0.6, back: 0.42, front: 0.42 }[this.surface];
-    this.twist = Math.round(this.twist / Math.PI) * Math.PI;
+    const square = Math.round(this.twist / Math.PI) * Math.PI;
+    this.turned += this.twist - square; // what is left of the twist unwinds on the bed
+    this.twist = square;
     this.twistVel = 0;
     // Contact falls part-way through a step: start that far into the dip instead of snapping back to the surface.
     const under = -lowest(this.place());
@@ -1161,10 +1184,10 @@ export class Trampoline {
       // Arms go back as the bed sinks and swing through as it rises, toward wherever the thumb is going.
       const way = this.lean * this.facing;
       const style = this.styleNow();
-      let throwTo = style ? mixPose(POSES.sweep, flipMove(style, way < 0, 0), clamp(this.bedPhase * 4 - 2.9, 0, 1))
+      let throwTo = style ? windUp(style, way < 0, clamp(this.bedPhase * 2 - 1, 0, 1))
         : this.dropping || !way ? POSES.open : way < 0 ? POSES.setBack : POSES.reachUp;
       if (this.armed && this.facing > 0) throwTo = mixPose(throwTo, POSES.leap, way < 0 ? 0.35 : way > 0 ? 0.6 : 1);
-      const crouch = push * (this.loading ? 1 : 0.5);
+      const crouch = push * (this.loading ? 1 : 0.5) * (style && rising ? 0.4 : 1);
       const target = mixPose(rising ? throwTo : POSES.ready, POSES.crouch, crouch);
       if (rising) target.shoulder = throwTo.shoulder;
       if (this.landing.grade === 'sketchy' && !rising) { // arms wheel to save it
@@ -1195,6 +1218,8 @@ export class Trampoline {
     if (out) this.x += 1.5 * out * STEP;
     this.tilt *= Math.exp(-20 * STEP);
     this.turned *= Math.exp(-20 * STEP);
+    this.onPath *= Math.exp(-20 * STEP);
+    this.onPathVel = 0;
     this.taps = input.taps ?? 0; // on the bed it means sideways, not a kick
     this.x += this.vx * 0.3 * STEP;
     this.y = 0;
@@ -1271,7 +1296,7 @@ export class Trampoline {
     this.blendFrom = doll.joints;
     this.blend = 1;
     this.ragdoll = null;
-    this.angle = this.tilt = this.turned = 0;
+    this.angle = this.tilt = this.turned = this.onPath = this.onPathVel = 0;
     this.style = undefined;
     this.x = clamp(this.x, -1, 1);
     this.vx = 0;

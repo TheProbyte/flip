@@ -156,7 +156,6 @@ body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad
 #pad.left { left: 14px; }
 #pad.right { right: 14px; }
 #pad.show { opacity: 0.85; }
-#pad.show.faint { opacity: 0.45; }
 #pad.show.on { opacity: 1; background: var(--amber); color: var(--ink); border-style: solid; text-shadow: none; }
 /* The thumb's middle. Inside the ring is a tuck; past it each way does what it says. The ring is exactly that size. */
 #spot { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.18s; font-size: 14px; will-change: transform; }
@@ -173,6 +172,8 @@ body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad
 #spot:is(.twist, .pike) .mid { opacity: 1; color: var(--amber); }
 #spot.tight .up, #spot.pike .down { opacity: 1; color: var(--amber); }
 #spot.tuck .mid { opacity: 0; }
+#spot.knows-tuck .mid, #spot.knows-tight .up, #spot.knows-pike .down, #spot.knows-twist :is(.left, .right) { opacity: 0; } /* learned */
+#spot:is(.twist, .pike) .mid { opacity: 1; }
 /* Gone low on the bed: across is what's left to do. */
 #spot.low i { border-color: var(--amber); }
 #spot.low :is(.left, .right) { opacity: 1; color: transparent; text-shadow: none; }

@@ -4,7 +4,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 6;
+const VERSION = 7;
 
 export interface Save {
   version: number;
@@ -26,7 +26,8 @@ export interface Save {
   sound: boolean;
   vibration: boolean;
   glow: boolean;
-  guides: boolean; // say what each swipe was, and mark the other thumb's place
+  guides: boolean; // say what each swipe was, until it is known
+  used: Record<string, number>; // times each move was named on screen
   calm: boolean;
   replays: boolean; // offer to watch things again
   replaySpeed: number;
@@ -44,10 +45,12 @@ export interface Save {
 const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true, guides: true, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, dives: {},
+  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });
+
+const BASICS = ['tuck', 'twist', 'pike', 'Back', 'Front', 'Back drop', 'Front drop', 'Fast back', 'Fast front', 'Push', 'Stay low'];
 
 /** 0.1 called a few tricks something else. */
 const RENAMED: Record<string, string> = {
@@ -93,6 +96,15 @@ export function upgrade(old: Save): Save {
     old.fit = { ...freshFit(), ...SETS.find((s) => s.id === (outfit === 'star' ? 'stardust' : outfit))?.clothes };
     if (outfit === 'dojo' || outfit === 'street') old.fit.hair = 'short';
     delete (old as unknown as { outfit?: string }).outfit;
+  }
+  if (old.version < 7) { // its real name
+    const was = 'Cork-in back-out', now = 'Snatch cannon', name = (t: string) => (t === was ? now : t);
+    if (old.tricks[was]) old.tricks[now] = old.tricks[was];
+    delete old.tricks[was];
+    old.combo = old.combo?.map(name);
+    if (old.day) old.day.tricks = old.day.tricks.map(name);
+    // Someone who has been at it a while doesn't need the basics spelled out again.
+    if (Object.values(old.tricks).reduce((a, b) => a + b, 0) >= 40) old.used = Object.fromEntries(BASICS.map((w) => [w, 99]));
   }
   old.fit = { ...freshFit(), ...old.fit };
   return { ...old, version: VERSION };

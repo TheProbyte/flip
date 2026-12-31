@@ -79,7 +79,7 @@ function styled(t: TrickInput, style: Style, flips: number): string {
   const plain = nameTrick({ ...t, style: undefined });
   const inner = plain === 'Coca-Cola' ? plain : plain.charAt(0).toLowerCase() + plain.slice(1);
   if (style === 'cork') {
-    if (flips === 2 && !forward && t.twists[0] === 2) return `Cork-in ${t.twists[1] ? `${partWord(t.twists[1], false)}-out` : 'back-out'}`;
+    if (flips === 2 && !forward && t.twists[0] === 2) return t.twists[1] ? `Cork-in ${partWord(t.twists[1], false)}-out` : 'Snatch cannon';
     if (flips > 1 || !h || h % 2) return `Corked ${inner}`;
     return cap(`${count(h / 2)} ${forward ? 'B-twist' : 'cork'}`.trim());
   }

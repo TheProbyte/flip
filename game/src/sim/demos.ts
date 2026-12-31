@@ -26,7 +26,7 @@ export const DEMOS: Record<string, Script> = {
   "Coca-Cola": {"h":3.5,"swipe":-70,"holds":[[0,0.89,"t"],[1.23,2.09,"t"]]},
   "Cody": {"h":2.5,"swipe":-70,"holds":[[0,0.94,"t"]]},
   "Cork": {"h":2.5,"swipe":-70,"slant":62,"holds":[]},
-  "Cork-in back-out": {"h":3.5,"swipe":-70,"slant":62,"holds":[[0,1.79,"t"]]},
+  "Snatch cannon": {"h":3.5,"swipe":-70,"slant":62,"holds":[[0,1.79,"t"]]},
   "Double B-twist": {"h":2.5,"swipe":70,"slant":62,"holds":[[0.29,1.3,"x",97],[1.42,1.87,"t"]]},
   "Double Webster": {"h":3.5,"swipe":70,"slant":-62,"holds":[[0,1.81,"t"]]},
   "Double back pike": {"h":6.5,"swipe":-70,"holds":[[0,2.13,"p"]]},

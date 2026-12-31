@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,10 +27,12 @@ import java.io.IOException
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var waitingForPermission = false
+    private val haptics by lazy { Haptics(this) }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys, even while it is quiet
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
             window.attributes = window.attributes.apply {
@@ -151,6 +154,9 @@ class MainActivity : Activity() {
         fun smooth(on: Boolean) = runOnUiThread { useScreenRate(on) }
 
         @JavascriptInterface
+        fun feel(what: String): Boolean = haptics.play(what)
+
+        @JavascriptInterface
         fun checkForUpdate() = Updater.check()
 
         @JavascriptInterface
@@ -197,6 +203,7 @@ class MainActivity : Activity() {
         "css" -> "text/css"
         "woff2" -> "font/woff2"
         "svg" -> "image/svg+xml"
+        "ogg" -> "audio/ogg"
         else -> "application/octet-stream"
     }
 

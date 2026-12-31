@@ -15,6 +15,7 @@ interface Bridge {
   startUpdate(): void;
   openInstallSettings(): void;
   smooth?(on: boolean): void; // since 0.15
+  feel?(what: string): boolean; // since 0.24. False when the phone's motor can't
 }
 
 declare global {

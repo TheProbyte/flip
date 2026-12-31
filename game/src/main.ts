@@ -3,6 +3,7 @@ import { Sound } from './audio';
 import { Book, lineText } from './book';
 import { makeLine, progress, today } from './daily';
 import { advice, Guide, StepRow, twoThumbs } from './guide';
+import { feel, FEELS } from './haptics';
 import { Input } from './input';
 import { newLooks, wear } from './looks';
 import { appVersion, bridge } from './native';
@@ -17,7 +18,7 @@ import { PassScore } from './sim/score';
 import { Tips } from './tips';
 import { Tape, type Kind } from './sim/tape';
 import { Settings } from './settings';
-import { STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
+import { COUNT, STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 
@@ -193,13 +194,15 @@ function applySettings(): void {
     tape.clear(); // what was done before would not come out the same
   }
   showRewatch();
-  sound.setEnabled(save.sound);
+  sound.setEnabled(save.sound, save.music);
   if (panelOpen()) input.release();
-  sound.pause(panelOpen() || hidden);
+  sound.behind(panelOpen());
+  sound.pause(hidden);
 }
 
-function buzz(ms: number | number[]): void {
-  if (save.vibration) navigator.vibrate?.(ms);
+/** Something to feel in the hand. */
+function buzz(what: ReturnType<typeof FEELS[keyof typeof FEELS]>): void {
+  if (save.vibration) feel(what);
 }
 
 /** Something worth seeing again just happened. */
@@ -329,6 +332,7 @@ function checkLooks(): void {
   const names = newLooks(save);
   if (!names.length) return;
   $('#book-dot').hidden = false;
+  sound.gift();
   tell(names.length > 1 ? `${names.length} new looks in the book: ${names.join(', ')}` : `New look in the book: ${names[0]}`);
 }
 
@@ -384,6 +388,7 @@ function endCombo(title: string): void {
   if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '', title ? 'flop' : '');
   if (n > 1) showCombo(true);
   combo = [];
+  sound.ended();
   tape.endRun();
 }
 
@@ -405,7 +410,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
   if (!playing) return;
   scene.feel({ perfect: 1, good: 0.6, early: 0, ball: -0.2, slap: -1 }[entry]);
   if (slap) {
-    buzz([90, 30, 60]);
+    buzz(FEELS.slap());
     scene.crash(force, sim.drawJoints(), sim.vx);
     lifted = false;
     slowed = 0.3 + 0.25 * force;
@@ -413,15 +418,17 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
     keep(dive.belly ? 'Belly flop' : 'Back smack', 'dive');
     say(dive.belly ? 'Belly flop' : 'Back smack', `${score.toFixed(1)}. Fold sooner`, 'flop');
   } else {
-    buzz(entry === 'perfect' ? [30, 40, 30] : 18);
+    buzz(entry === 'perfect' ? FEELS.slit() : FEELS.plunge());
     if (entry === 'perfect') scene.bump(0.12);
     const best = Math.max(0, ...Object.values(save.dives));
     keep(dive.name, 'dive');
     say(dive.name, `${FOLD[entry]}. ${score.toFixed(1)}${score > best && best ? ', your best yet' : ''}`, entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
-    if (entry === 'perfect') sound.perfect(5);
+    if (entry === 'perfect') sound.cheer();
+    else if (entry === 'good') sound.bell(3);
     save.dives[dive.name] = Math.max(save.dives[dive.name] ?? 0, score);
   }
   combo = [];
+  sound.ended();
   tape.endRun();
   showCombo(false);
   store(save);
@@ -431,12 +438,13 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
 
 /** What a replay shows and sounds like. It changes nothing about the game. */
 function echo(e: GameEvent, ghost: Trampoline): void {
-  if (e.type === 'touch') { sound.thump(Math.min(1, e.speed / 14)); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
+  if (e.type === 'touch') { sound.touch(Math.min(1, e.speed / 14), false, true); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
   if (e.type === 'slam') { sound.slam(e.force); scene.bump(0.1 * e.force); }
+  if (e.type === 'launch') sound.launch(e.height, e.timing);
   if (e.type === 'kick') sound.kick();
-  if (e.type === 'pit') { sound.thump(0.6 + 0.4 * e.force); scene.foam(e.x, e.force); }
+  if (e.type === 'pit') { sound.foam(e.force); scene.foam(e.x, e.force); }
   if (e.type === 'timing') scene.swing(e.call, ghost.countdown, ghost.x);
-  if (e.type === 'land' && e.crash) { sound.crash(e.crash.force); scene.crash(e.crash.force, ghost.drawJoints(), ghost.vx); }
+  if (e.type === 'land' && e.crash) { sound.crash(e.crash.force, true); scene.crash(e.crash.force, ghost.drawJoints(), ghost.vx); }
   if (e.type === 'dive') {
     const slap = e.dive.entry === 'slap', kind = slap ? 'sheet' : e.dive.entry === 'perfect' ? 'column' : 'plain';
     scene.splash(e.x, kind, e.dive.force);
@@ -450,6 +458,7 @@ const replay = new Replay($('#replay'), save, scene, echo, () => {
   makeRoom();
   scene.cut();
   easing = 0.9;
+  sound.cut();
 });
 let easing = 0; // s until the game is back at full speed after a replay
 rewatch.onclick = () => {
@@ -460,18 +469,25 @@ rewatch.onclick = () => {
 
 function handle(e: GameEvent): void {
   if (e.type === 'touch') {
-    sound.thump(Math.min(1, e.speed / 14));
-    scene.puff(Math.min(1, e.speed / 14), sim.hard ? sim.x : undefined);
+    const strength = Math.min(1, e.speed / 14);
+    sound.touch(strength, tricked);
+    if (playing && !tricked) buzz(FEELS.touch(strength));
+    scene.puff(strength, sim.hard ? sim.x : undefined);
+    if (!sim.hard) scene.ripple(sim.x, strength, false);
   }
-  if (e.type === 'launch') sound.note(e.height, e.timing < 0.5);
+  if (e.type === 'launch') {
+    sound.launch(e.height, e.timing);
+    [swelled, turns] = [false, 0];
+  }
   if (e.type === 'slam' && playing) {
     sound.slam(e.force);
-    buzz(12 + 25 * e.force);
+    if (e.force > 0.1 || !sim.hard) buzz(FEELS.slam(e.force));
+    else buzz(FEELS.link());
     scene.bump(0.1 * e.force);
   }
   if (e.type === 'back') scene.rise();
   if (e.type === 'dive') goIn(e);
-  if (e.type === 'kick') { sound.kick(); buzz(6); }
+  if (e.type === 'kick') { sound.kick(); buzz(FEELS.kick()); }
   if (!playing) return;
 
   if (e.type === 'go') { // a new pass
@@ -483,6 +499,7 @@ function handle(e: GameEvent): void {
     }
     combo = [];
     pass.clear();
+    sound.ended();
     showCombo(false);
     showHint();
     tape.endRun();
@@ -491,9 +508,10 @@ function handle(e: GameEvent): void {
   if (e.type === 'link') {
     combo.push(e.name);
     pass.add(e.name);
-    sound.note(1.4 + 1.15 * Math.min(10, combo.length), false);
+    sound.run = combo.length;
+    sound.step(combo.length);
     tape.name(e.name, 'trick', true);
-    buzz(8);
+    buzz(FEELS.link());
     showCombo(false);
   }
   if (e.type === 'stick') {
@@ -503,7 +521,8 @@ function handle(e: GameEvent): void {
     if (combo.length > 1) showCombo(true);
     if (e.clean && e.moves > 2) {
       scene.feel(1);
-      sound.perfect(5);
+      sound.cheer();
+      buzz(FEELS.cheer());
     }
     tape.endRun();
     store(save);
@@ -516,9 +535,10 @@ function handle(e: GameEvent): void {
     scene.foam(e.x, e.force);
     scene.feel(1);
     scene.bump(0.12 * e.force);
-    sound.thump(0.6 + 0.4 * e.force);
-    sound.perfect(6);
-    buzz([30, 40, 20]);
+    sound.foam(e.force);
+    sound.cheer();
+    sound.ended();
+    buzz(FEELS.foam());
     keep(name, 'pit');
     say(name, `Sent it. ${endPoints()}`, 'stomped');
     showCombo(false);
@@ -530,18 +550,21 @@ function handle(e: GameEvent): void {
     showBest();
   }
   if (e.type === 'pick') { // chosen: a small tick, so there is no need to look
-    buzz(10);
+    buzz(FEELS.pick());
+    sound.tap(e.early ? 1 : 0);
     use(`pick ${e.name}`);
     if (e.early) use('early');
     showHint();
   }
-  if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
+  if (e.type === 'lowest' && e.loading) buzz(FEELS.lowest()); // a tick to feel the moment by
   if (e.type === 'timing') {
     callTiming(e.call, e.row, e.loaded);
+    sound.timing(e.call, e.row);
+    if (e.call === 'good') buzz(FEELS.good());
     scene.swing(e.call, sim.countdown, sim.x);
     if (e.call === 'perfect') {
-      sound.perfect(e.row);
-      buzz(16);
+      buzz(FEELS.perfect(e.row));
+      if (!sim.hard) scene.ripple(sim.x, 1, true);
       save.perfects = Math.max(save.perfects, e.row);
     }
   }
@@ -551,7 +574,7 @@ function handle(e: GameEvent): void {
     if (e.grade === 'flop') {
       const { hit, force } = e.crash!, inFront = hit === 'front' || (hit === 'head' && !e.did.forward);
       sound.crash(force);
-      buzz([40 + 70 * force, 35, 30 + 30 * force]);
+      buzz(FEELS.crash(force));
       scene.crash(force, sim.drawJoints(), sim.vx);
       lifted = false;
       slowed = 0.12 + 0.42 * force;
@@ -561,16 +584,20 @@ function handle(e: GameEvent): void {
       keep(name, 'crash');
       endCombo(name);
     } else {
-      buzz(e.grade === 'stomped' ? 22 : 10);
+      const size = e.flips + e.halfTwists / 2;
       if (e.trick) {
         combo.push(e.trick);
+        sound.trick(combo.length, size, { stomped: 1, clean: 0.6, sketchy: 0.15 }[e.grade]);
+        buzz(e.grade === 'stomped' ? FEELS.stomp(size) : FEELS[e.grade]());
+        if (e.grade === 'stomped' && !sim.hard) scene.ripple(sim.x, 0.8, true);
         keep(e.trick, 'trick');
         const lined = !sim.hard && checkLine(), how = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
         say(e.trick, lined ? 'Line landed!' : sim.hard ? `${how}. +${pass.add(e.trick, e)}` : how, lined ? 'line' : e.grade);
         showCombo(false);
         if (lined) {
           scene.celebrate(sim.x);
-          sound.perfect(8);
+          sound.cheer();
+          buzz(FEELS.cheer());
         }
         save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
         if (!sim.hard) save.streak = Math.max(save.streak, combo.length);
@@ -659,7 +686,6 @@ $('#open-cliff').onclick = () => {
 };
 jump.onclick = () => {
   sim.armed = !sim.armed;
-  buzz(12);
 };
 $('#open-settings').onclick = () => settings.open();
 window.flipBack = () => {
@@ -678,7 +704,7 @@ window.flipInsets = (top, bottom) => {
 window.flipPause = (paused) => {
   hidden = paused;
   input.release();
-  sound.pause(paused || panelOpen());
+  sound.pause(paused);
 };
 window.flipUpdate = (s) => {
   settings.setUpdate(s);
@@ -690,6 +716,21 @@ window.flipUpdate = (s) => {
     store(save);
   }
 };
+// Every button and switch clicks the same way, in one place. A sheet slides like paper instead.
+let sheet = false;
+document.addEventListener('click', (e) => {
+  const on = (e.target as Element).closest<HTMLElement>('button, input[type=checkbox], [role=switch]');
+  if (!on) return;
+  sound.unlock();
+  buzz(FEELS.tap());
+  if (panelOpen() !== sheet) sound.paper((sheet = !sheet));
+  else sound.tap(on.getAttribute('aria-pressed') === 'true' || (on as HTMLInputElement).checked ? 1 : 0);
+});
+document.addEventListener('input', (e) => {
+  const r = e.target as HTMLInputElement;
+  if (r.type !== 'range' || replay.isOpen) return;
+  sound.tick(0.8 + (0.5 * (+r.value - +r.min)) / (+r.max - +r.min));
+});
 document.addEventListener('visibilitychange', () => window.flipPause!(document.hidden));
 addEventListener('resize', () => scene.resize());
 addEventListener('contextmenu', (e) => e.preventDefault());
@@ -799,6 +840,38 @@ function showMoves(): void {
   if (place) pad.innerHTML = place === 'Kick' ? '<b>Tap</b>kick' : '<b>Hold</b>side flip';
 }
 
+let tricked = false; // this landing is a trick's
+let swelled = false, turns = 0, rising = false;
+/** What can be heard and felt coming: the moment to let go, each time round, and the launch pad. */
+function anticipate(): void {
+  const { countdown } = sim, left = (1 - countdown) * COUNT;
+  if (!swelled && countdown > 0 && left < 0.5 && input.state.down) {
+    swelled = true;
+    sound.swell(left);
+  }
+  const round = sim.phase === 'air' ? Math.floor(sim.turned360 + 0.04) : 0;
+  if (round > turns) buzz(FEELS.turn(round));
+  turns = round;
+  const now = sim === floor && floor.sending;
+  if (now && !rising) {
+    sound.send(left + 0.2);
+    buzz(FEELS.send());
+  }
+  rising = now;
+}
+
+let counted = 0, tickedAt = 0;
+/** Points run up to what they come to, ticking as they go. */
+function count(total: number, now: number): number {
+  if (total <= counted) return (counted = total);
+  counted = Math.min(total, counted + Math.max(5, Math.ceil(((total - counted) * 0.14) / 5) * 5));
+  if (now - tickedAt > 42) {
+    tickedAt = now;
+    sound.tick(0.85 + (0.6 * counted) / total);
+  }
+  return counted;
+}
+
 let lifted = false, frozen = 0, slowed = 0; // s left of a crash's stop and slow motion
 let last = performance.now();
 let owed = 0;
@@ -816,7 +889,7 @@ function frame(now: number): void {
   if (panelOpen() || hidden) return;
   if (replay.isOpen) {
     replay.frame(real);
-    if (replay.isOpen) sound.air(0, 0);
+    if (replay.isOpen) sound.follow(replay.sim, scene.high ? 'cliff' : replay.sim.hard ? 'floor' : 'bed', replay.passed, replay.rate, true);
     return;
   }
   if (save.floor && playing) {
@@ -856,21 +929,24 @@ function frame(now: number): void {
     sim.step(told);
     scene.trace(sim);
     let down = false;
-    for (const e of sim.events.splice(0)) {
+    const events = sim.events.splice(0);
+    tricked = events.some((e) => e.type === 'land' && !!e.trick);
+    for (const e of events) {
       handle(e);
       down ||= e.type === 'touch';
     }
     if (down && !sim.ragdoll) tape.cut(sim, save.cliff);
   }
-  sound.air(Math.abs(sim.spinRate), Math.abs(sim.vy));
+  sound.follow(sim, save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed', passed, real ? passed / real : 1);
+  if (playing && !school.watching) anticipate();
   if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
   scene.draw(sim, passed, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + (sim.hard ? 62 : 50), innerHeight - 90)}px`;
   if (playing) { if (!school.watching) showMoves(); showJump(); }
-  const text = save.floor ? points(pass.total) : sim.height.toFixed(1);
+  const text = save.floor ? points(count(pass.total, now)) : sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }
 requestAnimationFrame(frame);
 
 // Lets automated checks read the running game during development only.
-if (import.meta.env.DEV) Object.assign(window, { __flip: { tape, replay, get sim() { return sim; }, scene, save, input } });
+if (import.meta.env.DEV) Object.assign(window, { __flip: { sound, tape, replay, get sim() { return sim; }, scene, save, input } });

@@ -283,6 +283,10 @@ export class Floor extends Trampoline {
     return 1.4 + 1.8 * this.go;
   }
 
+  override get feetDown(): number {
+    return +this.limbs.toeL.on + 2 * +this.limbs.toeR.on;
+  }
+
   /** s until this move meets the floor again. */
   get left(): number {
     return this.phase === 'run' ? RUN - this.at : this.phase === 'link' ? (lastsFor(this.link) - this.at) / this.rate : 9;

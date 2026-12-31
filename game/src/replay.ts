@@ -30,6 +30,12 @@ export class Replay {
     return !!this.play;
   }
 
+  get sim(): Playback['sim'] {
+    return this.play!.sim;
+  }
+  /** s of its own time in the last frame. */
+  passed = 0;
+
   /** How fast it goes now, for the sound of the air. */
   get rate(): number {
     return this.paused || this.dragging ? 0 : this.save.replaySpeed;
@@ -115,6 +121,7 @@ export class Replay {
       if (this.rest > REST && this.save.replayLoop && !this.paused) this.again();
       this.mark();
     }
+    this.passed = passed;
     this.owed += passed;
     while (this.owed >= STEP && !play.over) {
       this.owed -= STEP;

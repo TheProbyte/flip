@@ -25,6 +25,7 @@ export interface Save {
   bed: string;
   looks: string[]; // earned and announced
   sound: boolean;
+  music: boolean;
   vibration: boolean;
   glow: boolean;
   guides: boolean; // say what each swipe was, until it is known
@@ -51,7 +52,7 @@ export interface Save {
 export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
+  sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });

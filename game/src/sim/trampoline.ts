@@ -326,6 +326,16 @@ export class Trampoline {
     return this.facing;
   }
 
+  /** s until it comes down again. */
+  get airLeft(): number {
+    return this.phase === 'air' ? this.timeToBed() : 0;
+  }
+
+  /** Which feet are on the floor, 1 for the left and 2 for the right. The trampoline doesn't say. */
+  get feetDown(): number {
+    return 0;
+  }
+
   /** Too late in the air for anything but getting ready to land. */
   get nearBed(): boolean {
     return this.timeToBed() < 0.3;

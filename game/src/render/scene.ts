@@ -77,6 +77,7 @@ export class Scene {
   private called: { at: number; age: number; call: Timing } | null = null; // where the lights stopped
   private punch = 0; // how far the view has jumped in on a crash
   private cap: { x: number; y: number; vx: number; vy: number; a: number; va: number } | null = null; // the hat, once it has come off
+  private rings: { x: number; force: number; gold: boolean; age: number }[] = [];
   private sparks: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -168,6 +169,8 @@ export class Scene {
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
     this.glow += (out.good - this.glow) * ease(dt, 16);
     if (this.called && (this.called.age += dt) > 0.7) this.called = null;
+    for (const q of this.rings) q.age += dt;
+    this.rings = this.rings.filter((q) => q.age < 0.6);
     const flat = sim.surface !== 'feet' && sim.phase === 'bed';
     this.lift += ((flat ? 0.1 : 0.05) - this.lift) * ease(dt, 20);
 
@@ -239,6 +242,7 @@ export class Scene {
     this.petals = [];
     this.cap = this.called = null;
     this.sparks = [];
+    this.rings = [];
     this.punch = this.kick = 0;
     this.riseAt = 9;
     this.cliff.clear();
@@ -663,6 +667,7 @@ export class Scene {
     for (const u of [-0.94, -0.42, 0.42, 0.94]) path(u, -0.8, u, 0.8);
     path(-0.12, 0, 0.12, 0);
     path(0, -0.28, 0, 0.28);
+    this.drawRings();
     // The jumper's shadow, to judge the height by.
     c.globalAlpha = (0.45 / (1 + height * 0.45)) * Math.max(0, 1 - sag * 5);
     c.fillStyle = '#04090f';
@@ -672,6 +677,26 @@ export class Scene {
     c.fill();
     c.globalAlpha = 1;
     c.restore();
+  }
+
+  private drawRings(): void {
+    const { c } = this;
+    for (const q of this.rings) {
+      const t = q.age / 0.6, out = 1 - (1 - t) ** 2.2, wide = 0.08 + (0.35 + 0.75 * q.force) * out, mid = q.x / (BED_R * MAT_U);
+      c.globalAlpha = (1 - t) ** 1.3 * (q.gold ? 0.95 : 0.4 * q.force);
+      c.strokeStyle = q.gold ? BED.now : BED.mark;
+      c.lineWidth = (q.gold ? 0.06 : 0.04) * (1 - 0.7 * t);
+      c.beginPath();
+      let on = false; // it runs off the edge of the mat
+      for (let i = 0; i <= 40; i++) {
+        const a = (i / 40) * Math.PI * 2, u = mid + Math.cos(a) * wide, v = Math.sin(a) * wide * 1.5;
+        if (Math.abs(u) > 0.97 || Math.abs(v) > 0.95) { on = false; continue; }
+        c[on ? 'lineTo' : 'moveTo'](this.matX(u, v), this.matY(u, v));
+        on = true;
+      }
+      c.stroke();
+    }
+    c.globalAlpha = 1;
   }
 
   /** The lowest the mat hangs at this point along it, from the near edge to the far one. */
@@ -815,6 +840,12 @@ export class Scene {
       const a = Math.PI * (0.12 + (0.76 * i) / 11), v = 2.6 + (i % 3) * 0.9;
       this.sparks.push({ x: x + Math.cos(a) * 0.3, y: 0.05, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0 });
     }
+  }
+
+  /** A ring runs out over the bed from the feet: gold when it was done right. */
+  ripple(x: number, force: number, gold: boolean): void {
+    this.rings.push({ x, force, gold, age: 0 });
+    if (this.rings.length > 6) this.rings.shift();
   }
 
   /** A bad landing: the view jumps in and shakes, and the hat goes flying. */

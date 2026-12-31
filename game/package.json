@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "demos": "bash tests/demos.sh",
     "tumble": "vite-node tools/tumble.ts",
-    "tricks": "vite-node tools/offaxis.ts"
+    "tricks": "vite-node tools/offaxis.ts",
+    "sounds": "vite-node tools/sound/render.ts"
   },
   "devDependencies": {
     "@fontsource-variable/gabarito": "^6.0.0",

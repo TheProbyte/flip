@@ -1,142 +1,207 @@
-/** All sound is made here in code: a soft bed thump, a note per bounce, and wind while spinning. */
-const SCALE = [0, 2, 4, 7, 9];
+import { Foley, type Place } from './sound/foley';
+import { fetchSounds, Mixer } from './sound/mixer';
+import { Music } from './sound/music';
+import type { Trampoline } from './sim/trampoline';
 
+const LOUD = 0.95, MUSIC = 0.8, FAR = 1;
+/** A touch higher or lower each time, as nothing real ever sounds the same twice. */
+const about = (rate: number, by = 0.05) => rate * (1 - by + Math.random() * by * 2);
+
+/** Everything there is to hear. The recordings are made by `npm run sounds`; this says when each is played, and how. */
 export class Sound {
-  private ctx: AudioContext | null = null;
-  private out!: GainNode;
-  private wind!: GainNode;
-  private windTone!: BiquadFilterNode;
-  private noise!: AudioBuffer;
-  enabled = true;
+  private mix: Mixer | null = null;
+  private music!: Music;
+  private foley: Foley | null = null;
+  private on = true;
+  private tuneful = true;
+  private away = false; // a sheet is over the game
+  private hard = false;
+  private slow = 1;
+  private jump = { time: 0, flips: 0, left: 0 };
+
+  constructor() {
+    if (typeof OfflineAudioContext !== 'undefined') void fetchSounds().catch(() => {});
+  }
 
   /** Browsers only allow audio after a touch, so call this from one. */
   unlock(): void {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended' && this.enabled) void this.ctx.resume();
+    if (this.mix) {
+      if (this.mix.ctx.state === 'suspended' && !document.hidden) void this.mix.ctx.resume();
       return;
     }
     if (typeof AudioContext === 'undefined') return;
-    const ctx = (this.ctx = new AudioContext());
-    this.out = ctx.createGain();
-    this.out.gain.value = this.enabled ? 0.55 : 0;
-    this.out.connect(ctx.destination);
-    const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    this.noise = noise;
-    const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    src.loop = true;
-    this.windTone = ctx.createBiquadFilter();
-    this.windTone.type = 'bandpass';
-    this.windTone.Q.value = 0.8;
-    this.wind = ctx.createGain();
-    this.wind.gain.value = 0;
-    src.connect(this.windTone).connect(this.wind).connect(this.out);
-    src.start();
+    const mix = (this.mix = new Mixer(() => {
+      this.foley = new Foley(mix);
+      this.music.start();
+    }));
+    this.music = new Music(mix);
+    this.levels(0.01);
   }
 
-  setEnabled(on: boolean): void {
-    this.enabled = on;
-    if (this.ctx) this.out.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.05);
+  setEnabled(on: boolean, music: boolean): void {
+    if (on === this.on && music === this.tuneful) return;
+    [this.on, this.tuneful] = [on, music];
+    this.levels(0.05);
   }
 
+  /** The app is out of sight. */
   pause(paused: boolean): void {
-    if (this.ctx) void (paused ? this.ctx.suspend() : this.ctx.resume());
+    if (this.mix) void (paused || !this.on ? this.mix.ctx.suspend() : this.mix.ctx.resume());
   }
 
-  /** Air rushing past: louder with spin and speed. */
-  air(spin: number, speed: number): void {
-    if (!this.ctx) return;
-    const v = Math.min(1, spin / 9 + speed / 40);
-    this.wind.gain.setTargetAtTime(v * v * 0.16, this.ctx.currentTime, 0.06);
-    this.windTone.frequency.setTargetAtTime(280 + v * 900, this.ctx.currentTime, 0.06);
+  /** With a sheet over the game only the music goes on, as if from the next room. */
+  behind(away: boolean): void {
+    if (away === this.away) return;
+    this.away = away;
+    this.mix?.close(away ? 700 : 20000, 0.12);
+    this.levels(0.12);
   }
 
-  thump(strength: number): void {
-    this.tone(120, 46, 0.28, 0.25 + strength * 0.35, 'sine');
+  private levels(slowly: number): void {
+    const { mix, on, away } = this;
+    if (!mix) return;
+    if (on && !document.hidden) void mix.ctx.resume();
+    mix.level(on ? LOUD : 0, slowly);
+    mix.level(this.tuneful ? MUSIC * (away ? 0.7 : 1) : 0, slowly, 'music');
+    mix.level(away ? 0 : 1, slowly, 'world');
+    mix.level(FAR * (away ? 0.5 : 1), slowly, 'far');
   }
 
-  /** Higher bounces play higher notes, always in key. */
-  note(height: number, soft: boolean): void {
-    const step = Math.min(14, Math.floor(height * 0.9));
-    const semis = SCALE[step % 5] + 12 * Math.floor(step / 5);
-    const f = 196 * 2 ** (semis / 12);
-    this.tone(f, f, soft ? 0.7 : 1.3, 0.15, 'triangle');
-    if (!soft) this.tone(f * 2, f * 2, 0.9, 0.045, 'sine', 0.07);
-  }
-
-  /** A clear bell for a perfect release, stepping up the scale with each one in a row. */
-  perfect(row: number): void {
-    const step = Math.min(row + 3, 14);
-    const f = 392 * 2 ** ((SCALE[step % 5] + 12 * Math.floor(step / 5) - 12) / 12);
-    this.tone(f, f, 0.9, 0.16, 'sine');
-    this.tone(f * 1.5, f * 1.5, 0.7, 0.07, 'sine', 0.05);
-  }
-
-  /** A leg snapping out. */
-  kick(): void {
-    this.tone(520, 170, 0.1, 0.1, 'triangle');
-  }
-
-  /** A slap, a boom under it, and the springs complaining. */
-  crash(force: number): void {
-    this.slap(0.09 + 0.05 * force, 2600, 0.55 + 0.4 * force);
-    this.slap(0.4, 420, 0.5 * force);
-    this.tone(150, 30, 0.55 + 0.25 * force, 0.5 + 0.3 * force, 'sine');
-    this.tone(210, 58, 0.22, 0.25, 'triangle');
-    for (let i = 0; i < 2 + Math.round(4 * force); i++) {
-      const f = 330 + ((i * 197) % 260);
-      this.tone(f, f * (i % 2 ? 1.5 : 0.62), 0.16, 0.05 * (1 - i / 8), 'triangle', 0.09 + i * 0.075);
+  /** Every frame: `dt` s of the body's time went by, at `pace` times the usual. `watched` when it is a replay. */
+  follow(sim: Trampoline, place: Place, dt: number, pace: number, watched = false): void {
+    const { mix, foley, jump } = this;
+    if (!mix || !foley) return;
+    this.hard = sim.hard;
+    this.slow = 0.62 + 0.38 * pace;
+    foley.follow(sim, dt, pace);
+    foley.around(place, Math.max(0, sim.y), dt / (pace || 1));
+    this.music.height(Math.min(1, sim.height / 11));
+    if (sim.phase !== 'air') { jump.time = 0; return; }
+    const left = sim.airLeft;
+    if (!jump.time) {
+      jump.time = left + sim.airTime;
+      if (!watched) this.music.leave(jump.time);
     }
+    if (!watched && dt > 0) this.music.fly(1 - left / jump.time, 0.034 / jump.time, jump.time, pace);
+  }
+  /** Time jumped, as when a replay goes back to its start. */
+  cut(): void {
+    this.foley?.cut();
+    this.jump.time = 0;
   }
 
-  /** Into the water: a deep plunge and bubbles, or a slap like a door. */
-  splash(kind: 'column' | 'plain' | 'sheet', force: number): void {
-    if (kind === 'sheet') {
-      this.slap(0.12, 3800, 0.95);
-      this.slap(0.5, 1300, 0.5 + 0.3 * force);
-      this.tone(170, 40, 0.3, 0.5, 'sine');
-      return;
-    }
-    this.tone(260, 38, 0.5, 0.55, 'sine');
-    this.slap(kind === 'column' ? 1.3 : 0.9, 1700, 0.5);
-    this.slap(0.3, 500, 0.6);
-    for (let i = 0; i < 7; i++) this.tone(240 + ((i * 137) % 260), 520 + ((i * 211) % 400), 0.09, 0.05, 'sine', 0.35 + i * 0.09);
+  /** How many tricks there have been in a row. */
+  set run(n: number) {
+    if (this.mix) this.music.heat = Math.min(1, n / 7);
   }
 
-  /** Down again, softer. */
+  /** Down on it, 0..1 hard, standing or not. */
+  touch(strength: number, trick = false, watched = false): void {
+    const s = this.slow;
+    this.mix?.play(this.hard ? 'floorIn' : 'bedIn', { gain: 0.4 + 0.75 * strength, rate: about((1.12 - 0.2 * strength) * s), wet: 0.1 });
+    if (this.hard || strength < 0.25) { if (!watched) this.tone(strength, trick); return; }
+    this.mix?.play('bedDown', { gain: 0.3 + 0.9 * strength, rate: about((1.1 - 0.15 * strength) * s), after: 0.03, wet: 0.05 });
+    if (!watched) this.tone(strength, trick);
+  }
+  private tone(strength: number, trick: boolean): void {
+    if (this.mix) this.music.land(strength, trick);
+  }
+
+  /** Off it again. `drive`: 0..1 how well the moment was met. */
+  launch(height: number, drive: number): void {
+    const v = Math.min(1, height / 8);
+    this.mix?.play(this.hard ? 'floorOut' : 'bedOut', { gain: 0.35 + 0.55 * v + 0.3 * drive, rate: about((0.86 + 0.26 * v) * this.slow, 0.03), wet: 0.12 });
+  }
+
+  /** `in` s from now is the moment to let go: a swell that ends just there. */
+  swell(when: number): void {
+    const from = 0.55 - when;
+    if (this.mix && this.tuneful && from < 0.4) this.music.note('back', 74, { from: Math.max(0, from), after: Math.max(0, -from), gain: 0.55, wet: 0.2 });
+  }
+
+  /** Let go: a bell when it was perfect, less when it was not. */
+  timing(call: string, row: number): void {
+    if (!this.mix) return;
+    if (call === 'perfect') {
+      this.music.perfect(row);
+      this.mix.play('spark', { gain: 0.6 + 0.08 * Math.min(6, row), bus: 'near' });
+    } else if (call === 'good') this.music.note('mallet', 74, { gain: 0.5, bus: 'near' });
+    else this.mix.play('tap', { gain: 0.5, rate: 0.7, bus: 'near' });
+  }
+
+  /** Landed. `size`: how much of a trick it was, in flips. `grade`: 0..1. */
+  trick(run: number, size: number, grade: number): void {
+    if (!this.mix) return;
+    this.run = run;
+    this.music.trick(run, size, grade);
+    if (grade === 1) this.mix.play('slam', { gain: 0.5 + 0.12 * Math.min(4, size), rate: 0.8, wet: 0.16 }); // stomped
+  }
+  /** A move on the way, hands down. */
+  step(run: number): void {
+    if (this.mix) this.music.step(run);
+  }
+  bell(row: number): void {
+    if (this.mix) this.music.perfect(row);
+  }
+  /** Tricks are over, and it was more than one. */
+  cheer(): void {
+    if (this.mix) this.music.cheer();
+  }
+  ended(): void {
+    this.run = 0;
+  }
+
+  /** A hand or a body on the floor again. */
   slam(force: number): void {
-    this.slap(0.08, 1500, 0.3 + 0.4 * force);
-    this.tone(120, 34, 0.35, 0.25 + 0.3 * force, 'sine');
+    if (this.hard && force <= 0.1) this.mix?.play('hand', { rate: about(this.slow), pan: Math.random() * 0.3 - 0.15 });
+    else this.mix?.play('slam', { gain: 0.35 + 0.85 * force, rate: about(this.slow) });
   }
 
-  private slap(len: number, cut: number, vol: number): void {
-    if (!this.ctx || !this.enabled) return;
-    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), low = this.ctx.createBiquadFilter();
-    s.buffer = this.noise;
-    low.type = 'lowpass';
-    low.frequency.setValueAtTime(cut, t);
-    low.frequency.exponentialRampToValueAtTime(cut / 5, t + len);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-    s.connect(low).connect(g).connect(this.out);
-    s.start(t, Math.random());
-    s.stop(t + len + 0.02);
+  kick(): void {
+    this.mix?.play('kick', { rate: about(this.slow) });
   }
 
-  private tone(from: number, to: number, len: number, vol: number, type: OscillatorType, delay = 0): void {
-    if (!this.ctx || !this.enabled) return;
-    const t = this.ctx.currentTime + delay;
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(from, t);
-    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + len * 0.6);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-    o.connect(g).connect(this.out);
-    o.start(t);
-    o.stop(t + len + 0.05);
+  /** The worst of it, then ears ringing while time stands still. */
+  crash(force: number, watched = false): void {
+    const { mix } = this;
+    if (!mix) return;
+    mix.play('crash', { gain: 0.55 + 0.55 * force, rate: about((1.08 - 0.16 * force) * this.slow), wet: 0.22, bus: 'near' });
+    if (watched) return;
+    this.run = 0;
+    this.music.fall();
+    mix.close(420, 0.03, 0.04);
+    mix.close(20000, 0.35, 0.25 + 0.4 * force);
+    if (this.tuneful) mix.duck('music', 0.12, 0.7 + 0.5 * force, 0.8, MUSIC);
+  }
+
+  splash(kind: 'column' | 'plain' | 'sheet', force: number): void {
+    const { mix } = this;
+    if (!mix) return;
+    mix.play(kind === 'sheet' ? 'slap' : kind === 'column' ? 'slit' : 'plunge', { gain: 0.7 + 0.4 * force, rate: about(this.slow, 0.03), bus: 'near', wet: 0.2 });
+  }
+
+  /** Into the foam. */
+  foam(force: number): void {
+    this.mix?.play('foam', { gain: 0.6 + 0.5 * force, rate: about(this.slow, 0.03), wet: 0.1 });
+  }
+
+  /** On the launch pad, `when` s before taking off. */
+  send(when: number): void {
+    this.mix?.play('riser', { from: Math.max(0, 1.5 - when), bus: this.tuneful ? 'music' : 'world', gain: 1.2, wet: 0.2 });
+  }
+
+  /** Buttons and the like. */
+  tap(up = 0): void {
+    this.mix?.play('tap', { rate: about(1 + 0.18 * up, 0.02), bus: 'near', wet: 0.03 });
+  }
+  paper(up: boolean): void {
+    this.mix?.play('paper', { rate: up ? 1.08 : 0.86, gain: up ? 1 : 0.8, bus: 'near', wet: 0.05 });
+  }
+  tick(rate = 1): void {
+    this.mix?.play('tick', { rate, bus: 'near', wet: 0.03 });
+  }
+  /** Something new in the book. */
+  gift(): void {
+    if (this.mix) [81, 86, 90].forEach((n, i) => this.music.note('bell', n, { after: 0.9 + i * 0.11, gain: 0.4, bus: 'near', wet: 0.5 }));
   }
 }

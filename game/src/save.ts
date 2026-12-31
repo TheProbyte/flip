@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 13;
+const VERSION = 14;
 
 export interface Save {
   version: number;
@@ -147,6 +147,9 @@ export function upgrade(old: Save): Save {
     const hair = (f: Fit): Fit => ((f.hair as string) === 'crop' ? { ...f, hair: 'curltop' } : f);
     old.fit = hair(old.fit);
     old.closet = old.closet.map(hair);
+  }
+  if (old.version === 12 || old.version === 13) { // tricks could pay over and over, and that count makes the combos harder
+    old.lines = Math.min(old.lines, Object.values(old.asks).reduce((a, q) => a + q.n, 0));
   }
   return { ...old, version: VERSION };
 }

@@ -77,8 +77,21 @@ export function progress(ask: string[], combo: string[]): number {
 export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 3 ? 2 : 1);
 
 export const MIXED = 5;
-/** Points for the tricks since the last reward: the ask, worth more the longer it is, or simply enough different ones. */
-export function reward(ask: Ask, run: string[]): { points: number; asked: boolean } | null {
+export interface Won { points: number; asked: boolean }
+/** Points for the ask, worth more the longer it is, or simply for enough different tricks among the `fresh` ones: those nothing has been paid for yet. */
+export function reward(ask: Ask, run: string[], fresh = run): Won | null {
   if (progress(ask.tricks, run) === ask.tricks.length) return { points: worth(ask.tricks), asked: true };
-  return new Set(run).size >= MIXED ? { points: 2, asked: false } : null;
+  return new Set(fresh).size >= MIXED ? { points: 2, asked: false } : null;
+}
+/** Pays for a combo as it grows, and for each trick in it once. */
+export class Tally {
+  asked = 0; // where in the combo the ask starts
+  private paid = 0;
+
+  pay(ask: Ask, combo: string[]): Won | null {
+    const won = reward(ask, combo.slice(this.asked), combo.slice(this.paid));
+    if (won) this.paid = combo.length; // a mix leaves the ask as far along as it was
+    if (won?.asked) this.asked = combo.length;
+    return won;
+  }
 }

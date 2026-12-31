@@ -1,6 +1,6 @@
 import './style.css';
 import { Sound } from './audio';
-import { makeAsk, progress, reward, type Ask, type Place } from './asks';
+import { makeAsk, progress, reward, Tally, type Ask, type Place } from './asks';
 import { Book, lineText } from './book';
 import { advice, Guide, StepRow, twoThumbs } from './guide';
 import { feel, FEELS } from './haptics';
@@ -44,10 +44,10 @@ const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), fan = $('#fan'), 
 let playing = false;
 let combo: string[] = [];
 /** How much of the run has already been paid for: by landing the combo asked for, and by anything. */
-let askFrom = 0, paidFrom = 0;
+let tally = new Tally();
 function newRun(): void {
   combo = [];
-  askFrom = paidFrom = 0;
+  tally = new Tally();
 }
 let hidden = false;
 let timingShown = -1e9;
@@ -236,7 +236,7 @@ function showHint(): void {
   const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
   const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
-  const ask = theAsk(), done = progress(ask.tricks, combo.slice(askFrom)), gift = nextGift(save);
+  const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save);
   const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
     && (save.floor ? save.floorLessons >= GUIDED : save.lessons >= 4);
   hint.classList.toggle('line', line);
@@ -358,11 +358,9 @@ function checkLooks(): void {
 
 /** Did that finish a combo? Then it pays, the next one is already up, and there may be something new to wear. Says what to tell the player. */
 function checkCombo(run = combo): string {
-  const ask = theAsk(), won = reward(ask, run === combo ? combo.slice(askFrom) : run) ?? (run === combo ? reward({ n: 0, tricks: [''] }, combo.slice(paidFrom)) : null);
+  const ask = theAsk(), won = run === combo ? tally.pay(ask, combo) : reward(ask, run);
   if (!won) return '';
-  paidFrom = combo.length;
   if (won.asked) {
-    askFrom = combo.length;
     askSeen = putAway = 0;
     save.asks[place] = makeAsk(place, ask.n + 1, save);
   }

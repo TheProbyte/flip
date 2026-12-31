@@ -1,3 +1,4 @@
+Fixed: something could unlock on nearly every trick. Five different tricks in a row now pay once, then the count starts again. You keep everything you have
 Patterns on clothes are redrawn. They wrap round the body and turn with it, and should no longer slow the game down
 New hair: nearly every style is redrawn, with new ones like curtains, wolf cut, locs, cornrows and space buns. Long hair streams behind you in flips
 Tidied up hats, costumes, faces, trampolines, trails and places. The weakest ones are changed or gone

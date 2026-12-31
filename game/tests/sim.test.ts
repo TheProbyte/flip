@@ -4,7 +4,7 @@ import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
 import { BEDS, costOf, earn, freshFit, GIFTS, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
 import { HAIR } from '../src/render/hair';
-import { DIVES, makeAsk, PASSES, progress, reward } from '../src/asks';
+import { DIVES, makeAsk, PASSES, progress, reward, Tally } from '../src/asks';
 import { BOOK, ENTRIES } from '../src/sim/book';
 import { Demo, type Script } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
@@ -1037,6 +1037,23 @@ describe('looks', () => {
       expect(PASSES.map((p) => p.slice(1))).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);
       expect(DIVES).toContain(makeAsk('cliff', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 0 }).tricks[0]);
     }
+  });
+  it('pays for each trick once, however long the combo gets', () => {
+    const ask = { n: 0, tricks: ['Rudi', 'Rudi'] }, tally = new Tally(), combo: string[] = [], paid: number[] = [];
+    for (let i = 1; i <= 20; i++) {
+      combo.push(`trick ${i}`);
+      if (tally.pay(ask, combo)) paid.push(i);
+    }
+    expect(paid).toEqual([5, 10, 15, 20]);
+    combo.push('Rudi', 'Rudi');
+    expect(tally.pay(ask, combo)).toEqual({ points: 1, asked: true });
+    combo.push('Rudi');
+    expect(tally.pay(ask, combo)).toBeNull();
+  });
+  it('sets right a count that ran away', () => {
+    const asks = { bed: { n: 9, tricks: ['Full', 'Rudi'] }, cliff: { n: 2, tricks: ['Classic'] } };
+    expect(upgrade({ ...fresh(), version: 13, lines: 400, asks } as never).lines).toBe(11);
+    expect(upgrade({ ...fresh(), version: 13, lines: 5, asks, gifts: ['set:frog'] } as never)).toMatchObject({ lines: 5, gifts: ['set:frog'] });
   });
   it('a surprise only uses what the player owns', () => {
     const s = upgrade({ version: 6, tricks: {}, best: 0, lines: 0, looks: [], combo: [], closet: [] } as never);

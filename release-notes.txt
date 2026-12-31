@@ -1,5 +1,5 @@
-Twisting on the way down no longer opens the trick names: high up, your thumb belongs to the jump you are in
-Flick any time on the way down to pick your next trick early. It says what is next
-More time to pick: a swipe still counts until the trampoline is nearly at its lowest
-Hold early after a flip and you stay open and ready, instead of tucking too far
-A big swipe for the next trick no longer changes the flip you are still in
+New place: the spring floor. Tap the new button at the top to run, tumble and trick along it
+On the floor, let go at the lights with no swipe for a roundoff or handspring. They build speed, and speed makes the next flip higher
+Swipe for flips and tricks just like on the trampoline, and chain them. Keep your thumb off as you land to stick the pass
+Going from a layout into a tuck or pike is drawn in smoothly now instead of snapping shut
+Every flip count has a name: sextuple, septuple, octuple, nonuple, decuple and on

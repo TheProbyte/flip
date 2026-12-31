@@ -79,6 +79,8 @@ const PASSES: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Swipe left off the run to throw it backwards: up is a gainer, down is a cork', done: (e) => e.type === 'land' && /gainer|cork/i.test(e.trick) },
 ];
 
+fade.onanimationend = () => { fade.width = fade.height = 0; };
+
 type Place = 'bed' | 'cliff' | 'floor';
 let place: Place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed';
 /** To the trampoline, the cliff at the end of the meadow or the spring floor. */
@@ -605,8 +607,8 @@ function showFan(): void {
   // The trick being practised, and otherwise only what the lessons have got to.
   const { t } = lesson?.entry ?? { t: null }, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
   const known = (name: string) => (save.used[`pick ${name}`] ?? 0) >= 4;
-  const upTo = [CORKS + 1, 1, CORKS];
-  const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : save.lessons >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
+  const upTo = save.floor ? [4, 1, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
+  const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : far >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
   const state = names.some(Boolean) ? `${names}|${all!.now}` : '';
   if (state === fanWas) return;
   if (state && !fanWas) fan.style.transform = `translate(${Math.max(142, Math.min(innerWidth - 142, from!.x))}px, ${Math.max(300, from!.y)}px)`;

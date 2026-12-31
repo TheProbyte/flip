@@ -124,8 +124,9 @@ Each step ends in an APK you can install.
 17. **0.17 Replay, and a steadier body (published).** The last trick, combo, dive or crash can be watched again at any speed and scrubbed through. Limbs, shading, soles and headphones turn without popping.
 18. **0.18 Real corks and B-twists (published).** Moves can follow a path of their own through the air instead of one tipped axis. Kicked throws swing a leg from the bed. Hints fade once a move is known.
 19. **0.19 Pick on the way down (published).** The swipe on the way down chooses the throw, the body comes down on the leg it leaves from, and letting go at the lights times it. A swipe on the bed still flips, off both feet.
-20. **0.20 Time to pick (built).** From playing 0.19: a thumb high up is only ever about this jump, so twisting opens no names. A quick flick picks the next trick at any point on the way down, and a swipe counts until the bed is nearly at its lowest.
-21. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
+20. **0.20 Time to pick (published).** From playing 0.19: a thumb high up is only ever about this jump, so twisting opens no names. A quick flick picks the next trick at any point on the way down, and a swipe counts until the bed is nearly at its lowest.
+21. **0.21 Spring floor (built).** A third place, started from the idea of tumbling and tricking on a sprung floor: `Floor` extends the trampoline's sim. A run-up, then no swipe is a roundoff or handspring that builds speed, a swipe is any flip or throw, speed gives height, and landing with no thumb down sticks the pass. Also: easing into the tuck, and names for every count of flips past quint.
+22. **1.0 Finish.** Sound, vibration, first-play teaching, battery and older-phone pass, settings (reduced motion, left/right swap).
 12. **1.x Swing mode**, then **parkour rooftops**, if the trampoline is still fun and you want more.
 
 **Checked at every step:** automated physics tests (spin is conserved, known inputs give known tricks, same result at any frame rate), screenshots at several phone sizes, and a device test on GitHub that installs the app on an Android emulator, plays it, and updates it from version 1 to 2 through the button. **How it feels and how smooth it is on a real phone still need you.**

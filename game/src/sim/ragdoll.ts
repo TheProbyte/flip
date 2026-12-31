@@ -81,7 +81,7 @@ export class Ragdoll {
         // The mat runs out of give, sooner near the frame.
         if (this.hard) { // a sprung floor gives a hand's width, throws back a little and grips
           ay += 7000 * depth;
-          vy *= vy < 0 ? 0.82 : vy > 1.6 * (1 + this.force) * dt ? 0.9 : 1;
+          vy *= vy < 0 ? 0.82 : vy > 0.9 * (1 + this.force) * dt ? 0.86 : 1;
           vx *= 0.955;
           q.x = p.x;
           q.y = p.y;
@@ -126,9 +126,9 @@ export class Ragdoll {
   /** Leaving the bed the first time, it is thrown up at least a little and goes over once more the way it was turning. */
   private tumble(dt: number): void {
     this.thrown = true;
-    const { x, y } = this.joints.pelvis, by = this.way * (2.5 + 3.5 * this.force) * dt;
+    const { x, y } = this.joints.pelvis, by = this.way * (this.hard ? 0.55 : 1) * (2.5 + 3.5 * this.force) * dt;
     const toss = this.way * (this.hard ? 0.4 : 1) * (0.5 + 1.1 * this.force) * dt; // and across the bed
-    const lift = Math.max(0, (this.hard ? 0.55 : 1) * (2.4 + 2.2 * this.force) - this.velocityY(dt)) * dt;
+    const lift = Math.max(0, (this.hard ? 0.26 : 1) * (2.4 + 2.2 * this.force) - this.velocityY(dt)) * dt;
     for (const k of JOINTS) {
       this.prev[k].y -= lift;
       this.prev[k].x -= toss;

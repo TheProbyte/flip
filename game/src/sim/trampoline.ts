@@ -1333,9 +1333,24 @@ export class Trampoline {
     const before = this.bedPhase;
     this.bedPhase += STEP / this.bedTime;
     if (before < 0.5 && this.bedPhase >= 0.5) this.events.push({ type: 'lowest', loading: this.loading });
+    this.vOut += (vOut - this.vOut) * (1 - Math.exp(-22 * STEP)); // the swing changes the jump, not the bed's shape at once
+    this.onBed(vOut, input);
+    if (this.kicking && !this.heeled && Math.min(this.joints.ankleL.y, this.joints.toeL.y) + this.sag < 0.06) {
+      this.heeled = true;
+      this.events.push({ type: 'touch', speed: 7 });
+    }
+    if (this.bedPhase >= 1) {
+      this.y += vOut * (this.bedPhase - 1) * this.bedTime; // the part of this step already in the air
+      this.joints = this.place();
+      this.launch(vOut, input);
+    }
+  }
+
+  /** What the body does while it is down. */
+  protected onBed(vOut: number, input: Controls): void {
+    const T = this.tuning;
     // The dip leaves and returns at the speeds of the fall and the jump, so nothing jolts at either end.
     const p = Math.min(1, this.bedPhase), q = p * (1 - p);
-    this.vOut += (vOut - this.vOut) * (1 - Math.exp(-22 * STEP)); // the swing changes the jump, not the bed's shape at once
     const speed = (v: number) => v * this.bedTime * this.give;
     const middle = speed((this.vDip + this.vOut) / 2), depth = Math.max(this.bedDepth, middle / 7.5);
     this.sag = (speed(this.vDip) * (1 - p) + speed(this.vOut) * p) * q + (16 * depth - 4 * middle) * q * q;
@@ -1390,18 +1405,14 @@ export class Trampoline {
     this.onPathVel = this.tiltVel = this.turnedVel = 0;
     this.taps = input.taps ?? 0; // on the bed it means sideways, not a kick
     this.x += this.slide() * STEP;
+    this.rest();
+    this.joints = this.place();
+  }
+
+  /** On the bed the lowest part of the body rides the dip. */
+  protected rest(): void {
     this.y = 0;
     this.y = -lowest(this.place()) - this.sag;
-    this.joints = this.place();
-    if (this.kicking && !this.heeled && Math.min(this.joints.ankleL.y, this.joints.toeL.y) + this.sag < 0.06) {
-      this.heeled = true;
-      this.events.push({ type: 'touch', speed: 7 });
-    }
-    if (this.bedPhase >= 1) {
-      this.y += vOut * (this.bedPhase - 1) * this.bedTime; // the part of this step already in the air
-      this.joints = this.place();
-      this.launch(vOut, input);
-    }
   }
 
   /** m/s along while the feet are down. */

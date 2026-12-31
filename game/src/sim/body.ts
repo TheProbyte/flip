@@ -114,7 +114,7 @@ export type Joints = Record<JointName, Vec>;
 
 type P = [up: number, fwd: number];
 interface Limbs { knee: P; ankle: P; toe: P; elbow: P; hand: P }
-interface Shape {
+export interface Shape {
   pelvis: P; neck: P; head: P; left: Limbs; right: Limbs;
   comUp: number;
   comFwd: number;
@@ -295,6 +295,38 @@ export function placeJoints(s: Shape, x: number, y: number, angle: number, twist
     kneeR: leg(s.right.knee, 1), ankleR: leg(s.right.ankle, 1), toeR: leg(s.right.toe, 1),
     elbowR: arm(s.right.elbow, 0.27, 1), handR: arm(s.right.hand, 0.5, 1),
   };
+}
+
+/** Where the legs and the arms join the body, and which way is up it and out of its front. */
+export function sockets(s: Shape, x: number, y: number, angle: number, twist: number, axis: Axis = LEVEL): Record<'L' | 'R', { hip: V3; shoulder: V3 }> & { up: V3; front: V3 } {
+  const ct = Math.cos(twist), st = Math.sin(twist), turn = tumbler(angle, axis);
+  const put = (p: P, side: number): V3 => {
+    const fwd = p[1] - s.comFwd, v = turn([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st]);
+    return [x + v[0], y + v[1], v[2]];
+  };
+  const at = (side: number) => ({ hip: put(s.pelvis, side * HIP_HALF), shoulder: put(s.neck, side * SHOULDER_HALF) });
+  return { L: at(-1), R: at(1), up: turn([0, 1, 0]), front: turn([ct, 0, -st]) };
+}
+
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/**
+ * Bends a limb at its middle joint so that its end gets to `to`, or near it. `soft` (0..1) keeps it from ever locking out
+ * straight. Knees bend to the front of the body it hangs from and elbows to the back.
+ */
+export function reach(from: V3, middle: Vec, end: Vec, to: V3, body: { up: V3; front: V3 }, knee: boolean, soft: number): { middle: Vec; end: Vec } {
+  const m: V3 = [middle.x - from[0], middle.y - from[1], (middle.z ?? 0) - from[2]], e: V3 = [end.x - middle.x, end.y - middle.y, (end.z ?? 0) - (middle.z ?? 0)];
+  const a = Math.hypot(...m), b = Math.hypot(...e), d: V3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], far = Math.hypot(...d) || 1e-6;
+  const full = (a + b) * 0.9995, near = full * (1 - 0.05 * soft), room = full - near;
+  const long = Math.max(Math.abs(a - b) + 0.01, far < near || !room ? Math.min(full, far) : near + room * (1 - Math.exp((near - far) / room)));
+  const way = d.map((v) => v / far) as V3, down = (a * a - b * b + long * long) / (2 * long), out = Math.sqrt(Math.max(0, a * a - down * down));
+  const old: V3 = [m[0] + e[0], m[1] + e[1], m[2] + e[2]], along = dot(m, old) / (dot(old, old) || 1e-6), cu = dot(old, body.up), cf = dot(old, body.front), k = (knee ? 0.03 : -0.03) / (Math.hypot(cu, cf) || 1);
+  let side = m.map((v, i) => v - old[i] * along + k * (body.up[i] * cf - body.front[i] * cu)) as V3; // the way it bends now, never undecided
+  const lean = dot(side, way);
+  side = side.map((v, i) => v - way[i] * lean) as V3;
+  const sl = Math.hypot(...side) || 1e-6;
+  const at = (n: 0 | 1 | 2) => from[n] + way[n] * down + (side[n] / sl) * out;
+  return { middle: { x: at(0), y: at(1), z: at(2) }, end: { x: from[0] + way[0] * long, y: from[1] + way[1] * long, z: from[2] + way[2] * long } };
 }
 
 export function lowest(j: Joints): number {

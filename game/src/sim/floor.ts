@@ -1,59 +1,68 @@
-import { JOINTS, lowest, mixPose, pose, type JointName, type Pose } from './body';
-import { along, type Frames } from './moves';
+import { lowest, placeJoints, pose, reach, shapeOf, sockets, STILL, type Joints, type Pose } from './body';
+import { CLIPS } from './clips';
 import { Ragdoll } from './ragdoll';
 import { clamp, COUNT, offUpright, STEP, TAU, Trampoline, type Controls } from './trampoline';
 import type { Tuning } from './tuning';
 
+const smooth = (t: number) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
+
 /** s of run-up from standing. */
 const RUN = 1.5;
-/** m covered by a left and a right step. */
-const STRIDE = 2.1;
+/** m in a left and a right step, by how fast it is run. */
+const strideAt = (v: number) => 0.78 + 0.31 * v;
+const runAt = (t: number) => 0.4 + 3.1 * smooth(t / 0.9);
+/** How much of each stride a foot is on the floor. */
+const duty = (v: number) => clamp(0.62 - 0.075 * v, 0.33, 0.6);
+/** s of the last, longest step, when both feet are off the floor. */
+const HURDLE = 0.25;
+/** Whole strides in the run-up. The left foot comes down at the end. */
+const STRIDES = (() => { let n = 0.5 - duty(runAt(RUN)); for (let t = STEP; t <= RUN - HURDLE; t += STEP) n += (runAt(t) / strideAt(runAt(t))) * STEP; return n; })();
 
 /** The floor plays by the trampoline's numbers, but for how springy it is. */
 export const floorTuning = (t: Tuning): Tuning => ({
   ...t, spin: t.spin * 1.25, bedTime: t.bedTime * 0.62, perfect: t.perfect * 1.5, minHeight: 1, startHeight: 1.6, flipHeight: 1.6, lowHeight: 1.5, maxHeight: 3.9,
 });
 
-/** The hands go down here and come up there, as shares of the move. */
-interface Link { name: string; time: number; hands: [down: number, up: number]; hop: [before: number, after: number]; frames: Frames; twists: boolean }
-const LINKS: Record<'roundoff' | 'handspring', Link> = {
-  // A long lunge off the run: the front leg stays under the hips while the back one kicks over. Hands down sideways, feet
-  // together over the top, then the legs whip down behind.
+type LimbName = 'toeL' | 'toeR' | 'handL' | 'handR';
+const LIMBS: LimbName[] = ['toeL', 'toeR', 'handL', 'handR'];
+type Holds = [limb: LimbName, down: number, up: number][];
+type LinkName = keyof typeof CLIPS;
+/** Moves on the hands. Times are the solver's: the feet push off at `off`, `holds` is what is on the floor when. */
+const LINKS: Record<LinkName, { name: string; off: number; hands: number; holds: Holds; twist: (t: number) => number }> = {
   roundoff: {
-    name: 'Roundoff', time: 0.98, hands: [0.32, 0.56], hop: [0.03, 0.26], twists: true,
-    frames: [
-      [0, pose({ hip: 0.2, knee: 0.4, shoulder: 2.95, elbow: 0.1, spine: 0.04, split: 0.3, look: 0.1, kick: -0.1, point: 0.4 })],
-      [0.14, pose({ hip: 0.22, knee: 0.3, shoulder: 2.9, elbow: 0.08, spine: 0.2, split: 0.72, look: 0.05, kick: -0.24, point: 0.6 })],
-      [0.24, pose({ hip: 0.26, knee: 0.24, shoulder: 2.85, elbow: 0.06, spine: 0.26, split: 1.22, look: -0.1, kick: -0.2, point: 0.8 })],
-      [0.34, pose({ hip: 0.16, knee: 0.1, shoulder: 3.0, elbow: 0.05, spine: 0.14, split: 1.2, look: -0.25, kick: -0.04, point: 1, apart: 0.15, wide: 0.12 })],
-      [0.46, pose({ hip: 0, knee: 0.04, shoulder: 3.1, elbow: 0.04, spine: 0, split: 0.42, look: -0.25, point: 1, apart: 0.28, wide: 0.12 })],
-      [0.56, pose({ hip: 0.08, knee: 0.04, shoulder: 3.1, elbow: 0.05, spine: 0.02, split: 0.04, look: -0.15, point: 1 })],
-      [0.7, pose({ hip: 0.95, knee: 0.08, shoulder: 2.75, elbow: 0.08, spine: 0.36, look: 0.1, point: 0.9 })],
-      [0.84, pose({ hip: 0.92, knee: 0.18, shoulder: 2.35, elbow: 0.1, spine: 0.32, look: 0.2, point: 0.5 })],
-      [1, pose({ hip: 0.34, knee: 0.42, shoulder: 2.1, elbow: 0.15, spine: 0.14, look: 0.2, point: 0.05 })],
-    ],
+    name: 'Roundoff', off: 0.3, hands: 0.38, holds: [['toeL', 0, 0.21], ['toeR', 0.14, 0.37], ['handR', 0.38, 0.57], ['handL', 0.44, 0.65]],
+    twist: (t) => { const u = clamp((t - 0.2) / 0.56, 0, 1); return Math.PI * u * u * u * (u * (6 * u - 15) + 10); },
   },
-  // Sit, throw the arms over, reach back long for the floor, and snap the legs down.
-  handspring: {
-    name: 'Handspring', time: 0.92, hands: [0.42, 0.6], hop: [0.42, 0.26], twists: false,
-    frames: [
-      [0, pose({ hip: 0.62, knee: 0.85, shoulder: 1.6, elbow: 0.1, spine: 0.06, look: 0 })],
-      [0.12, pose({ hip: 0.12, knee: 0.42, shoulder: 2.8, elbow: 0.08, spine: -0.14, look: -0.3, point: 0.6 })],
-      [0.26, pose({ hip: -0.3, knee: 0.22, shoulder: 3.3, elbow: 0.06, spine: -0.34, look: -0.5, point: 1 })],
-      [0.42, pose({ hip: -0.34, knee: 0.42, shoulder: 3.3, elbow: 0.06, spine: -0.34, look: -0.5, point: 1 })],
-      [0.54, pose({ hip: -0.14, knee: 0.18, shoulder: 3.2, elbow: 0.05, spine: -0.12, look: -0.35, point: 1 })],
-      [0.7, pose({ hip: 0.86, knee: 0.08, shoulder: 2.75, elbow: 0.08, spine: 0.34, look: 0.1, point: 0.9 })],
-      [0.84, pose({ hip: 0.9, knee: 0.18, shoulder: 2.35, elbow: 0.1, spine: 0.32, look: 0.2, point: 0.5 })],
-      [1, pose({ hip: 0.34, knee: 0.42, shoulder: 2.1, elbow: 0.15, spine: 0.14, look: 0.2, point: 0.05 })],
-    ],
-  },
+  handspring: { name: 'Handspring', off: 0.28, hands: 0.48, holds: [['toeL', 0, 0.27], ['toeR', 0, 0.27], ['handL', 0.48, 0.67], ['handR', 0.48, 0.67]], twist: () => 0 },
 };
+const FRAME = 0.02; // s between rows
+const lastsFor = (name: LinkName) => (CLIPS[name].length - 3) * FRAME;
+/** What a row of a clip, and everything else the floor moves by itself, is made of. */
+const PARTS = ['x', 'y', 'angle', 'hip', 'knee', 'shoulder', 'elbow', 'spine', 'split', 'kick', 'swing', 'apart', 'point', 'look', 'wide'] as const;
+type Row = number[];
+const rowOf = (x: number, y: number, angle: number, p: Pose): Row => [x, y, angle, p.hip, p.knee, p.shoulder, p.elbow, p.spine, p.split, p.kick, p.swing, p.apart, p.point, p.look, p.wide];
+const poseOf = (r: Row): Pose => Object.fromEntries(PARTS.slice(3).map((k, i) => [k, r[i + 3]])) as unknown as Pose;
+
+/** A clip at any moment, on a smooth curve through its rows. */
+function rowAt(name: LinkName, t: number): Row {
+  const rows = CLIPS[name] as Row[], at = clamp(t / FRAME, 0, rows.length - 2.0001), i = Math.floor(at), u = at - i;
+  const [a, b, c, d] = [rows[i], rows[i + 1], rows[i + 2], rows[Math.min(rows.length - 1, i + 3)]];
+  return PARTS.map((_, k) => (k >= b.length ? 0 : b[k] + 0.5 * u * (c[k] - a[k] + u * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + u * (3 * (b[k] - c[k]) + d[k] - a[k])))));
+}
+
+/** Where the feet are, next to the middle of the body, as a roundoff sets off. */
+const LUNGE = (() => { const r = rowAt('roundoff', 0); return placeJoints(shapeOf(poseOf(r)), 0, r[1], r[2], 0); })();
+
+/** One hand or foot. `gone` once it has been pulled off the floor, `led` while the run says where it goes: `from` there. While `on` it stays where it is on the floor and the limb bends to suit. Otherwise it eases back to the pose. */
+interface Limb { on: boolean; gone: boolean; led: boolean; air: boolean; start: number; to: number; from: number; heel: number; x: number; y: number; off: [x: number, y: number]; vel: [x: number, y: number]; flat: number }
+const limb = (): Limb => ({ on: false, gone: false, led: false, air: false, start: 0, to: 0, from: 0, heel: 0.05, x: 0, y: 0, off: [0, 0], vel: [0, 0], flat: 0 });
+
+/** How high the middle of a body in this shape is when it stands. */
+const standing = (p: Pose) => -lowest(placeJoints(shapeOf(p), 0, 0, 0, 0));
+
 /** Landed it: arms high, then at ease. */
 const SALUTE = pose({ hip: 0.02, knee: 0.06, shoulder: 2.75, elbow: 0.08, spine: -0.08, look: -0.05, wide: 0.55 });
 const EASE = pose({ hip: 0.05, knee: 0.09, shoulder: 0.2, elbow: 0.25, spine: 0.02, look: 0.05, wide: 0.15 });
-/** How far over a move on the hands is: under way within a few hundredths, quickest through the middle, still turning as it lands. */
-const turnedBy = (u: number) => 0.5 * ((u - 0.05 * (1 - Math.exp(-u / 0.05))) / 0.95) + 0.5 * smooth(u);
-const smooth = (t: number) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 
 /**
  * A spring floor to tumble along. Everything travels to the right. Off a run or out of a trick, letting go with no swipe is
@@ -67,12 +76,20 @@ export class Floor extends Trampoline {
   /** Moves so far in this pass. */
   moves = 0;
   private at = 0; // s into standing, running or a move on the hands
-  private ground = 0; // m run, for the legs
+  private ground = 0; // strides still to run, counting up to 0
+  private together = 0; // 0..1 landing the run on both feet, to jump
   private carryOn = false; // tapped: keep going, though no thumb is down now
-  private link: Link = LINKS.roundoff;
-  private from = { pose: { ...EASE }, angle: 0, twist: 0, x: 0 }; // where a move on the hands set off
-  private planted: { joint: JointName; x: number } | null = null;
-  private rolling = 0; // m/s along, during a move on the hands
+  private link: LinkName = 'roundoff';
+  private rate = 0.9; // how fast a clip plays
+  private following = ''; // what the body is following: a clip, the run, or '' when it moves by itself
+  private off: Row = PARTS.map(() => 0); // how far it is from that, which soon goes
+  private offVel: Row = PARTS.map(() => 0);
+  private was: Row | null = null; // last step's x, y, angle and pose, and how fast they change
+  private vel: Row = PARTS.map(() => 0);
+  private extra = 0; // m/s along on top of what is being followed
+  private fromTwist = 0;
+  private limbs: Record<LimbName, Limb> = { toeL: limb(), toeR: limb(), handL: limb(), handR: limb() };
+  private dive: { p: number; y: number; v: number; vx: number } | null = null; // where the knees began to give
   private clean = true;
   private turnTo = 0;
 
@@ -86,8 +103,21 @@ export class Floor extends Trampoline {
     this.phase = 'stand';
     this.at = 9;
     this.pose = { ...EASE };
-    this.vy = this.vx = this.sag = 0;
-    this.stand();
+    this.poseVel = { ...STILL };
+    this.vy = this.vx = this.sag = this.angle = this.angVel = 0;
+    this.settleHere();
+  }
+
+  /** Both feet flat under a body that is not moving. */
+  private settleHere(): void {
+    this.limbs = { toeL: limb(), toeR: limb(), handL: limb(), handR: limb() };
+    this.following = '';
+    this.was = this.dive = null;
+    this.y = 0;
+    this.y = -lowest(this.place());
+    this.joints = this.place();
+    this.hold('toeL', true);
+    this.hold('toeR', true);
   }
 
   override restart(): void {
@@ -96,18 +126,139 @@ export class Floor extends Trampoline {
     this.home();
   }
 
-  /** Feet on the floor, whatever shape the body is in. */
-  private stand(lift = 0, loose = 0): void {
-    this.y = 0;
-    const j = this.place();
-    let low = lowest(j);
-    if (loose) { // between hands and feet no single point decides, so the change from one to the other is never sudden
-      let sum = 0;
-      for (const k of JOINTS) sum += Math.exp((low - j[k].y) * 9);
-      low -= (loose * (Math.log(sum) - 0.7)) / 9;
+  override step(input: Controls): void {
+    if (this.phase === 'air') this.stepLimbs();
+    super.step(input);
+    if (this.ragdoll) return void (this.was = null);
+    const now = rowOf(this.x, this.y, this.angle, this.pose);
+    if (this.was) for (let i = 0; i < now.length; i++) this.vel[i] = (i === 2 ? offUpright(now[i] - this.was[i]) : now[i] - this.was[i]) / STEP;
+    else this.vel.fill(0);
+    this.was = now;
+  }
+
+  // Hands and feet
+
+  /** The pose, with every hand and foot that is holding on kept where it is. */
+  protected override place(): Joints {
+    const j = super.place(), limbs = this.limbs as typeof this.limbs | undefined;
+    if (!limbs || !LIMBS.some((k) => limbs[k].on || limbs[k].off[0] || limbs[k].off[1])) return j;
+    const from = sockets(shapeOf(this.pose), this.x, this.y, this.angle, this.twist + this.turned, this.axis);
+    for (const k of LIMBS) {
+      const l = limbs[k], side = k.endsWith('L') ? 'L' : 'R', at = j[k];
+      if (!l.on && !l.off[0] && !l.off[1]) continue;
+      const x = at.x + l.off[0], y = at.y + l.off[1], z = at.z ?? 0;
+      if (k.startsWith('hand')) {
+        const arm = reach(from[side].shoulder, j[`elbow${side}`], at, [x, y, z], from, false, l.flat);
+        [j[`elbow${side}`], j[k]] = [arm.middle, arm.end];
+        continue;
+      }
+      // The heel stays off the floor, and not straight above the toes.
+      const ankle = j[`ankle${side}`], h = ankle.y - at.y, hip = from[side].hip, up = smooth((Math.hypot(hip[0] - x, hip[1] - y) - 0.82) / 0.12); // on to the toes as the leg runs out
+      const flat = l.led ? l.heel : clamp(h, 0.05, 0.12), high = h + (flat + (0.136 - flat) * up - h) * l.flat;
+      const wide = Math.sqrt(Math.max(0, 0.14 ** 2 - high * high)), spin = this.twist + this.turned;
+      const dx = ankle.x - at.x + (-Math.cos(spin) * wide - ankle.x + at.x) * l.flat, dz = (ankle.z ?? 0) - z + (Math.sin(spin) * wide - (ankle.z ?? 0) + z) * l.flat;
+      const leg = reach(from[side].hip, j[`knee${side}`], ankle, [x + dx, y + high, z + dz], from, true, l.flat);
+      [j[`knee${side}`], j[`ankle${side}`]] = [leg.middle, leg.end];
+      j[k] = { x: leg.end.x - dx, y: leg.end.y - high, z: (leg.end.z ?? 0) - dz };
     }
-    this.y = lift - low;
+    return j;
+  }
+
+  private hold(k: LimbName, on: boolean): void {
+    const l = this.limbs[k];
+    if (on && !l.on && !l.gone) Object.assign(l, { x: this.joints[k].x, y: this.joints[k].y });
+    l.on = on && !l.gone;
+    if (!on) l.gone = false;
+    l.led = false;
+  }
+
+  private letGo(): void {
+    for (const k of LIMBS) this.hold(k, false);
+  }
+
+  /** Keeps what is on the floor there, eases the rest back to the pose, and lets nothing through the floor. */
+  private stepLimbs(): void {
+    const j = super.place();
+    // Coming down on two feet they reach out ahead, the way the body is moving, to stop it.
+    const block = this.phase === 'air' && this.vy < 0 && !this.styleNow() && !this.style ? smooth(1.4 - this.timeToBed() / 0.18) * smooth(2 - Math.abs(offUpright(this.angle)) / 0.4) : 0;
+    for (const k of LIMBS) {
+      const l = this.limbs[k], at = j[k], was = [...l.off];
+      l.flat += ((l.on ? 1 : 0) - l.flat) * (1 - Math.exp(-24 * STEP));
+      if (l.on) {
+        if (!l.led) l.y += (-this.sag - l.y) * (1 - Math.exp(-40 * STEP));
+        l.off = [l.x - at.x, l.y - at.y];
+      } else {
+        const aim = [k.startsWith('toe') ? block * (this.x + this.vx * 0.12 - at.x) : 0, 0];
+        for (const i of [0, 1] as const) {
+          l.vel[i] += ((aim[i] - l.off[i]) * 19 * 19 - 2 * 19 * l.vel[i]) * STEP;
+          l.off[i] += l.vel[i] * STEP;
+        }
+        if (this.phase !== 'air' && at.y + l.off[1] < 0) l.off[1] = -at.y;
+        if (!aim[0] && Math.abs(l.off[0]) + Math.abs(l.off[1]) + Math.abs(l.vel[0]) + Math.abs(l.vel[1]) < 1e-4) l.off = [0, 0];
+      }
+      l.vel = [clamp((l.off[0] - was[0]) / STEP, -9, 9), clamp((l.off[1] - was[1]) / STEP, -9, 9)];
+    }
     this.joints = this.place();
+    // Stretched right out: it comes away.
+    for (const k of LIMBS) {
+      const l = this.limbs[k];
+      if (!l.on || l.led || Math.hypot(this.joints[k].x - l.x, this.joints[k].y - l.y) < 0.035) continue;
+      l.off = [this.joints[k].x - j[k].x, this.joints[k].y - j[k].y];
+      l.on = false;
+      l.gone = true;
+    }
+  }
+
+  // Following
+
+  /** From here on the body follows something else, without a jolt: whatever it is doing now fades out. */
+  private follow(what: string, row: Row, speed: Row): void {
+    this.following = what;
+    const now = rowOf(this.x, this.y, this.angle, this.pose);
+    this.angle = now[2] = row[2] + offUpright(now[2] - row[2]);
+    this.off = now.map((v, i) => v + this.vel[i] * STEP - row[i]); // where it would be by now
+    this.offVel = this.vel.map((v, i) => v - speed[i]);
+    this.extra = this.vel[0] - speed[0];
+    this.dive = null;
+  }
+
+  private stepAlong(row: Row, vx: number): void {
+    for (let i = 1; i < row.length; i++) {
+      const w = i === 1 ? 13 : i === 2 ? 11 : 15;
+      this.offVel[i] += (-this.off[i] * w * w - 2 * w * this.offVel[i]) * STEP;
+      this.off[i] += this.offVel[i] * STEP;
+    }
+    this.extra *= Math.exp(-7 * STEP);
+    this.vx = vx + this.extra;
+    this.x += this.vx * STEP;
+    this.y = row[1] + this.off[1];
+    const angle = row[2] + this.off[2];
+    this.angVel = (angle - this.angle) / STEP;
+    this.angle = angle;
+    const next = poseOf(row.map((v, i) => v + this.off[i]));
+    for (const k in next) this.poseVel[k as keyof Pose] = (next[k as keyof Pose] - this.pose[k as keyof Pose]) / STEP;
+    this.pose = next;
+  }
+
+  /** `t` s into a move on the hands, feet first. */
+  private stepClip(t: number, rate: number): void {
+    const row = rowAt(this.link, t), next = rowAt(this.link, t + 0.005), speed = row.map((v, i) => ((next[i] - v) / 0.005) * rate), what = `${this.link} ${rate}`;
+    const { holds, twist } = LINKS[this.link];
+    if (this.following !== what) {
+      if (!this.following.startsWith(this.link)) this.fromTwist = this.twist - twist(t);
+      this.follow(what, row, speed);
+    }
+    this.stepAlong(row, speed[0]);
+    this.twist = this.fromTwist + twist(t);
+    this.unwind();
+    this.joints = this.place();
+    for (const k of LIMBS) {
+      const on = holds.some(([limb, a, b]) => limb === k && t >= a && t < b);
+      if (on && !this.limbs[k].on && this.joints[k].y > 0.05 + (this.phase === 'bed' ? 0 : 1)) continue; // not down yet
+      if (on && !this.limbs[k].on && k.startsWith('hand')) this.events.push({ type: 'slam', force: 0.1 });
+      this.hold(k, on);
+    }
+    this.stepLimbs();
   }
 
   /** m/s along the floor. */
@@ -117,7 +268,7 @@ export class Floor extends Trampoline {
 
   /** s until this move meets the floor again. */
   private get left(): number {
-    return this.phase === 'run' ? RUN - this.at : this.phase === 'link' ? this.link.time - this.at : 9;
+    return this.phase === 'run' ? RUN - this.at : this.phase === 'link' ? (lastsFor(this.link) - this.at) / this.rate : 9;
   }
 
   override get countdown(): number {
@@ -127,7 +278,7 @@ export class Floor extends Trampoline {
 
   /** The way she will face once a roundoff, or turning round to run, is done. */
   protected override get facing(): number {
-    if (this.phase === 'link') return Math.cos(this.from.twist + (this.link.twists ? Math.PI : 0)) >= 0 ? 1 : -1;
+    if (this.phase === 'link') return Math.cos(this.fromTwist + (this.link === 'roundoff' ? Math.PI : 0)) >= 0 ? 1 : -1;
     return this.phase === 'run' ? 1 : super.facing;
   }
 
@@ -152,7 +303,7 @@ export class Floor extends Trampoline {
   }
 
   protected override stepGround(input: Controls, pressed: boolean, letGo: boolean): void {
-    this.at += STEP;
+    this.at += STEP * (this.phase === 'link' ? this.rate : 1);
     this.airTime = 0;
     if (this.phase === 'stand') return this.stepStand(pressed);
     this.choose(input, pressed, letGo);
@@ -160,9 +311,14 @@ export class Floor extends Trampoline {
     else this.stepLink(input);
   }
 
+  /** The hips come to rest over the feet. Returns m/s along. */
+  private over(quick: number): number {
+    const { toeL, toeR } = this.limbs, feet = [toeL, toeR].filter((l) => l.on), over = feet.length ? feet.reduce((a, l) => a + l.x, 0) / feet.length - 0.1 * this.faces : this.x;
+    this.vx += ((over - this.x) * quick * quick - this.vx * 2 * quick) * STEP;
+    return this.vx;
+  }
+
   private stepStand(pressed: boolean): void {
-    this.vx *= Math.exp(-7 * STEP);
-    this.x += this.vx * STEP;
     this.angVel += (-this.angle * 180 - this.angVel * 24) * STEP;
     this.angle += this.angVel * STEP;
     this.settleTwist();
@@ -170,14 +326,23 @@ export class Floor extends Trampoline {
     this.unwind();
     const breath = Math.sin(this.at * 1.9) * 0.03, held = this.at < 1.1;
     this.shapeTo(held ? SALUTE : { ...EASE, spine: EASE.spine + breath, shoulder: EASE.shoulder - breath }, held ? 11 : 6);
-    this.stand();
+    this.x += this.over(8) * STEP;
+    const low = lowest(placeJoints(shapeOf(this.pose), 0, 0, this.angle, this.twist));
+    this.vy += ((-low - this.y) * 260 - this.vy * 32) * STEP;
+    this.y += this.vy * STEP;
+    this.joints = this.place();
+    for (const k of ['toeL', 'toeR'] as const) if (!this.limbs[k].on && this.joints[k].y < 0.02) this.hold(k, true);
+    this.stepLimbs();
     if (!pressed) return;
     this.phase = 'run';
-    this.at = this.ground = this.moves = this.perfects = 0;
+    this.at = this.moves = this.perfects = 0;
+    this.ground = -STRIDES;
     this.go = 0.25;
     this.clean = this.carryOn = true;
     this.turnTo = Math.ceil(this.twist / TAU - 0.25) * TAU; // round to face down the floor
-    this.angle = offUpright(this.angle);
+    this.following = '';
+    this.together = 0;
+    this.letGo();
     this.fresh();
     this.events.push({ type: 'go' });
   }
@@ -216,24 +381,72 @@ export class Floor extends Trampoline {
   }
 
   private stepRun(input: Controls): void {
-    const v = (0.4 + 3.9 * smooth(this.at / 0.9)) * (1 - 0.12 * smooth((this.at - RUN + 0.3) / 0.3));
-    this.vx = v;
-    this.x += v * STEP;
-    this.ground += v * STEP;
-    this.twist += (this.turnTo - this.twist) * (1 - Math.exp(-11 * STEP));
+    const v = runAt(this.at), hurdle = clamp((this.at - RUN + HURDLE) / HURDLE, 0, 1), was = this.ground;
+    this.ground = Math.min(0, this.ground + (hurdle ? (0.5 - duty(runAt(RUN))) / HURDLE : v / strideAt(v)) * STEP);
+    this.twistVel += ((this.turnTo - this.twist) * 170 - this.twistVel * 26) * STEP;
+    this.twist += this.twistVel * STEP;
     this.unwind();
-    const lean = 0.17 * smooth(this.at / 0.35) * (1 - smooth((this.at - RUN + 0.25) / 0.25));
-    this.angVel += ((lean - this.angle) * 200 - this.angVel * 26) * STEP;
-    this.angle += this.angVel * STEP;
-    const stride = (this.ground / STRIDE) * TAU, s = Math.sin(stride), c = Math.cos(stride), much = clamp(v / 3.4, 0.25, 1);
-    // Knees drive through bent and reach out long; elbows bent, arms against the legs.
-    const run = pose({ hip: 0.24, knee: 0.86 * much, split: 0.72 * much * s, kick: -0.74 * much * c, shoulder: 0.05, elbow: 1.45, spine: 0.12, swing: -0.45 * much * s, look: 0, point: 0.45 });
-    // The last step gathers: arms up for whatever comes next.
-    const last = smooth((this.at - RUN + 0.26) / 0.26);
-    const set = this.picked && this.lean ? this.setFor() : LINKS.roundoff.frames[0][1];
-    this.shapeTo(mixPose(run, set, last), 15);
-    this.stand(0.055 * much * s * s * (1 - last) + 0.1 * Math.sin(Math.PI * last) * (last < 1 ? 1 : 0));
-    if (this.at >= RUN) this.meet(input, 3.2);
+    this.together += ((this.picked && this.lean ? 1 : 0) - this.together) * (1 - Math.exp(-14 * STEP));
+    this.runFeet(v, hurdle, was);
+    const row = this.gait(v, smooth((this.at - RUN + 0.32) / 0.32), hurdle);
+    if (this.following !== 'run') this.follow('run', row, row.map((_, i) => (i ? 0 : v)));
+    this.stepAlong(row, v);
+    this.stepLimbs();
+    if (this.at < RUN) return;
+    const { toeL, toeR } = this.limbs;
+    toeL.led = toeR.led = false;
+    if (toeR.y > 0.03) toeR.on = false;
+    this.meet(input, 3.2);
+  }
+
+  /** Each foot is planted, then swings through to where the body will be by the time it lands. */
+  private runFeet(v: number, hurdle: number, was: number): void {
+    const down = duty(v), far = strideAt(v), ahead = (down * far) / 2 - 0.01, there = this.x + v * (1 - hurdle) * HURDLE, land = there + LUNGE.toeL.x;
+    for (const [k, lag] of [['toeL', 0], ['toeR', 0.5]] as const) {
+      const l = this.limbs[k], on = this.ground + lag, at = on - Math.floor(on);
+      if (this.ground === 0 && !lag) { // down for whatever is next
+        l.y = 0;
+        continue;
+      }
+      if (!l.led || Math.floor(on) !== Math.floor(was + lag)) Object.assign(l, { on: true, led: true, gone: false, y: 0, from: at }); // `from`: when it set off
+      const left = Math.max(down, l.from), u = clamp((at - left) / (1 - left), 0, 1);
+      if (!u) {
+        l.air = false;
+        l.heel = 0.05 + 0.05 * smooth((at / down - 0.6) / 0.4);
+        continue;
+      }
+      const to = hurdle && !lag ? land : this.x + (1 - at) * far + ahead;
+      if (!l.air) [l.air, l.start, l.to] = [true, l.x, to];
+      l.to += (to - l.to) * (1 - Math.exp(-20 * STEP));
+      const s = u * u * u * (u * (6 * u - 15) + 10);
+      let x = l.start + (l.to - l.start) * s, y = (0.05 + 0.1 * v) * 16 * u ** 1.7 * (1 - u ** 0.85) ** 2;
+      if (lag && hurdle) { // the back foot comes through to lead the lunge, or lands beside the other, ready to jump
+        const h = smooth(hurdle), k = this.together;
+        x += (there + LUNGE.toeR.x + (land - there - LUNGE.toeR.x) * k - x) * h;
+        y += (LUNGE.toeR.y * (1 - k) - y) * h;
+      }
+      [l.x, l.y] = [x, y];
+      l.heel = 0.135 - 0.08 * smooth(u * 1.15);
+      if (u >= 1) l.air = false;
+    }
+  }
+
+  /** The rest of the run: the hips ride over the feet, arms against the legs. */
+  private gait(v: number, last: number, hurdle: number): Row {
+    const lean = 0.15 * smooth(this.at / 0.35) * (1 - last), much = clamp(v / 3.4, 0.2, 1);
+    const hips = 0.86 + 0.025 * Math.cos(this.ground * 2 * TAU) * much, middle = this.joints.pelvis.x - this.x;
+    const leg = (l: Limb): [hip: number, knee: number] => {
+      const dx = l.x - Math.sqrt(0.14 ** 2 - l.heel ** 2) - this.x - middle, dy = hips - l.y - l.heel, d = clamp(Math.hypot(dx, dy), 0.3, 0.84), up = 0.43, lo = 0.42;
+      const bend = Math.PI - Math.acos(clamp((up * up + lo * lo - d * d) / (2 * up * lo), -1, 1));
+      return [Math.atan2(dx, dy) + Math.acos(clamp((up * up + d * d - lo * lo) / (2 * up * d), -1, 1)) + lean, bend];
+    };
+    const [hl, kl] = leg(this.limbs.toeL), [hr, kr] = leg(this.limbs.toeR), s = Math.sin((this.ground + 0.2) * TAU);
+    const run = pose({ hip: (hl + hr) / 2, knee: (kl + kr) / 2, split: (hl - hr) / 2, kick: (kr - kl) / 2, shoulder: 0.1, elbow: 1.45, spine: 0.1, swing: -0.5 * s * much, look: -0.05, point: 0.5 });
+    const shape = shapeOf(run), y = hips + shape.comUp * Math.cos(lean) - shape.comFwd * Math.sin(lean);
+    // The last step is longer and higher and gathers: arms up for whatever comes next.
+    if (!last) return rowOf(this.x, y, lean, run);
+    const set = this.picked && this.lean ? this.setFor() : null, to = set ? rowOf(0, standing(set) - 0.04, 0, set) : rowAt('roundoff', 0);
+    return rowOf(this.x, y, lean, run).map((a, i) => a + (to[i] - a) * last + (i === 1 ? 0.36 * hurdle * (1 - hurdle) : 0));
   }
 
   /** Feet on the floor again, ready for the next one. */
@@ -242,7 +455,7 @@ export class Floor extends Trampoline {
     this.vIn = this.vDip = speed;
     this.landing = { grade: 'clean', flips: 0 };
     this.surface = 'feet';
-    this.angle = offUpright(this.angle);
+    this.angle -= Math.round((this.angle + 0.5) / TAU) * TAU;
     if (this.picked) {
       this.loading = true;
       this.setLean((this.swing.way || this.swing.lead) * this.swing.size);
@@ -251,41 +464,62 @@ export class Floor extends Trampoline {
   }
 
   protected override toBed(): void {
+    const { y } = this, blur = this.phase === 'air' ? null : [this.twist, this.turned];
     super.toBed();
-    this.planted = null;
+    if (blur) [this.twist, this.turned] = blur;
+    this.y = y;
+    this.sag = this.bedPhase = 0;
     this.vOut = this.vIn;
+    this.link = this.facing > 0 ? 'roundoff' : 'handspring';
+    this.following = '';
+    this.dive = null;
+    this.joints = this.place();
+    if (blur) return; // a clip or the run knows which feet are down
+    for (const k of ['toeL', 'toeR'] as const) this.hold(k, this.joints[k].y < 0.05);
+  }
+
+  /** Nothing chosen, and still going: on to the hands. */
+  private get onward(): boolean {
+    return !this.lean && this.swing.lift <= 0 && (this.loading || this.picked || this.carryOn);
+  }
+
+  protected override onBed(vOut: number, input: Controls): void {
+    this.sag = Math.min(0.05, 0.015 + 0.006 * this.vIn) * Math.sin(Math.PI * Math.min(1, this.bedPhase)) ** 2;
+    if (this.onward) {
+      const { off } = LINKS[this.link];
+      this.stepClip(this.bedPhase * off, off / this.bedTime);
+      return;
+    }
+    if (!this.dive) {
+      this.dive = { p: this.bedPhase, y: this.y, v: this.vel[1], vx: this.vx };
+      this.following = '';
+      this.twist = Math.round(this.twist / Math.PI) * Math.PI;
+    }
+    super.onBed(vOut, input);
+    this.joints = this.place();
+    // One leg swings through on a throw off one foot. Any other foot that gets to the floor stays there.
+    const swinging = !!this.styleNow() && this.bedPhase > 0.3;
+    for (const k of ['toeL', 'toeR'] as const) {
+      if (k === 'toeL' && swinging) this.hold(k, false);
+      else if (this.joints[k].y < 0.012 && !(k === 'toeL' && this.styleNow())) this.hold(k, true);
+    }
+    this.stepLimbs();
+  }
+
+  /** The knees give and push: one smooth curve from how it came down to how it leaves. */
+  protected override rest(): void {
+    const { p, y, v } = this.dive!, going = this.loading || this.picked || this.carryOn, wide = Math.max(0.05, 1 - p), T = wide * this.bedTime;
+    const u = clamp((this.bedPhase - p) / wide, 0, 1), end = standing(going ? this.setFor() : { ...this.pose, hip: 0.08, knee: 0.1 }), out = going ? this.vOut : 0, q = u * (1 - u);
+    const middle = (y + end) / 2 + (T * (v - out)) / 8, deep = clamp(middle, 0.62, going ? 0.86 : 0.93);
+    this.y = y * (1 + 2 * u) * (1 - u) ** 2 + v * T * u * (1 - u) ** 2 + end * u * u * (3 - 2 * u) - out * T * u * u * (1 - u) + (deep - middle) * 16 * q * q;
   }
 
   private stepLink(input: Controls): void {
-    const { link, from } = this, u = clamp(this.at / link.time, 0, 1), [down, up] = link.hands;
-    // Always over to the right, quickest through the middle.
-    this.angle = from.angle + (TAU - from.angle) * turnedBy(u);
-    this.angVel = ((TAU - from.angle) * (turnedBy(u + 0.01) - turnedBy(u)) * 100) / link.time;
-    this.twist = from.twist + (link.twists ? Math.PI * smooth((u - 0.25) / 0.42) : 0);
-    this.unwind();
-    const move = along(link.frames, u), set = this.picked && this.lean ? smooth((u - 0.8) / 0.2) : 0; // coming down for the throw that was chosen
-    this.shapeTo(mixPose(from.pose, set ? mixPose(move, this.setFor(), set) : move, smooth(u / 0.1)), 24);
-    const flown = u < down ? Math.sin((Math.PI * u) / down) : u > up ? Math.sin((Math.PI * (u - up)) / (1 - up)) : 0;
-    const hop = flown * link.hop[u < down ? 0 : 1];
-    const x = this.x;
-    this.rolling += (this.vx - this.rolling) * (1 - Math.exp(-13 * STEP));
-    this.x += this.rolling * STEP;
-    this.stand(hop, link.hop[u < down ? 0 : 1] > 0.1 ? smooth(flown * 1.6) : 0);
-    // Hands that are down stay where they are.
-    if (u >= down && u <= up) {
-      if (!this.planted) {
-        const joint = this.joints.handL.y < this.joints.handR.y ? 'handL' : 'handR';
-        this.planted = { joint, x: this.joints[joint].x };
-        this.events.push({ type: 'slam', force: 0.12 });
-      }
-      this.x += (this.planted.x - this.joints[this.planted.joint].x) * 0.9;
-      this.stand(hop);
-      this.rolling += ((this.x - x) / STEP - this.rolling) * 0.15;
-    } else this.planted = null;
-    if (this.at < link.time) return;
-    this.angle -= TAU;
+    const all = lastsFor(this.link);
+    this.stepClip(Math.min(this.at, all), this.rate);
+    if (this.at < all) return;
     this.moves++;
-    this.events.push({ type: 'link', name: link.name });
+    this.events.push({ type: 'link', name: LINKS[this.link].name });
     this.meet(input, 3.6);
   }
 
@@ -313,8 +547,9 @@ export class Floor extends Trampoline {
   }
 
   protected override slide(): number {
-    const p = this.bedPhase, held = this.vx * (0.25 + 0.75 * Math.exp(-9 * p));
-    return held + (this.nextSpeed - held) * smooth((p - 0.65) / 0.35);
+    if (!(this.loading || this.picked || this.carryOn)) return this.over(9);
+    const from = this.dive!, p = (this.bedPhase - from.p) / Math.max(0.05, 1 - from.p), held = from.vx * (0.25 + 0.75 * Math.exp(-7 * p));
+    return held + (this.nextSpeed - held) * smooth((p - 0.55) / 0.45);
   }
 
   protected override launch(vOut: number, input: Controls): void {
@@ -326,17 +561,19 @@ export class Floor extends Trampoline {
       const along = this.nextSpeed;
       super.launch(vOut, input);
       this.vx = along;
+      this.letGo();
+      this.following = '';
       this.go = clamp(this.go + good * 0.5, 0, 1);
       return;
     }
     if (this.timing < 0.45) this.perfects = 0;
     this.go = clamp(this.go + good, 0, 1);
-    this.link = this.facing > 0 ? LINKS.roundoff : LINKS.handspring;
+    this.y -= vOut * (this.bedPhase - 1) * this.bedTime; // a clip knows where it is
+    this.joints = this.place();
     this.phase = 'link';
-    this.at = 0;
+    this.at = this.bedPhase * LINKS[this.link].off;
     this.sag = 0;
-    this.from = { pose: { ...this.pose }, angle: this.angle, twist: this.twist, x: this.x };
-    this.vx = this.rolling = this.nextSpeed;
+    this.rate = 0.9 + 0.2 * this.go;
     this.style = undefined;
     this.momentum = 0;
     // The thumb that let this one go is done; one still down goes on choosing.
@@ -353,7 +590,9 @@ export class Floor extends Trampoline {
     this.phase = 'stand';
     this.at = this.sag = 0;
     this.momentum = 0;
-    this.vx = 0;
+    this.vy = this.vel[1];
+    this.vx = this.vel[0];
+    this.following = '';
     this.loading = this.picked = this.picking = false;
     this.events.push({ type: 'stick', moves: this.moves, clean: this.clean });
     this.moves = this.go = 0;
@@ -366,7 +605,7 @@ export class Floor extends Trampoline {
   protected override getUp(): void {
     this.phase = 'stand';
     this.at = 2;
-    this.sag = this.moves = this.go = 0;
-    this.stand();
+    this.sag = this.moves = this.go = this.vy = 0;
+    this.settleHere();
   }
 }

@@ -105,7 +105,7 @@ describe('the spring floor', () => {
 
   it('a bad landing sprawls on top of the floor, where it fell, and gets up to go again', () => {
     let deep = 0;
-    const { names, s, stuck } = pass(['', { x: R, hold: 3 }], (f) => { if (f.ragdoll && f.ragdoll.time > 0.05) deep = Math.max(deep, -lowest(f.ragdoll.joints)); });
+    const { names, s, stuck } = pass(['', { x: R, hold: 0.75 }], (f) => { if (f.ragdoll && f.ragdoll.time > 0.05) deep = Math.max(deep, -lowest(f.ragdoll.joints)); });
     expect(names).toEqual(['Roundoff', 'crash']);
     expect(stuck).toBeUndefined();
     expect(s.phase).toBe('stand');
@@ -114,21 +114,18 @@ describe('the spring floor', () => {
   });
 
   it('replays a pass exactly', () => {
-    const tape = new Tape();
-    let end = 0;
-    const { s } = pass(['', '', { x: R, hold: 0.5 }], (f, c) => {
-      tape.note(f, c, false);
-      end = f.x;
+    const tape = new Tape(), live: number[][] = [], at = (f: Floor) => [f.x, f.y, f.angle, f.joints.toeL.x, f.joints.handR.y];
+    pass(['', '', { x: R, hold: 0.5 }], (f, c) => {
+      if (live.length || f.phase === 'run') live.push(at(f));
+      if (live.length === 1) tape.cut(f, false, false);
+      if (live.length) tape.note(f, c, false);
     });
-    expect(end).toBeCloseTo(s.x, 1);
     tape.name('all of it', 'trick');
     const again = new Playback(tape.clips()[0]);
     expect(again.sim).toBeInstanceOf(Floor);
-    let far = 0;
-    while (!again.over) {
+    for (const was of live) {
+      expect(at(again.sim as Floor)).toEqual(was);
       again.step();
-      far = Math.max(far, again.sim.x);
     }
-    expect(far).toBeCloseTo(s.x, 6);
   });
 });

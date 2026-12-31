@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { placeJoints, pose, shapeOf, JOINTS } from '../src/sim/body.ts';
+import { placeJoints, pose, shapeOf, JOINTS } from '../src/sim/body';
 
 // Finds a roundoff and a handspring that keep their hands and feet still on the floor, fall freely in between, keep their
 // spin while nothing touches, and otherwise stay as smooth and as near the wished-for shapes as they can.

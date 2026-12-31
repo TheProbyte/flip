@@ -16,6 +16,7 @@ const tries = Number(process.argv[3] ?? 350);
 function solve(e: Entry): Script | null {
   const r = rng(77), { t } = e, flips = t.twists.length;
   const drop = t.from === 'feet' && t.quarters === 1;
+  const flat = t.style === 'raiz' && !t.forward || t.style === 'cork' && t.forward; // half of what these turn is the body going round flat
   for (const h of HEIGHTS) {
     const T = 2 * Math.sqrt((2 * h) / 5.9) * 0.98; // about how long the jump lasts
     let best: Script | null = null, score = 0;
@@ -40,7 +41,7 @@ function solve(e: Entry): Script | null {
           let at = 0.2 + r() * 0.15;
           const share = T / flips;
           for (let i = 0; i < flips; i++) {
-            const n = t.twists[i];
+            const n = t.twists[i] && t.twists[i] + (i || !flat ? 0 : 1);
             if (n) {
               if (i && at < share * i * 0.8) at = share * i * (0.8 + r() * 0.4);
               const px = 45 + r() * 80, rate = DEFAULTS.twistRate * (0.3 + 0.7 * Math.min(1, (px - 34) / 85));

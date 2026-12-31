@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 10;
+const VERSION = 11;
 
 export interface Save {
   version: number;
@@ -39,7 +39,8 @@ export interface Save {
   floor: boolean; // tumbling along the spring floor instead
   floorSeen: boolean;
   floorLessons: number;
-  pass: string[]; // the most moves in one pass that was stuck
+  pass: string[]; // the moves of the best pass
+  passBest: number; // and its points
   dives: Record<string, number>; // best score for each
   autoCheck: boolean;
   lastCheck: number;
@@ -47,10 +48,10 @@ export interface Save {
   tuning: Partial<Tuning>; // only what differs from the defaults
 }
 
-const fresh = (): Save => ({
+export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], dives: {},
+  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });
@@ -122,6 +123,11 @@ export function upgrade(old: Save): Save {
   }
   old.fit = { ...freshFit(), ...old.fit };
   if (old.version < 10) old.floorLessons = 0; // the floor is taught from the start now
+  if (old.version < 11) {
+    if (old.lessons === 12) old.lessons++; // the last tip used to stay up for good
+    old.floorLessons = Math.min(old.floorLessons, 3); // the floor has an end to reach now
+    old.pass = [];
+  }
   return { ...old, version: VERSION };
 }
 

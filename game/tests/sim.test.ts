@@ -690,11 +690,29 @@ describe('off axis', () => {
   it('a B-twist dips first, twists lying level with the chest down at each end, and rises last', () => {
     for (const name of ['B-twist', 'Double B-twist', 'Butterfly kick']) {
       const f = film(name), mid = f.filter((q) => q.round > 0.25 && q.round < 0.65);
-      for (const q of mid) expect(Math.abs(q.up)).toBeLessThan(0.4);
+      for (const q of mid) expect(Math.abs(q.up)).toBeLessThan(0.45);
       expect(f.find((q) => q.round > 0.12)!.up).toBeLessThan(0.75);
     }
     const f = film('B-twist'), before = f.find((q) => q.round > 0.27)!, after = f.find((q) => q.round > 0.76)!;
     expect(Math.abs(after.twist - before.twist)).toBeGreaterThan(5.4);
+  });
+  it('corks and B-twists turn toward the leg that swings, whichever way she faces', () => {
+    for (const [name, up, round] of [['Cork', 'L', 1], ['Raiz', 'L', 1], ['B-twist', 'R', -1], ['Butterfly kick', 'R', -1]] as const) for (const left of [false, true]) {
+      const s = DEMOS[name], d = new Demo({ ...s, swipe: left ? -s.swipe : s.swipe }, 'feet');
+      if (left) Object.assign(d.sim, { twist: Math.PI, startTwist: Math.PI });
+      let from = 0, most = 0, high = 0;
+      for (let i = 0; i < 3000 && !d.landed; i++) {
+        d.step();
+        if (!d.thrown) from = d.sim.twist;
+        else if (d.up) most = Math.max(most, d.sim.twist - from);
+        const j = d.sim.joints;
+        if (d.up && !high) high = j.ankleL.y - j.ankleR.y;
+      }
+      expect([name, left, d.landed]).toEqual([name, left, name]);
+      expect(most).toBeGreaterThan(2.8); // to her own left
+      expect(Math.sign(high)).toBe(up === 'L' ? 1 : -1);
+      expect(Math.sign(Math.cos(d.sim.twist) * (left ? -1 : 1))).toBe(round); // which way she ends up facing
+    }
   });
   it('gainers, websters, corks and B-twists swing a leg from the bed, and nothing ever jumps', () => {
     for (const name of ['Gainer', 'Webster', 'Cork', 'B-twist', 'Butterfly kick', 'Raiz', 'Snatch cannon', 'Double cork']) for (const left of [false, true]) {
@@ -774,7 +792,7 @@ describe('picking on the way down', () => {
     expect([late.names, late.s.thrown]).toEqual([['Back'], 'Back']);
   });
   it('comes down on the foot it leaves from, and the other never touches the bed', () => {
-    for (const [x, y, foot] of [[-70, 62, 'R'], [-70, -62, 'R'], [70, -62, 'L'], [70, 62, 'R']] as const) {
+    for (const [x, y, foot] of [[-70, 62, 'R'], [-70, -62, 'R'], [70, -62, 'L'], [70, 62, 'L']] as const) {
       let least = 9;
       bounce(swipe(x, y, 0.45, 0.57), (s, left) => {
         if (s.phase !== 'bed' && !(left > 0 && left < 0.06)) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest } from '../src/sim/body';
-import { Floor, floorTuning } from '../src/sim/floor';
+import { END, Floor, floorTuning } from '../src/sim/floor';
 import { Playback, Tape } from '../src/sim/tape';
 import { School } from '../src/school';
 import { STEP, type Controls, type GameEvent } from '../src/sim/trampoline';
@@ -61,7 +61,7 @@ describe('the spring floor', () => {
     [['Front tuck', 'Roundoff'], [{ x: R, hold: 0.5 }, '']],
     [['Webster', 'B-twist'], [{ x: R, y: -R, hold: 0.4 }, { x: R, y: R }]],
     [['Gainer', 'Cork'], [{ x: -R, y: -R, hold: 0.4 }, { x: -R, y: R }]],
-    [['Raiz', 'Handspring'], [{ x: -R, y: R, second: true }, '']],
+    [['Raiz', 'Roundoff'], [{ x: -R, y: R, second: true }, '']],
     [['Aerial', 'Aerial'], [{ x: R, second: true }, { x: R, second: true }]],
   ] as [string[], Move[]][])('%s', (want, moves) => {
     const { names, stuck } = pass(moves);
@@ -73,7 +73,27 @@ describe('the spring floor', () => {
     const top = (moves: Move[]) => pass(moves).events.reduce((h, e) => (e.type === 'land' ? e.height : h), 0);
     const heights = [top([{ x: R }]), top(['', { x: R }]), top(['', '', { x: R }]), top(['', '', '', { x: R }])];
     for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThan(heights[i - 1] + 0.15);
-    expect(heights[3]).toBeLessThan(4);
+    expect(heights[3]).toBeLessThan(5);
+  });
+
+  it('ends at the pad: the last one always goes big and lands in the foam, and the next pass starts from the start', () => {
+    for (const last of [{ x: R, hold: 1.2 }, '', { x: -R, y: R }, { x: R, y: R }] as Move[]) {
+      const { events, s } = pass([...Array<Move>(3).fill(''), ...Array<Move>(10).fill({ x: R }).flatMap((m) => [m]).slice(0, 2), ...Array<Move>(8).fill(last)]);
+      const pit = events.find((e) => e.type === 'pit');
+      const before = events.reduce((h, e) => (e.type === 'land' ? Math.max(h, e.height) : h), 0);
+      expect(pit).toBeTruthy();
+      if (pit?.type === 'pit') {
+        expect(pit.height).toBeGreaterThan(before + 1);
+        expect(pit.x).toBeGreaterThan(END + 1);
+        expect(pit.x).toBeLessThan(END + 7);
+        if (last) expect(pit.trick).not.toBe('');
+      }
+      expect([s.phase, Math.abs(s.angle) < 0.05]).toEqual(['pit', true]);
+      s.step({ down: true, dx: 0, dy: 0 });
+      expect(s.phase).toBe('run');
+      expect(s.x).toBeLessThan(0.1);
+      expect(s.events).toContainEqual({ type: 'go', again: true });
+    }
   });
 
   it('names what a swipe during a roundoff will really be', () => {

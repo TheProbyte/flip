@@ -8,6 +8,7 @@ export interface Line {
   n: number;
   tricks: string[];
   done: boolean;
+  away?: boolean; // put away for today
 }
 
 /** The day where the player is, so a new line arrives at their midnight. */

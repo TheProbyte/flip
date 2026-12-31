@@ -35,6 +35,7 @@ body {
 #height { margin-right: auto; white-space: nowrap; }
 #height b { display: block; font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px #0b1a3a55; }
 #height b::after { content: ' m'; font-size: 20px; }
+body.floor #height b::after { content: none; }
 #height span { font-size: 15px; opacity: 0.8; }
 #hud button {
   pointer-events: auto; position: relative; width: 48px; height: 48px; margin: -4px -6px 0 14px; padding: 0;
@@ -253,6 +254,10 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.05); } }
 #hint:empty { opacity: 0; transition: none; }
 #hint.line { font-size: 17px; }
+#hint.shuts { padding-right: 46px; }
+#hint button { position: absolute; right: -4px; top: 50%; translate: 0 -50%; width: 50px; height: 50px; padding: 0; border: 0; background: none; color: inherit; pointer-events: auto; opacity: 0.75; }
+#hint button::before, #hint button::after { content: ''; position: absolute; left: 17px; top: 24px; width: 16px; height: 2.5px; border-radius: 2px; background: currentColor; rotate: 45deg; }
+#hint button::after { rotate: -45deg; }
 #hint small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
 /* A thumb to copy: pressing, held, lifting off or sliding across. */
 #cue { position: fixed; left: 50%; translate: -50% 0; width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.18s; }

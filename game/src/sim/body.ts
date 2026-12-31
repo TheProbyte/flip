@@ -1,3 +1,5 @@
+import { OFF_AXIS, type PathName } from './offaxis';
+
 /**
  * The jumper's body. Bones live in a 3D body frame (up the spine, forward, sideways) and are
  * projected to 2D, so a twist genuinely turns while the art stays flat.
@@ -207,42 +209,16 @@ function between(a: Quat, b: Quat, t: number): Quat {
   return q.map((v) => v / l) as Quat;
 }
 
-/**
- * Where the head points through a move that no single axis can describe, for a jumper facing right: how far round it
- * has gone, how far it is tipped from upright, and which way: 0 to the right, 90 toward us, 180 to the left. Degrees.
- */
-type Path = [at: number, tip: number, toward: number][];
-const PATHS = {
-  // Lies right back behind a leg kicked at the sky, sinks below level without ever going straight upside down, and
-  // comes up out of it chest first.
-  cork: [[0, 0, 182], [0.12, 42, 182], [0.26, 84, 174], [0.38, 112, 152], [0.5, 124, 92], [0.62, 112, 34], [0.75, 84, 8], [0.88, 40, 0], [1, 0, 0]],
-  // The chest dives to level, stays there for the whole twist while the body swings round, and comes up last.
-  btwist: [[0, 14, 16], [0.1, 58, 14], [0.2, 90, 10], [0.32, 99, 8], [0.5, 99, 10], [0.66, 95, 20], [0.79, 74, 36], [0.91, 28, 52], [1, 0, 58]],
-  // The same dive with no twist: the chest stays to the floor while the body swings right round to face the other way.
-  bkick: [[0, 12, 32], [0.1, 56, 28], [0.2, 86, 22], [0.35, 97, 12], [0.5, 98, -4], [0.66, 88, -34], [0.8, 58, -82], [0.92, 20, -135], [1, 0, -180]],
-} satisfies Record<string, Path>;
-export type PathName = keyof typeof PATHS;
-
-const POINTS = 96;
-/** Each path as a row of turns. The body is kept from rolling just because its direction swings round. */
-const TURNS = Object.fromEntries(Object.entries(PATHS as Record<string, Path>).map(([name, keys]) => {
-  const read = (at: number, k: 1 | 2): number => { // a smooth curve through the keys
-    const i = Math.max(1, keys.findIndex((q) => q[0] >= at)), [a, b] = [keys[i - 1], keys[i]], wide = b[0] - a[0], t = (at - a[0]) / wide;
-    const slope = (n: number) => { const [p, q] = [keys[Math.max(0, n - 1)], keys[Math.min(keys.length - 1, n + 1)]]; return ((q[k] - p[k]) / (q[0] - p[0])) * wide; };
-    return a[k] * (1 + 2 * t) * (1 - t) ** 2 + slope(i - 1) * t * (1 - t) ** 2 + b[k] * t * t * (3 - 2 * t) - slope(i) * t * t * (1 - t);
-  };
-  const tips: Quat[] = [], roll = [0];
-  for (let i = 0; i <= POINTS; i++) {
-    const tip = (read(i / POINTS, 1) * Math.PI) / 360, to = (read(i / POINTS, 2) * Math.PI) / 180;
-    tips.push([Math.cos(tip), Math.sin(tip) * Math.sin(to), 0, -Math.sin(tip) * Math.cos(to)]);
-    if (!i) continue;
-    const [w, x, y, z] = tips[i - 1], step = times([w, -x, -y, -z], tips[i]);
-    roll.push(roll[i - 1] - 2 * Math.atan2(step[2], step[0]));
-  }
-  // It has to end in whole turns, to stand facing the way it should.
-  const whole = Math.round(roll[POINTS] / (2 * Math.PI)) * 2 * Math.PI, fit = roll[POINTS] ? whole / roll[POINTS] : 0;
-  return [name, tips.map((q, i) => times(q, [Math.cos((roll[i] * fit) / 2), 0, Math.sin((roll[i] * fit) / 2), 0]))];
-})) as Record<PathName, Quat[]>;
+/** Each path as a row of turns with its own twist taken out, which the jumper's twist puts back or adds to. */
+const TURNS = Object.fromEntries(Object.entries(OFF_AXIS).map(([name, { turns }]) => [name, turns.map((q, i) => {
+  const undo = -twistAlong(name as PathName, i / (turns.length - 1)) / 2;
+  return times(q, [Math.cos(undo), 0, Math.sin(undo), 0]);
+})])) as Record<PathName, Quat[]>;
+/** rad of twist that comes with a path, this far along it. */
+export function twistAlong(name: PathName, at: number): number {
+  const { halves, when: [from, to] } = OFF_AXIS[name], p = Math.max(0, Math.min(1, (at - from) / (to - from)));
+  return halves * Math.PI * p * p * (3 - 2 * p);
+}
 
 const LEVEL: Axis = { lean: 0, side: 0 };
 
@@ -251,9 +227,9 @@ function tumbler(angle: number, axis: Axis): (v: V3) => V3 {
   const l = Math.sin(axis.lean), s = -Math.sin(angle / 2);
   let q: Quat = [Math.cos(angle / 2), s * l * Math.sin(axis.side), s * l * Math.cos(axis.side), s * Math.cos(axis.lean)];
   if (axis.path && axis.much) {
-    const row = TURNS[axis.path], at = Math.max(0, Math.min(1, axis.at ?? 0)) * POINTS, i = Math.min(POINTS - 1, Math.floor(at));
+    const row = TURNS[axis.path], at = Math.max(0, Math.min(1, axis.at ?? 0)) * (row.length - 1), i = Math.min(row.length - 2, Math.floor(at));
     const [w, x, y, z] = between(row[i], row[i + 1], at - i), m = axis.way ?? 1;
-    q = between(q, [w, x, y * m, z * m], axis.much);
+    q = between(q, [w, x * m, y, z * m], axis.much); // the other way round is the same thing seen from behind
   }
   const [w, x, y, z] = q;
   return (v) => [

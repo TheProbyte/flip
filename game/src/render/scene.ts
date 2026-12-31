@@ -125,7 +125,7 @@ export class Scene {
   /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
   trace(sim: Trampoline): void {
     this.clock += STEP;
-    if (sim.phase === 'bed' || sim.phase === 'run' || sim.phase === 'stand' || this.clock - this.traced < 1 / 85) return;
+    if (sim.phase === 'bed' || sim.phase === 'run' || sim.phase === 'stand' || sim.phase === 'pit' || this.clock - this.traced < 1 / 85) return;
     this.traced = this.clock;
     const j = sim.drawJoints();
     this.ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, at: this.clock, side: Math.cos(sim.twist) });
@@ -203,14 +203,22 @@ export class Scene {
       const there = 1 - Math.max(0, sim.soaked - UP_AT) / OUT; // slips away under the surface
       side(-CLIFF - 9, -CLIFF, 0.3 * there, dt);
       side(-CLIFF, 9, there, 0);
-    } else this.figure.draw(c, now.joints, now.twist, dt, rim);
+    } else {
+      if (sim.phase === 'pit') { // nothing shows below the wall of the pit
+        c.beginPath();
+        c.rect(sim.x - 3, Track.RIM, 6, 9);
+        c.clip();
+      }
+      this.figure.draw(c, now.joints, now.twist, dt, rim);
+    }
     c.restore();
     if (sim.diving) {
       this.cliff.cue(c, { x: sim.x, y: now.y }, opts.title ? 0 : sim.closeCount, this.time);
     }
+    if (sim.hard) this.track.over(c, hourAt(this.camY), this.camX - half.x - 0.1, this.camX + half.x + 0.1, dt);
     if (this.open) this.cliff.spray(c, dt, pal);
     this.drawCap(dt, !!sim.ragdoll, sim.diving ? -CLIFF : 0.05);
-    if (sim.hard) {
+    if (sim.phase === 'pit') { /* no lights to meet in there */ } else if (sim.hard) {
       c.save();
       c.translate(this.camX - this.ahead(), 0);
       this.lights(Track.LIGHTS, 1.75, opts.title ? 0 : sim.countdown, sim.perfectWindow);
@@ -234,6 +242,7 @@ export class Scene {
     this.punch = this.kick = 0;
     this.riseAt = 9;
     this.cliff.clear();
+    this.track.clear();
   }
 
   /** Back up from the water, along the cliff. */
@@ -861,6 +870,11 @@ export class Scene {
       }
     }
     c.globalAlpha = 1;
+  }
+
+  /** Into the foam. */
+  foam(x: number, force: number): void {
+    this.track.burst(x, force);
   }
 
   /** A dive goes in. */

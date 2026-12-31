@@ -1,7 +1,8 @@
 import { CLIFF, CLOSE, nameDive, OUT, scoreDive, UP_AT, type Dive, type Entry } from './dive';
 import {
-  easePose, lowest, mixJoints, mixPose, placeJoints, POSES, relativeInertia, seenTwist, shapeOf, springPose, STILL, type Axis, type Joints, type PathName, type Pose,
+  easePose, lowest, mixJoints, mixPose, placeJoints, POSES, relativeInertia, seenTwist, shapeOf, springPose, STILL, twistAlong, type Axis, type Joints, type Pose,
 } from './body';
+import { OFF_AXIS, type PathName } from './offaxis';
 import { Ragdoll } from './ragdoll';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from './tricks';
 import { dropMove, flipMove, jumpMove, kickOver, landingPose, meetFor, wayOf, windUp, type Style } from './moves';
@@ -54,9 +55,10 @@ export type GameEvent =
   | { type: 'launch'; height: number; timing: number; lean: number; dropping: boolean; fast: boolean }
   | { type: 'kick' }
   | { type: 'recover' }
-  | { type: 'go' } // set off running down the floor
+  | { type: 'go'; again: boolean } // set off running down the floor, `again` when it was from somewhere along it
   | { type: 'link'; name: string } // a roundoff or a handspring, hands down
   | { type: 'stick'; moves: number; clean: boolean } // stopped, standing
+  | { type: 'pit'; trick: string; did: TrickInput; flips: number; halfTwists: number; feet: boolean; height: number; force: number; x: number } // into the foam at the end
   | { type: 'dive'; dive: Dive; speed: number; x: number } // into the water
   | { type: 'back' }; // out of it and above the bed again
 
@@ -76,7 +78,7 @@ export const STAND_COM = (() => {
 export class Trampoline {
   /** The spring floor, rather than the trampoline. */
   readonly hard: boolean = false;
-  phase: 'air' | 'bed' | 'flop' | 'water' | 'stand' | 'run' | 'link' = 'air'; // the last three only on the floor
+  phase: 'air' | 'bed' | 'flop' | 'water' | 'stand' | 'run' | 'link' | 'pit' = 'air'; // the last four only on the floor
   /** The next take-off goes over the edge of the cliff. */
   armed = false;
   /** Off the cliff, on the way down to the water. */
@@ -439,7 +441,7 @@ export class Trampoline {
   /** Half twists this jump would land with if the twist stopped now. */
   get halfTwists(): number {
     if (this.phase !== 'air') return 0;
-    return Math.round(Math.abs(this.twist + this.twistVel * 0.1 - this.startTwist) / Math.PI);
+    return Math.max(0, Math.round(Math.abs(this.twist + this.twistVel * 0.1 - this.startTwist) / Math.PI) - this.flatHalves);
   }
 
   protected get flipping(): boolean {
@@ -510,7 +512,8 @@ export class Trampoline {
 
   /** The body with no thumb on it: a throw into the flip, a stretch through it, arms up to land. */
   protected restingPose(toBed: number): Pose {
-    const reach = clamp(1.5 - toBed * 3, 0, 1), meet = clamp(1 - toBed * 5, 0, 1);
+    const own = !!this.style && !!wayOf(this.style, this.throwsBack).path; // its last pose is the landing already
+    const reach = own ? clamp((this.round - 0.85) * 8, 0, 1) * clamp(1.5 - toBed * 3, 0, 1) : clamp(1.5 - toBed * 3, 0, 1), meet = clamp(1 - toBed * 5, 0, 1);
     // Weightless arms and legs are never quite still.
     const drift = Math.sin(this.airTime * 4.3) * (1 - reach);
     if (Math.abs(this.momentum) > 0.5 && !this.dropping) {
@@ -685,7 +688,7 @@ export class Trampoline {
       this.shapeTo(kickOver(wrap, this.kickOut, upright, this.style === 'gainer'), T.poseSpeed * 1.2);
       const rate = T.twistRate * (0.3 + 0.7 * this.power);
       // It winds up rather than starting at full speed, so many twists take height.
-      this.twistVel += (Math.sign(across) * rate - this.twistVel) * (1 - Math.exp(-4.5 * STEP));
+      this.twistVel += ((way.path ? 1 : Math.sign(across)) * rate - this.twistVel) * (1 - Math.exp(-4.5 * STEP));
     } else {
       const shape = down > T.twistSlide ? 'pike' : 'tuck';
       const swinging = this.airTime < this.throwUntil && this.vy > 0;
@@ -789,11 +792,11 @@ export class Trampoline {
     const quarters = Math.round(Math.abs(this.angle - this.startAngle) / (TAU / 4));
     const flips = Math.floor((quarters + 1) / 4);
     const turned = Math.abs(this.twist - this.startTwist);
-    const halfTwists = Math.round(turned / Math.PI);
+    const halfTwists = Math.max(0, Math.round(turned / Math.PI) - this.flatHalves);
     // Share the twist out between the flips, keeping the total exact.
     const twists: number[] = [];
     for (let i = 0, used = 0; i < Math.max(1, flips); i++) {
-      const by = i >= flips - 1 ? halfTwists : Math.min(halfTwists, Math.round((this.twistMarks[i] ?? turned) / Math.PI));
+      const by = i >= flips - 1 ? halfTwists : Math.min(halfTwists, Math.max(0, Math.round((this.twistMarks[i] ?? turned) / Math.PI) - this.flatHalves));
       twists.push(by - used);
       used = by;
     }
@@ -934,12 +937,16 @@ export class Trampoline {
     return mixPose(base, flipMove(this.style, back, this.round), swing);
   }
 
+  /** Halves of the turn that are the body swinging round flat, not twist. */
+  protected get flatHalves(): number {
+    const { path } = wayOf(this.style, this.throwsBack);
+    return path ? OFF_AXIS[path].flat : 0;
+  }
+
   /** The twist that comes with a cork, spread over the flip. */
   protected corkTwist(): void {
-    const { twists, when: [from, to] = [0.06, 0.84] } = wayOf(this.style, this.throwsBack);
-    const p = clamp((this.round - from) / (to - from), 0, 1);
-    const want = this.startTwist + Math.sign(this.momentum) * twists * Math.PI * p * p * (3 - 2 * p);
-    this.twistVel += ((want - this.twist) * 260 - this.twistVel * 30) * STEP;
+    const { path } = wayOf(this.style, this.throwsBack);
+    if (path) this.twistVel = clamp((this.startTwist + twistAlong(path, this.round) - this.twist) / STEP, -45, 45);
   }
 
   /** Ease the twist on to the next half turn so the jumper always lands facing the camera plane. */

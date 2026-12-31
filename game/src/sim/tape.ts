@@ -16,14 +16,14 @@ interface Bounce {
   kind: Kind;
   at: number; // the step it was named at
 }
-export type Kind = 'trick' | 'dive' | 'crash';
+export type Kind = 'trick' | 'dive' | 'crash' | 'pit';
 
 /** Something to watch again. */
 export interface Clip { name: string; start: Trampoline; notes: Note[]; steps: number; cliff: boolean; marks: number[] }
 
 const KEEP = 40; // bounces
 /** s to keep watching after it is over. */
-const AFTER: Record<Kind, number> = { trick: 0.6, dive: 1.3, crash: 1.9 };
+const AFTER: Record<Kind, number> = { trick: 0.6, dive: 1.3, crash: 1.9, pit: 1.6 };
 
 function copy(sim: Trampoline): Trampoline {
   const out = Object.assign(Object.create(Object.getPrototypeOf(sim) as object) as Trampoline, structuredClone({ ...sim, events: [] }));
@@ -47,6 +47,14 @@ export class Tape {
     b.steps++;
     if (was && was.armed === armed && was.c.down === c.down && was.c.dx === c.dx && was.c.dy === c.dy && was.c.second === c.second && was.c.taps === c.taps && was.c.presses === c.presses) was.n++;
     else b.notes.push({ c: { ...c }, armed, n: 1 });
+  }
+
+  /** Takes back the step just noted: it moved the game somewhere else, which is no part of what it was doing. */
+  undo(): void {
+    const b = this.bounces[this.bounces.length - 1], was = b?.notes[b.notes.length - 1];
+    if (!was) return;
+    b.steps--;
+    if (!--was.n) b.notes.pop();
   }
 
   /** A new bounce begins here. `joins` is false when the game was moved rather than played to this point. */

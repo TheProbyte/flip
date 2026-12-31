@@ -13,6 +13,8 @@ import type { Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import { GUIDED, School } from './school';
 import { Floor, floorTuning } from './sim/floor';
+import { PassScore } from './sim/score';
+import { Tips } from './tips';
 import { Tape, type Kind } from './sim/tape';
 import { Settings } from './settings';
 import { STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
@@ -75,10 +77,14 @@ const PASSES: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold to run. Let go when the lights meet for a roundoff', done: (e) => e.type === 'link' },
   { text: 'Hold again as you come over. Let go at the lights for a handspring', done: (e) => e.type === 'link' && e.name === 'Handspring' },
   { text: 'Off a roundoff, hold again and swipe right for a flip', done: (e) => e.type === 'land' && !!e.trick && combo.length > 1 && e.grade !== 'flop' },
-  { text: 'More handsprings, higher flip. Thumb off as you land to stick it', done: (e) => e.type === 'stick' && e.moves > 3 },
+  { text: 'Speed takes you higher. Keep going to the gold pad and flip into the foam', done: (e) => e.type === 'pit' && e.flips > 0 },
   { text: 'Off the run, swipe right and up for a webster, right and down for a B-twist', done: (e) => e.type === 'land' && /webster|b-twist/i.test(e.trick) },
   { text: 'Swipe left off the run to throw it backwards: up is a gainer, down is a cork', done: (e) => e.type === 'land' && /gainer|cork/i.test(e.trick) },
+  { text: 'Thumb off as you land and you stick it. New tricks score more than the same one twice', done: (e) => e.type === 'stick' && e.moves > 2 },
 ];
+const tips = new Tips(3), floorTips = new Tips(GUIDED);
+const pass = new PassScore();
+const points = (n: number) => n.toLocaleString('en');
 
 const school = new School();
 /** She shows a short pass first, until the player has done one. */
@@ -137,6 +143,7 @@ function moveTo(to: Place): void {
     sim.restart();
     sim.events.length = 0;
     combo = [];
+    pass.clear();
     showCombo(false);
     tape.endRun();
     tape.cut(sim, cliff, false);
@@ -156,7 +163,8 @@ function moveTo(to: Place): void {
 }
 function showBest(): void {
   const top = Math.max(0, ...Object.values(save.dives));
-  heightBest.textContent = save.floor ? (save.pass.length ? `best pass ${save.pass.length}` : 'no passes yet') : save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
+  heightBest.textContent = save.floor ? (save.passBest ? `best ${points(save.passBest)}` : 'points') : save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
+  document.body.classList.toggle('floor', save.floor);
   $('#open-cliff').setAttribute('aria-pressed', `${save.cliff}`);
   $('#open-floor').setAttribute('aria-pressed', `${save.floor}`);
   $('#floor-dot').hidden = save.floorSeen ||= save.floor;
@@ -214,14 +222,43 @@ function showHint(): void {
   if (lesson) return;
   // Someone who learned to swipe at the lights hears once that it is the other way round now.
   const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights' : '';
-  const text = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : save.floorLessons < GUIDED ? '' : PASSES[save.floorLessons]?.text ?? '') : diveHint() || LESSONS[save.lessons]?.text || moved;
-  const line = playing && !save.floor && !news && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done;
+  const over = save.floor && (sim.phase === 'pit' || (sim.phase === 'stand' && pass.moves > 0));
+  const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
+  const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
+  const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
+  const line = playing && !save.floor && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done && !save.day!.away
+    && save.lessons >= LESSONS.length && tips.showing && (lineSeen < 6 || progress(save.day!.tricks, combo) > 0); // up for a while, then only once it is under way
   hint.classList.toggle('line', line);
-  if (!line) hint.textContent = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? diveHint() : news || text;
-  else hint.replaceChildren(
+  if (line) hint.replaceChildren(
     Object.assign(document.createElement('small'), { textContent: save.day!.n ? 'Extra line' : "Today's line" }),
     lineText(save.day!, progress(save.day!.tricks, combo)),
   );
+  else hint.textContent = text;
+  // Tips and the line can be put away. The rest of the card lets touches through, as thumbs live down there.
+  const shut = line ? putLineAway : tip && text === tip ? nextTip : null;
+  hint.classList.toggle('shuts', !!shut);
+  if (shut) {
+    const x = Object.assign(document.createElement('button'), { onclick: shut });
+    x.setAttribute('aria-label', 'Put this away');
+    hint.append(x);
+  }
+}
+let lineSeen = 0; // landings with it on screen
+function putLineAway(): void {
+  save.day!.away = true;
+  store(save);
+  showHint();
+}
+function nextTip(): void {
+  if (save.floor) save.floorLessons++;
+  else skipTip();
+  (save.floor ? floorTips : tips).away();
+  store(save);
+  showHint();
+}
+function skipTip(): void {
+  if (LESSONS[save.lessons]) save.lessons++;
+  else save.used['pick told'] = 1;
 }
 
 /** A trick being practised: its steps on screen, and a word on what to change after each go. */
@@ -397,6 +434,7 @@ function echo(e: GameEvent, ghost: Trampoline): void {
   if (e.type === 'touch') { sound.thump(Math.min(1, e.speed / 14)); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
   if (e.type === 'slam') { sound.slam(e.force); scene.bump(0.1 * e.force); }
   if (e.type === 'kick') sound.kick();
+  if (e.type === 'pit') { sound.thump(0.6 + 0.4 * e.force); scene.foam(e.x, e.force); }
   if (e.type === 'timing') scene.swing(e.call, ghost.countdown, ghost.x);
   if (e.type === 'land' && e.crash) { sound.crash(e.crash.force); scene.crash(e.crash.force, ghost.drawJoints(), ghost.vx); }
   if (e.type === 'dive') {
@@ -437,27 +475,57 @@ function handle(e: GameEvent): void {
   if (!playing) return;
 
   if (e.type === 'go') { // a new pass
+    if (e.again) { // from the start of the floor, at once
+      melt();
+      scene.cut();
+      tape.undo();
+      use('again');
+    }
     combo = [];
+    pass.clear();
     showCombo(false);
+    showHint();
     tape.endRun();
     tape.cut(sim, false, false);
   }
   if (e.type === 'link') {
     combo.push(e.name);
+    pass.add(e.name);
+    sound.note(1.4 + 1.15 * Math.min(10, combo.length), false);
     tape.name(e.name, 'trick', true);
     buzz(8);
     showCombo(false);
   }
   if (e.type === 'stick') {
     // The last trick's name is still up, so only what is under it changes.
-    if (combo.length > 1) callout.querySelector('em')!.textContent = `${e.clean ? 'Stuck it' : 'Saved it'}. ${combo.length} move pass`;
+    if (e.clean) pass.total = Math.round((pass.total * 1.1) / 5) * 5;
+    if (combo.length > 1) callout.querySelector('em')!.textContent = `${e.clean ? 'Stuck it' : 'Saved it'}. ${endPoints()}`;
     if (combo.length > 1) showCombo(true);
-    if (combo.length > save.pass.length) save.pass = combo.slice();
     if (e.clean && e.moves > 2) {
       scene.feel(1);
       sound.perfect(5);
     }
     tape.endRun();
+    store(save);
+    showBest();
+  }
+  if (e.type === 'pit') {
+    const name = e.trick || 'Into the foam';
+    combo.push(name);
+    pass.add(name, { ...e, grade: e.feet ? 'stomped' : 'clean' }, true);
+    scene.foam(e.x, e.force);
+    scene.feel(1);
+    scene.bump(0.12 * e.force);
+    sound.thump(0.6 + 0.4 * e.force);
+    sound.perfect(6);
+    buzz([30, 40, 20]);
+    keep(name, 'pit');
+    say(name, `Sent it. ${endPoints()}`, 'stomped');
+    showCombo(false);
+    showCombo(true);
+    if (e.trick) save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
+    tape.endRun();
+    checkLooks();
     store(save);
     showBest();
   }
@@ -488,6 +556,7 @@ function handle(e: GameEvent): void {
       lifted = false;
       slowed = 0.12 + 0.42 * force;
       frozen = 0.035 + 0.075 * force;
+      if (sim.hard) endPoints();
       const name = hit === 'head' ? (inFront && force > 0.6 ? 'Scorpion' : 'Lawn dart') : { front: 'Face plant', back: 'Back slap', ball: 'Cannonball', feet: 'Cased it' }[hit];
       keep(name, 'crash');
       endCombo(name);
@@ -496,8 +565,8 @@ function handle(e: GameEvent): void {
       if (e.trick) {
         combo.push(e.trick);
         keep(e.trick, 'trick');
-        const lined = !sim.hard && checkLine();
-        say(e.trick, lined ? 'Line landed!' : { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade], lined ? 'line' : e.grade);
+        const lined = !sim.hard && checkLine(), how = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
+        say(e.trick, lined ? 'Line landed!' : sim.hard ? `${how}. +${pass.add(e.trick, e)}` : how, lined ? 'line' : e.grade);
         showCombo(false);
         if (lined) {
           scene.celebrate(sim.x);
@@ -512,7 +581,7 @@ function handle(e: GameEvent): void {
     if (!combo.length) freshDay();
     checkLooks();
     review(e);
-    if (!save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
+    if (!sim.hard && !save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
       save.toldPractice = true;
       tell('Want a new trick? Open it in the book and tap Practise this');
     }
@@ -520,17 +589,37 @@ function handle(e: GameEvent): void {
     showBest();
     store(save);
   }
+  const ended = e.type === 'pit' || e.type === 'stick' || (sim.hard && e.type === 'land' && e.grade === 'flop');
   if (sim.hard && PASSES[save.floorLessons]?.done(e)) {
     save.floorLessons++;
+    floorTips.done();
     store(save);
     makeRoom();
+    showHint();
+  } else if (ended) {
+    if (save.floorLessons >= GUIDED && PASSES[save.floorLessons] && floorTips.went(save.floorLessons)) save.floorLessons++;
     showHint();
   }
   if (!sim.hard && LESSONS[save.lessons]?.done(e)) {
     save.lessons++;
+    tips.done();
     store(save);
     showHint();
+  } else if (!sim.hard && e.type === 'land' && !lesson && !sim.diving) {
+    if (hint.classList.contains('line')) lineSeen++;
+    if (tips.went(save.lessons)) {
+      skipTip();
+      store(save);
+    }
+    showHint();
   }
+}
+
+/** The pass is over: what it came to, and whether that beats the best. */
+function endPoints(): string {
+  const best = pass.total > save.passBest, first = !save.passBest;
+  if (best) [save.passBest, save.pass] = [pass.total, combo.slice()];
+  return `${points(pass.total)} points${best && !first ? ', your best yet' : ''}`;
 }
 
 input.twoHands = () => save.twoHands;
@@ -681,7 +770,7 @@ function showMoves(): void {
   showFan();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const said = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const said = !save.guides || phase === 'flop' ? '' : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   // A move is named the first few times, and again whenever it is a new one.
   if (!said) naming = '';
   else if (said !== naming.slice(1)) {
@@ -778,7 +867,7 @@ function frame(now: number): void {
   scene.draw(sim, passed, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + (sim.hard ? 62 : 50), innerHeight - 90)}px`;
   if (playing) { if (!school.watching) showMoves(); showJump(); }
-  const text = sim.height.toFixed(1);
+  const text = save.floor ? points(pass.total) : sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }
 requestAnimationFrame(frame);

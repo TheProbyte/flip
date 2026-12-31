@@ -2,6 +2,7 @@ import { lowest, placeJoints, pose, reach, shapeOf, sockets, STILL, type Joints,
 import { CLIPS } from './clips';
 import { Ragdoll } from './ragdoll';
 import { clamp, COUNT, offUpright, STEP, TAU, Trampoline, type Controls } from './trampoline';
+import { nameTrick } from './tricks';
 import type { Tuning } from './tuning';
 
 const smooth = (t: number) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
@@ -20,8 +21,13 @@ const STRIDES = (() => { let n = 0.5 - duty(runAt(RUN)); for (let t = STEP; t <=
 
 /** The floor plays by the trampoline's numbers, but for how springy it is. */
 export const floorTuning = (t: Tuning): Tuning => ({
-  ...t, spin: t.spin * 1.25, bedTime: t.bedTime * 0.62, perfect: t.perfect * 1.5, minHeight: 1, startHeight: 1.6, flipHeight: 1.6, lowHeight: 1.5, maxHeight: 3.9,
+  ...t, spin: t.spin * 1.25, bedTime: t.bedTime * 0.62, perfect: t.perfect * 1.5, minHeight: 1, startHeight: 1.6, flipHeight: 1.6, lowHeight: 1.5, maxHeight: 9,
 });
+
+/** m from the start to where the floor ends and the foam pit begins, and how much of the end of it is the launch pad. */
+export const END = 38.4;
+export const PAD = 4.8;
+export const PIT = 9.6;
 
 type LimbName = 'toeL' | 'toeR' | 'handL' | 'handR';
 const LIMBS: LimbName[] = ['toeL', 'toeR', 'handL', 'handR'];
@@ -64,10 +70,12 @@ const standing = (p: Pose) => -lowest(placeJoints(shapeOf(p), 0, 0, 0, 0));
 const SALUTE = pose({ hip: 0.02, knee: 0.06, shoulder: 2.75, elbow: 0.08, spine: -0.08, look: -0.05, wide: 0.55 });
 /** m lower than on the toes, so the heels come down. */
 const HEELS = 0.085;
+/** Whatever way up, everything gives in the foam. */
+const SPRAWL = pose({ hip: 0.5, knee: 0.7, shoulder: 1.6, elbow: 0.7, spine: 0.2, split: 0.2, wide: 0.8 });
 const EASE = pose({ hip: 0.05, knee: 0.09, shoulder: 0.2, elbow: 0.25, spine: 0.02, look: 0.05, wide: 0.15 });
 
 /**
- * A spring floor to tumble along. Everything travels to the right. Off a run or out of a trick, letting go with no swipe is
+ * A spring floor to tumble along, with a foam pit at the end. Everything travels to the right. Off a run or out of a trick, letting go with no swipe is
  * a roundoff or a handspring, which build up speed. A swipe is a flip, exactly as on the trampoline, and speed makes it higher.
  * With no thumb down at all she stands it up, and the pass is over.
  */
@@ -75,6 +83,8 @@ export class Floor extends Trampoline {
   override readonly hard = true;
   /** 0..1 how much speed the pass has built up. */
   go = 0;
+  /** On the launch pad, so what comes next goes into the foam. */
+  private send = false;
   /** Moves so far in this pass. */
   moves = 0;
   at = 0; // s into standing, running or a move on the hands
@@ -125,6 +135,7 @@ export class Floor extends Trampoline {
   override restart(): void {
     super.restart();
     this.x = this.go = this.moves = 0;
+    this.send = false;
     this.home();
   }
 
@@ -269,7 +280,7 @@ export class Floor extends Trampoline {
 
   /** m/s along the floor. */
   private get travel(): number {
-    return 1.3 + 1.7 * this.go;
+    return 1.4 + 1.8 * this.go;
   }
 
   /** s until this move meets the floor again. */
@@ -322,6 +333,7 @@ export class Floor extends Trampoline {
     this.at += STEP * (this.phase === 'link' ? this.rate : 1);
     this.airTime = 0;
     if (this.phase === 'stand') return this.stepStand(pressed);
+    if (this.phase === 'pit') return this.stepPit(pressed);
     this.choose(input, pressed, letGo);
     if (this.phase === 'run') this.stepRun(input);
     else this.stepLink(input);
@@ -352,7 +364,18 @@ export class Floor extends Trampoline {
       this.hold(k, true);
     }
     this.stepLimbs();
-    if (!pressed) return;
+    if (pressed) this.setOff();
+  }
+
+  /** Off down the floor, always from the start of it. */
+  private setOff(): void {
+    const again = this.x > 1;
+    if (again || this.phase === 'pit') {
+      this.x = this.angle = this.angVel = this.twist = this.twistVel = 0;
+      this.home();
+      this.before = null;
+    }
+    this.send = false;
     this.phase = 'run';
     this.at = this.moves = this.perfects = 0;
     this.ground = -STRIDES;
@@ -363,7 +386,7 @@ export class Floor extends Trampoline {
     this.together = 0;
     this.letGo();
     this.fresh();
-    this.events.push({ type: 'go' });
+    this.events.push({ type: 'go', again });
   }
 
   /** A thumb that has just gone down starts choosing from nothing. */
@@ -485,6 +508,7 @@ export class Floor extends Trampoline {
   protected override toBed(): void {
     const { y } = this, blur = this.phase === 'air' ? null : [this.twist, this.turned];
     super.toBed();
+    this.send = this.x >= END - PAD;
     if (blur) [this.twist, this.turned] = blur;
     this.y = y;
     this.sag = this.bedPhase = 0;
@@ -517,10 +541,10 @@ export class Floor extends Trampoline {
     super.onBed(vOut, input);
     this.joints = this.place();
     // One leg swings through on a throw off one foot. Any other foot that gets to the floor stays there.
-    const swinging = !!this.styleNow() && this.bedPhase > 0.3;
+    const swinging = !!this.styleNow() && this.bedPhase > 0.3, light = this.lean * this.facing < 0 ? 'toeL' : 'toeR';
     for (const k of ['toeL', 'toeR'] as const) {
-      if (k === 'toeL' && swinging) this.hold(k, false);
-      else if (this.joints[k].y < 0.012 && !(k === 'toeL' && this.styleNow())) this.hold(k, true);
+      if (k === light && swinging) this.hold(k, false);
+      else if (this.joints[k].y < 0.012 && !(k === light && this.styleNow())) this.hold(k, true);
     }
     this.stepLimbs();
   }
@@ -542,24 +566,76 @@ export class Floor extends Trampoline {
     this.meet(input, 3.6);
   }
 
+  /** s until the feet are down for the next move, and whether that is on the launch pad. */
+  get sending(): boolean {
+    if (this.phase === 'bed') return this.send;
+    const by = this.phase === 'air' && this.vy < 0 ? this.timeToBed() : this.phase === 'link' ? this.left : 9;
+    return by < 1 && this.x < END && this.x + this.vx * by >= END - PAD;
+  }
+
+  /** Into the foam, any way up. Nothing hurts in there. */
+  private sink(): void {
+    const { did, flips, halfTwists } = this.describe('feet', 'feet'), off = offUpright(this.angle), force = clamp((-this.vy - 3) / 7, 0.3, 1);
+    did.quarters = flips * 4;
+    this.moves++;
+    this.events.push({ type: 'pit', trick: nameTrick(did), did, flips, halfTwists, feet: Math.abs(off) < 0.6, height: this.jumpHeight, force, x: this.x });
+    this.phase = 'pit';
+    this.at = 0;
+    this.jumpHeight = 1.6; // the view comes back in
+    this.angle = off;
+    this.angVel = clamp(this.spinRate, -5, 5);
+    this.style = undefined;
+    this.momentum = 0;
+    this.loading = this.picked = this.picking = this.swingHeld = false;
+    this.lean = 0;
+    this.letGo();
+  }
+
+  /** Foam stops everything softly. Then the arms come up out of it. */
+  private stepPit(pressed: boolean): void {
+    const up = smooth((this.at - 0.75) / 0.5), rest = 0.02 + 0.22 * up + 0.012 * Math.sin(this.at * 5) * up;
+    this.vy += ((rest - this.y) * 34 - this.vy * 11) * STEP;
+    this.vx *= Math.exp(-6 * STEP);
+    this.x = Math.min(END + PIT - 1, this.x + this.vx * STEP);
+    this.y += this.vy * STEP;
+    this.angVel += (-this.angle * 60 * up - this.angVel * (7 + 6 * up)) * STEP;
+    this.angle += this.angVel * STEP;
+    this.settleTwist();
+    this.twist += this.twistVel * STEP;
+    this.unwind();
+    const wave = Math.sin(this.at * 7) * 0.25 * up;
+    this.shapeTo(up > 0.05 ? { ...SALUTE, shoulder: SALUTE.shoulder + wave * 0.4, swing: wave } : SPRAWL, up > 0.05 ? 9 : 7);
+    this.joints = super.place();
+    if (pressed && this.at > 0.35) this.setOff();
+  }
+
   protected override touchDown(input: Controls): void {
+    if (this.x > END - 0.3) return this.sink();
     const was = this.go;
     super.touchDown(input);
     this.moves++;
     const { grade } = this.landing;
     this.clean &&= grade !== 'sketchy' && grade !== 'flop';
-    this.go = was * { stomped: 0.92, clean: 0.82, sketchy: 0.55, flop: 0 }[grade];
+    this.go = was * { stomped: 1, clean: 0.94, sketchy: 0.6, flop: 0 }[grade];
   }
 
   protected override nextHeight(): number {
     const T = this.tuning, { lift } = this.swing, most = 0.82 + 0.18 * this.timing;
-    if (!this.lean && lift <= 0) return 0.3; // on to the hands
-    const h = (lift > 0 && !this.lean ? 1.5 : 1.6) + 1.95 * this.go * most + 0.35 * this.big;
-    return clamp(lift < 0 ? h * 0.72 : h, T.lowHeight, T.maxHeight);
+    if (!this.lean && lift <= 0 && !this.send) return 0.3; // on to the hands
+    const h = 1.6 + 3 * this.go * most + 0.4 * this.big;
+    return clamp((lift < 0 ? h * 0.72 : h) * (this.send ? 1.45 : 1) + (this.send ? 0.7 : 0), T.lowHeight, T.maxHeight);
   }
 
   /** m/s the next move will leave with. Rolling the way you travel carries on down the floor; against it, only a leg swung through keeps you moving. */
   private get nextSpeed(): number {
+    const { gravity } = this.tuning, time = 2 * Math.sqrt((2 * this.nextHeight()) / gravity);
+    if (this.send) return this.loading || this.picked || this.carryOn ? (Math.min(END + 4.5, Math.max(END + 2.2, this.x + this.travel * time)) - this.x) / time : 0;
+    const v = this.freely;
+    return this.lean || this.swing.lift > 0 ? Math.min(v, Math.max(0.1, (END - 1.2 - this.x) / time)) : v; // the pad is never flown over
+  }
+
+  /** The same, with all the room in the world. */
+  private get freely(): number {
     if (!this.lean && this.swing.lift <= 0) return this.loading || this.picked || this.carryOn ? 2.45 * (0.75 + 0.5 * this.go) : 0;
     const back = { gainer: 0.75, cork: 0.55, raiz: 0.6, side: 0.12, plain: 0.1 }[this.styleNow() ?? 'plain'];
     return this.travel * (this.lean >= 0 ? 1 : back * (this.facing > 0 ? 1 : 0.5));
@@ -576,13 +652,13 @@ export class Floor extends Trampoline {
     this.carryOn = false;
     if (!going) return this.stick();
     const good = this.timing === 1 ? 0.2 : this.timing >= 0.8 ? 0.14 : 0.06;
-    if (this.lean || this.swing.lift > 0) {
+    if (this.lean || this.swing.lift > 0 || this.send) {
       const along = this.nextSpeed;
       super.launch(vOut, input);
       this.vx = along;
       this.letGo();
       this.following = '';
-      this.go = clamp(this.go + good * 0.5, 0, 1);
+      this.go = clamp(this.go + good * 0.6, 0, 1);
       return;
     }
     if (this.timing < 0.45) this.perfects = 0;

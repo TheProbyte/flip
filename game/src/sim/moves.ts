@@ -1,4 +1,5 @@
-import { mixPose, pose, POSES, type Axis, type PathName, type Pose } from './body';
+import { mixPose, pose, POSES, type Axis, type Pose } from './body';
+import { OFF_AXIS, type PathName } from './offaxis';
 
 /**
  * How each throw is danced: poses along the first flip, from 0 leaving the bed to 1 once round.
@@ -23,47 +24,6 @@ const FRONT: Frames = [
   [0.58, pose({ hip: 0, knee: 0.03, shoulder: 0.6, elbow: 0.15, spine: -0.02, split: 0.05, look: 0.05, point: 1, wide: 0.35 })],
   [0.72, pose({ hip: -0.02, knee: 0.05, shoulder: 0.5, elbow: 0.2, spine: -0.06, split: 0.05, look: -0.05, point: 1, wide: 0.3, swing: -0.1 })],
   [0.88, pose({ hip: 0.04, knee: 0.14, shoulder: 1.9, elbow: 0.2, spine: -0.06, split: 0.04, look: 0.1, point: 0.5, wide: 0.3 })],
-];
-// The straight leg swings up from behind and carries the hips open to the sky, laid right back. The push leg bends
-// under it, foot by the other knee, while the arms wrap. Then it opens out: long push leg down for the bed, the
-// swing leg trailing behind and the chest coming up last.
-const CORK: Frames = [
-  [0.02, pose({ hip: 0.3, knee: 0.2, shoulder: 2.3, elbow: 0.35, spine: -0.1, split: 1.05, look: -0.15, point: 0.9, swing: -0.45, kick: 0.15, wide: 0.3 })],
-  [0.14, pose({ hip: 0.42, knee: 0.3, shoulder: 2.5, elbow: 0.3, spine: -0.26, split: 1.6, look: -0.4, point: 1, swing: 0.45, kick: 0.28, wide: 0.45 })],
-  [0.3, pose({ hip: 0.08, knee: 0.75, shoulder: 1.7, elbow: 1, spine: -0.3, split: 1.05, look: -0.4, point: 1, swing: 0.5, kick: 0.7, wide: 0.45 })],
-  [0.46, pose({ hip: 0.02, knee: 0.85, shoulder: 0.95, elbow: 2.05, spine: -0.16, split: 0.42, look: -0.2, point: 1, swing: 0.15, kick: 0.8 })],
-  [0.6, pose({ hip: 0.08, knee: 0.7, shoulder: 0.85, elbow: 2, spine: -0.05, split: 0.08, look: -0.1, point: 1, swing: -0.05, kick: 0.45 })],
-  [0.76, pose({ hip: 0.2, knee: 0.5, shoulder: 0.75, elbow: 0.6, spine: 0.1, split: -0.6, look: -0.25, point: 1, swing: 0.35, wide: 0.85, kick: -0.4 })],
-  [0.9, pose({ hip: -0.02, knee: 0.6, shoulder: -0.2, elbow: 0.35, spine: 0.4, split: -0.68, look: -0.3, point: 0.8, swing: 0.2, wide: 0.75, kick: -0.6 })],
-];
-// The chest dips and throws, one straight leg whips up behind and the other chases it until the hips are the highest
-// part. Then everything snaps into one line, arms in, and it rolls like a log. The first leg up is the first one down.
-const BTWIST: Frames = [
-  [0.02, pose({ hip: 0, knee: 0.14, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.9, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
-  [0.13, pose({ hip: 0.16, knee: 0.1, shoulder: 1.5, elbow: 0.08, spine: 0.12, split: -1.2, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
-  [0.24, pose({ hip: -0.05, knee: 0.08, shoulder: 1.45, elbow: 0.2, spine: -0.24, split: -0.6, look: -0.5, point: 1, swing: 0.35, wide: 0.95 })],
-  [0.35, pose({ hip: -0.12, knee: 0.03, shoulder: 1, elbow: 1.7, spine: -0.14, split: -0.1, look: -0.15, point: 1, swing: 0.15, wide: 0.2 })],
-  [0.44, pose({ hip: -0.04, knee: 0.02, shoulder: 0.82, elbow: 2.2, spine: -0.05, split: 0.02, look: -0.05, point: 1 })],
-  [0.64, pose({ hip: -0.04, knee: 0.02, shoulder: 0.82, elbow: 2.2, spine: -0.06, split: 0.05, look: -0.08, point: 1 })],
-  [0.77, pose({ hip: 0.42, knee: 0.14, shoulder: 1.45, elbow: 0.15, spine: -0.22, split: 0.75, look: -0.4, point: 1, swing: -0.3, wide: 1, kick: 0.08 })],
-  [0.91, pose({ hip: -0.08, knee: 0.34, shoulder: 1.25, elbow: 0.2, spine: 0.26, split: 0.6, look: -0.15, point: 0.6, swing: -0.2, wide: 0.95, kick: 0.28 })],
-];
-// A B-twist with no twist: chest to the floor the whole way, legs slicing over one after the other.
-const BKICK: Frames = [
-  [0.02, pose({ hip: 0, knee: 0.14, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.9, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
-  [0.14, pose({ hip: 0.16, knee: 0.1, shoulder: 1.5, elbow: 0.08, spine: 0.1, split: -1.2, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
-  [0.32, pose({ hip: -0.06, knee: 0.06, shoulder: 1.55, elbow: 0.08, spine: -0.3, split: -0.75, look: -0.5, point: 1, wide: 1, apart: 0.4 })],
-  [0.52, pose({ hip: -0.04, knee: 0.05, shoulder: 1.55, elbow: 0.08, spine: -0.3, split: 0.05, look: -0.5, point: 1, wide: 1, apart: 0.6 })],
-  [0.7, pose({ hip: 0.3, knee: 0.1, shoulder: 1.5, elbow: 0.1, spine: -0.2, split: 0.7, look: -0.4, point: 1, wide: 1, apart: 0.25 })],
-  [0.9, pose({ hip: 0, knee: 0.34, shoulder: 1.25, elbow: 0.2, spine: 0.24, split: 0.6, look: -0.1, point: 0.6, wide: 0.95, kick: 0.28 })],
-];
-// Leant right back with the chest to the sky, one leg swung up and over and the other chasing it, arms wide.
-const RAIZ: Frames = [
-  [0.02, pose({ hip: 0.3, knee: 0.4, shoulder: 1.2, elbow: 0.2, spine: -0.1, split: 0.8, look: -0.2, point: 0.8, swing: 0.4, kick: -0.3, wide: 0.8 })],
-  [0.2, pose({ hip: 0.55, knee: 0.2, shoulder: 1.6, elbow: 0.15, spine: -0.2, split: 1.05, look: -0.35, point: 1, swing: 0.5, wide: 1, kick: 0.2 })],
-  [0.45, pose({ hip: 0.5, knee: 0.15, shoulder: 1.6, elbow: 0.15, spine: -0.15, split: 0.35, look: -0.3, point: 1, wide: 1, apart: 0.5 })],
-  [0.68, pose({ hip: 0.45, knee: 0.3, shoulder: 1.4, elbow: 0.2, spine: 0, split: -0.75, look: -0.1, point: 1, swing: -0.4, wide: 0.9, kick: -0.3 })],
-  [0.9, pose({ hip: 0.1, knee: 0.4, shoulder: 0.9, elbow: 0.3, spine: 0.15, split: -0.5, look: 0.1, point: 0.5, wide: 0.8, kick: -0.4 })],
 ];
 // Sideways like a cartwheel with no hands: arms thrown up and pulled in, legs wide apart, one foot down then the other.
 const AERIAL: Frames = [
@@ -126,13 +86,13 @@ const SWING_BACK: OneLeg = {
     [0.7, pose({ hip: -0.12, knee: 0.46, shoulder: 2.9, elbow: 0.12, spine: 0.18, split: 0.36, look: 0.1, kick: 0.26, point: 0.85, swing: 0.3 })],
   ],
 };
-// Down onto the right leg already leaning into the dip, arms out like wings, the left leg light behind.
+// Down onto the left leg already leaning into the dip, arms out like wings, the right leg light behind.
 const DIP: OneLeg = {
-  meet: pose({ hip: -0.08, knee: 0.7, shoulder: 1.1, elbow: 0.2, spine: 0.26, split: -0.36, look: 0.2, kick: -0.3, swing: 0.35, wide: 0.85, point: 0.3 }),
-  deep: pose({ hip: 0.2, knee: 1.1, shoulder: 1.2, elbow: 0.15, spine: 0.6, split: -0.56, look: 0, kick: 0.02, swing: 0.45, wide: 0.95, point: 0.4 }),
+  meet: pose({ hip: -0.08, knee: 0.7, shoulder: 1.1, elbow: 0.2, spine: 0.26, split: 0.36, look: 0.2, kick: 0.3, swing: -0.35, wide: 0.85, point: 0.3 }),
+  deep: pose({ hip: 0.2, knee: 1.1, shoulder: 1.2, elbow: 0.15, spine: 0.6, split: 0.56, look: 0, kick: -0.02, swing: -0.45, wide: 0.95, point: 0.4 }),
   swing: [
-    [0.38, pose({ hip: 0, knee: 0.64, shoulder: 1.35, elbow: 0.12, spine: 0.74, split: -0.62, look: -0.1, kick: 0.06, swing: 0.35, wide: 1, point: 0.7 })],
-    [0.74, pose({ hip: -0.2, knee: 0.24, shoulder: 1.45, elbow: 0.1, spine: 0.62, split: -0.62, look: -0.15, kick: 0.04, swing: -0.1, wide: 1, point: 0.85 })],
+    [0.38, pose({ hip: 0, knee: 0.64, shoulder: 1.35, elbow: 0.12, spine: 0.74, split: 0.62, look: -0.1, kick: -0.06, swing: -0.35, wide: 1, point: 0.7 })],
+    [0.74, pose({ hip: -0.2, knee: 0.24, shoulder: 1.45, elbow: 0.1, spine: 0.62, split: 0.62, look: -0.15, kick: -0.04, swing: 0.1, wide: 1, point: 0.85 })],
   ],
 };
 // Sideways, a lunge: down on the leg nearest where it is going, the other one kicking up and over.
@@ -182,15 +142,13 @@ export function along(frames: Frames, at: number): Pose {
 
 /** Kicked throws come down on one leg with the other still trailing. The rest land on two, arms reaching up. */
 const LANDINGS = {
-  cork: pose({ hip: -0.32, knee: 0.62, shoulder: -0.2, elbow: 0.3, spine: 0.42, split: -0.5, look: -0.15, swing: 0.15, wide: 0.8, kick: -0.5, point: 0.3 }),
-  btwist: pose({ hip: -0.4, knee: 0.38, shoulder: 1.25, elbow: 0.2, spine: 0.24, split: 0.48, look: 0.1, swing: -0.15, wide: 0.9, kick: 0.26, point: 0.35 }),
-  raiz: pose({ hip: -0.46, knee: 0.3, shoulder: 1.2, elbow: 0.2, spine: 0.2, split: -0.5, look: 0.1, swing: 0.15, wide: 0.9, kick: -0.12, point: 0.35 }),
   gainer: pose({ hip: -0.16, knee: 0.42, shoulder: 1.5, elbow: 0.25, spine: 0.1, split: 0.4, look: 0.25, wide: 0.7, kick: 0.3, point: 0.3 }),
   webster: pose({ hip: -0.14, knee: 0.42, shoulder: 1.8, elbow: 0.25, spine: 0.02, split: -0.38, look: 0.25, wide: 0.6, kick: -0.3, point: 0.3 }),
 };
 export const landingPose = (style: Style | undefined, back: boolean): Pose => {
   if (style === 'side' || !style) return POSES.open;
-  return LANDINGS[style === 'gainer' ? (back ? 'gainer' : 'webster') : style === 'raiz' ? (back ? 'raiz' : 'btwist') : back ? 'cork' : 'btwist'];
+  const { frames, path } = wayOf(style, back);
+  return path ? { ...frames[frames.length - 1][1] } : LANDINGS[back ? 'gainer' : 'webster'];
 };
 
 /** How a jump was thrown: tipped flat with a twist, kicked up one leg first, sideways, or flat with no twist. */
@@ -201,17 +159,16 @@ interface Way {
   axis: Axis; // mirrored when going the other way
   turned: number; // quarter turns toward us for the length of the flip
   twists: number; // half twists that come with it
-  when?: [from: number, to: number]; // and the part of the flip they come in
   path?: PathName;
 }
 const PLAIN: Axis = { lean: 0, side: 0 };
-const FLAT: Axis = { lean: 1.42, side: 0.76 }; // flat, and side-on to us when it is highest
+const off = (path: PathName): Way => ({ frames: OFF_AXIS[path].frames, axis: PLAIN, path, turned: 0, twists: OFF_AXIS[path].halves });
 const WAYS: Record<Style | 'plain', { back: Way; front: Way }> = {
   plain: { back: { frames: BACK, axis: PLAIN, turned: 0, twists: 0 }, front: { frames: FRONT, axis: PLAIN, turned: 0, twists: 0 } },
-  cork: { back: { frames: CORK, axis: PLAIN, path: 'cork', turned: 0, twists: 2, when: [0.18, 0.84] }, front: { frames: BTWIST, axis: PLAIN, path: 'btwist', turned: 0, twists: 2, when: [0.27, 0.75] } },
+  cork: { back: off('cork'), front: off('btwist') },
   gainer: { back: { frames: GAINER, axis: PLAIN, turned: 0, twists: 0 }, front: { frames: WEBSTER, axis: PLAIN, turned: 0, twists: 0 } },
   side: { back: { frames: AERIAL, axis: PLAIN, turned: 1, twists: 0 }, front: { frames: AERIAL, axis: PLAIN, turned: 1, twists: 0 } },
-  raiz: { back: { frames: RAIZ, axis: FLAT, turned: 1, twists: 1 }, front: { frames: BKICK, axis: PLAIN, path: 'bkick', turned: 0, twists: 1, when: [0.42, 0.97] } },
+  raiz: { back: off('raiz'), front: off('bkick') },
 };
 export const wayOf = (style: Style | undefined, back: boolean): Way => WAYS[style ?? 'plain'][back ? 'back' : 'front'];
 

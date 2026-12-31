@@ -23,10 +23,12 @@ export interface TrickInput {
   early?: boolean;
 }
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-const COUNT = ['', '', 'double', 'triple', 'quad', 'quint'];
-const count = (n: number) => COUNT[n] ?? `${n}x`;
+const COUNT = ['', '', 'double', 'triple', 'quad', 'quint', 'sextuple', 'septuple', 'octuple', 'nonuple', 'decuple', 'undecuple', 'duodecuple'];
+export const count = (n: number) => COUNT[n] ?? `${n}x`;
+/** How many flips, as called out in the air. */
+export const howMany = (n: number) => (n === 1 ? 'Single' : cap(count(n)));
 
 /** Twist in words, as said on its own: "1½", "double full". Counted in half twists. */
 function twistWord(h: number): string {

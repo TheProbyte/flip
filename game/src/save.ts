@@ -1,10 +1,11 @@
 import type { Line } from './daily';
 import { freshFit, SETS, type Fit } from './looks';
+import { count } from './sim/tricks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 8;
+const VERSION = 9;
 
 export interface Save {
   version: number;
@@ -35,6 +36,10 @@ export interface Save {
   smooth: boolean; // as many frames as the screen can show
   cliff: boolean; // the trampoline stands on the cliff
   cliffSeen: boolean; // has been there
+  floor: boolean; // tumbling along the spring floor instead
+  floorSeen: boolean;
+  floorLessons: number;
+  pass: string[]; // the most moves in one pass that was stuck
   dives: Record<string, number>; // best score for each
   autoCheck: boolean;
   lastCheck: number;
@@ -45,7 +50,7 @@ export interface Save {
 const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, dives: {},
+  sound: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });
@@ -68,6 +73,8 @@ function since03(name: string): string {
   if (/ to feet$/.test(name) || /^\d*½ /.test(name) || name === 'Split jump') return '';
   return name.replace(/flash kick/i, (m) => (m[0] === 'F' ? 'Back layout' : 'layout')).replace(/front split/i, (m) => (m[0] === 'F' ? 'Front layout' : 'front layout'));
 }
+
+const renamed = (all: Record<string, number> = {}, name: (t: string) => string) => Object.fromEntries(Object.entries(all).map(([t, n]) => [name(t), n]));
 
 export function upgrade(old: Save): Save {
   if (old.version < 2) {
@@ -107,6 +114,12 @@ export function upgrade(old: Save): Save {
     if (Object.values(old.tricks).reduce((a, b) => a + b, 0) >= 40) old.used = Object.fromEntries(BASICS.map((w) => [w, 99]));
   }
   if (old.version < 8 && old.lessons >= 3) old.lessons++; // one more came in before the fourth
+  if (old.version < 9) { // past quint there were only numbers
+    const name = (t: string) => t.replace(/\b(\d+)x /g, (_, n) => `${count(+n)} `).replace(/^./, (c) => c.toUpperCase());
+    old.tricks = renamed(old.tricks, name);
+    old.dives = renamed(old.dives, name);
+    old.combo = old.combo?.map(name);
+  }
   old.fit = { ...freshFit(), ...old.fit };
   return { ...old, version: VERSION };
 }

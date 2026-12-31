@@ -36,6 +36,7 @@ export const POSES = {
   open: pose({ hip: 0.12, knee: 0.08, shoulder: 2.85, elbow: 0.12, spine: -0.05, split: 0, look: 0.12 }),
   tuck: grip({ hip: 2.08, knee: 2.05, spine: 0.4, look: 0.3, point: 1 }, 0.3), // loose: knees up, hands on the shins
   tight: grip({ hip: 2.53, knee: 2.68, spine: 0.52, look: 0.8, point: 1 }, 0.55), // pulled into a ball: heels to the seat, chin in
+  gather: pose({ hip: 1.2, knee: 0.8, shoulder: 1.5, elbow: 0.3, spine: 0.34, look: 0.2, point: 1 }), // on the way into either: knees rising, hands reaching for the shins
   pike: pose({ hip: 2.15, knee: 0.04, shoulder: 2.1, elbow: 0.1, spine: 0.55, split: 0, look: 0.3, point: 1 }),
   twist: pose({ hip: 0.03, knee: 0.03, shoulder: 0.75, elbow: 2.2, spine: 0, split: 0, look: 0, swing: 0.15, point: 1 }), // wrapped up tight: fast
   twistWide: pose({ hip: 0.02, knee: 0.03, shoulder: 0.42, elbow: 0.25, spine: -0.03, split: 0.02, look: -0.05, swing: 0.2, wide: 0.15, point: 1 }), // arms long at the sides: slow

@@ -36,7 +36,7 @@ export class Ragdoll {
   private quiet = 0; // s since the last hit
   private clear = 0; // s since anything touched the bed
 
-  constructor(from: Joints, vx: number, vy: number, spin: number, cx: number, cy: number, dt: number, readonly force: number, private water?: number) {
+  constructor(from: Joints, vx: number, vy: number, spin: number, cx: number, cy: number, dt: number, readonly force: number, private water?: number, private hard = false) {
     this.way = Math.sign(spin) || 1;
     this.joints = {} as Joints;
     this.prev = {} as Joints;
@@ -74,10 +74,21 @@ export class Ragdoll {
         p.y += vy + ay * dt * dt;
         continue;
       }
-      if (p.y < 0) {
-        const depth = -p.y;
+      const skin = !this.hard ? 0 : k === 'head' ? 0.13 : MASS[k] > 5 ? 0.09 : 0.03; // nothing sinks into a floor
+      if (p.y < skin) {
+        const depth = skin - p.y;
         this.sag = Math.max(this.sag, depth);
         // The mat runs out of give, sooner near the frame.
+        if (this.hard) { // a sprung floor gives a hand's width, throws back a little and grips
+          ay += 7000 * depth;
+          vy *= vy < 0 ? 0.82 : vy > 1.6 * (1 + this.force) * dt ? 0.9 : 1;
+          vx *= 0.955;
+          q.x = p.x;
+          q.y = p.y;
+          p.x += vx;
+          p.y += vy + ay * dt * dt;
+          continue;
+        }
         const over = depth - 0.8 * Math.max(0.08, 1 - (p.x / 1.5) ** 2);
         ay += 95 * depth;
         if (over > 0) {
@@ -88,12 +99,12 @@ export class Ragdoll {
         vy *= vy > (3 + 2.6 * this.force) * dt ? 0.95 : vy > 0 ? 0.99 : 0.996;
         vx *= this.thrown ? 0.98 : 0.93; // the first hit digs in and holds
       }
-      if (Math.abs(p.x) > FRAME && p.y < 0.05 && vy < 0) { // smack on to the pads
+      if (!this.hard && Math.abs(p.x) > FRAME && p.y < 0.05 && vy < 0) { // smack on to the pads
         if (vy < -1.5 * dt) this.hit = Math.max(this.hit, -vy / dt);
         vy *= -0.2;
         vx *= 0.7;
       }
-      const ax = -Math.sign(p.x) * Math.max(0, Math.abs(p.x) - 1.1) * 22; // stay over the bed
+      const ax = this.hard ? 0 : -Math.sign(p.x) * Math.max(0, Math.abs(p.x) - 1.1) * 22; // stay over the bed
       q.x = p.x;
       q.y = p.y;
       p.x += vx + ax * dt * dt;
@@ -116,8 +127,8 @@ export class Ragdoll {
   private tumble(dt: number): void {
     this.thrown = true;
     const { x, y } = this.joints.pelvis, by = this.way * (2.5 + 3.5 * this.force) * dt;
-    const toss = this.way * (0.5 + 1.1 * this.force) * dt; // and across the bed
-    const lift = Math.max(0, 2.4 + 2.2 * this.force - this.velocityY(dt)) * dt;
+    const toss = this.way * (this.hard ? 0.4 : 1) * (0.5 + 1.1 * this.force) * dt; // and across the bed
+    const lift = Math.max(0, (this.hard ? 0.55 : 1) * (2.4 + 2.2 * this.force) - this.velocityY(dt)) * dt;
     for (const k of JOINTS) {
       this.prev[k].y -= lift;
       this.prev[k].x -= toss;

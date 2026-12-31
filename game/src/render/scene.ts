@@ -1,12 +1,13 @@
 import { JOINTS, type Joints, type Vec } from '../sim/body';
 import { STEP, type Timing, type Trampoline } from '../sim/trampoline';
-import type { Surface } from '../sim/tricks';
+import { howMany, type Surface } from '../sim/tricks';
 import { CLIFF, OUT, UP_AT } from '../sim/dive';
 import { Backdrop } from './backdrop';
 import { Cliff } from './cliff';
 import { Figure } from './figure';
 import { BED, hourAt, mixColor, paletteAt, RIBBON, type Palette } from './palette';
 import { Plate } from './plates';
+import { Track } from './track';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.72; // m, half the length of the frame
@@ -19,7 +20,6 @@ const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stan
 const TURF_W = 7.6;
 const TURF_H = 2.1;
 const PETALS = ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'];
-const FLIPS = ['', 'Single', 'Double', 'Triple', 'Quad', 'Quint'];
 
 function seeded(seed: number) {
   let s = seed;
@@ -36,6 +36,7 @@ export class Scene {
   private camY = 3;
   private camX = 0;
   private cliff = new Cliff();
+  private track = new Track();
   /** Looking out to the cliff the meadow ends at, rather than just the trampoline. */
   high = false;
   private open = 0; // 0..1 how far the view has moved out there
@@ -60,7 +61,7 @@ export class Scene {
   private flowers: { x: number; y: number; s: number; kind: number }[] = [];
   private motes: { x: number; y: number; s: number; at: number; vy: number }[] = [];
   private mood = 0;
-  private petals: { x: number; y: number; vx: number; vy: number; a: number; age: number; kind: number }[] = [];
+  private petals: { x: number; y: number; vx: number; vy: number; a: number; age: number; kind: number; low: number }[] = [];
   private said = '';
   private turned = '';
   private twistAlpha = 0;
@@ -118,12 +119,13 @@ export class Scene {
     this.scale = 0;
     this.paintLawn();
     this.cliff.resize(Math.min(this.w / 4.1, this.h / 7.4));
+    this.track.resize(Math.min(this.w / 5, this.h / 7.4));
   }
 
   /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
   trace(sim: Trampoline): void {
     this.clock += STEP;
-    if (sim.phase === 'bed' || this.clock - this.traced < 1 / 85) return;
+    if (sim.phase === 'bed' || sim.phase === 'run' || sim.phase === 'stand' || this.clock - this.traced < 1 / 85) return;
     this.traced = this.clock;
     const j = sim.drawJoints();
     this.ribbon.push({ x: (j.ankleL.x + j.ankleR.x) / 2, y: (j.ankleL.y + j.ankleR.y) / 2, at: this.clock, side: Math.cos(sim.twist) });
@@ -152,14 +154,15 @@ export class Scene {
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pal = paletteAt(this.camY);
     const up = (this.camY - GROUND + GRASS) * this.scale - h / 2;
-    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up, open: this.open }, pal, dt, opts.title);
+    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up, open: this.open, ...(sim.hard && { pan: this.camX * this.scale * 0.22, lift: 1.02 * this.scale }) }, pal, dt, opts.title);
 
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2 - this.camX * this.scale + (opts.calm ? 0 : this.kick * 0.5 * Math.sin(this.time * 47) * this.scale), h / 2 + this.camY * this.scale);
     const half = { x: w / this.scale / 2, y: h / this.scale / 2 };
     this.cliff.set(this.open, half.x + Math.abs(this.camX));
     if (this.open) this.cliff.draw(c, hourAt(this.camY), this.time, pal);
-    this.lawn();
+    if (sim.hard) this.track.draw(c, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y);
+    else this.lawn();
     if (this.open) this.cliff.sea(c, this.camX, half.x, this.camY - half.y, this.time, pal);
     const sag = this.bedSag(sim, now.sag, dt);
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
@@ -169,9 +172,10 @@ export class Scene {
     this.lift += ((flat ? 0.1 : 0.05) - this.lift) * ease(dt, 20);
 
     this.drawPetals(dt);
-    this.prints = sim.phase !== 'flop' ? [] : JOINTS.filter((k) => now.joints[k].y < 0)
+    this.prints = sim.hard || sim.phase !== 'flop' ? [] : JOINTS.filter((k) => now.joints[k].y < 0)
       .map((k) => ({ u: Math.max(-0.97, Math.min(0.97, now.joints[k].x / (BED_R * MAT_U))), deep: (k === 'head' ? 0.2 : 0.07) - now.joints[k].y * 1.05 }));
-    this.bed(sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
+    if (sim.hard) this.track.under(c, sim.x, Math.max(0, now.y - 1), sag, this.glow, dt);
+    else this.bed(sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
     this.trail();
     if (sim.phase === 'air') this.rush(sim, now.y);
     if (!sim.ragdoll) this.figure.bare = this.figure.dazed = false;
@@ -206,7 +210,12 @@ export class Scene {
     }
     if (this.open) this.cliff.spray(c, dt, pal);
     this.drawCap(dt, !!sim.ragdoll, sim.diving ? -CLIFF : 0.05);
-    this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
+    if (sim.hard) {
+      c.save();
+      c.translate(this.camX - this.ahead(), 0);
+      this.lights(Track.LIGHTS, 1.75, opts.title ? 0 : sim.countdown, sim.perfectWindow);
+      c.restore();
+    } else this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
     this.drawMotes(pal, now.y, sim.phase === 'air' ? sim.vy : 0, dt);
     this.word(out.good > 0.8 && !opts.title ? out.flips : 0, opts.glow && !opts.title ? sim.halfTwists : 0, sim.x, now.y, dt);
@@ -252,7 +261,7 @@ export class Scene {
   private follow(sim: Trampoline, y: number, dt: number, calm: boolean): void {
     const { diving } = sim, jump = diving ? 13 : sim.jumpHeight;
     // Frame the whole jump: closer when low, wider when high. On the cliff there is an edge to fit in.
-    const base = Math.min(this.w / (4.1 + 0.9 * this.open), this.h / 7.4);
+    const base = Math.min(this.w / (sim.hard ? 5 : 4.1 + 0.9 * this.open), this.h / 7.4);
     const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
@@ -269,11 +278,16 @@ export class Scene {
     const dive = Math.max(-CLIFF + Math.min(half * 0.46, half - ((this.roomNow + 57) * this.css) / this.scale), y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
     this.camY = this.fresh ? to : this.camY + (to - this.camY) * ease(dt, 13);
     if (!diving) this.camY = Math.max(rest, this.camY);
-    const across = !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
-    this.camX = this.fresh || !diving ? across : this.camX + (across - this.camX) * ease(dt, diving ? 7 : 3);
+    const across = sim.hard ? sim.x + this.ahead() : !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
+    this.camX = this.fresh || (!diving && !sim.hard) ? across : this.camX + (across - this.camX) * ease(dt, diving ? 7 : sim.hard ? 9 : 3);
     this.fresh = false;
     this.kick *= Math.exp(-dt * 9);
     if (!calm) this.camY -= this.kick * Math.sin(this.time * 34);
+  }
+
+  /** m the view looks ahead along the floor. */
+  private ahead(): number {
+    return (this.w / this.scale) * 0.13;
   }
 
   /** Flat ground the trampoline stands on, in metres. It runs from behind the far feet to under the hints. */
@@ -443,13 +457,13 @@ export class Scene {
   }
 
   /** Petals and dust thrown up from the ground round the trampoline when it takes a hit. */
-  puff(power: number): void {
-    const n = Math.round(6 + 14 * power);
+  puff(power: number, at?: number): void {
+    const n = Math.round((6 + 14 * power) * (at === undefined ? 1 : 0.5));
     for (let i = 0; i < n; i++) {
       const s = i % 2 ? 1 : -1, r = Math.random();
       this.petals.push({
-        x: s * (0.5 + r * 1.5), y: GROUND + 0.05 + Math.random() * 0.2, vx: s * (0.3 + Math.random() * 0.9), vy: (1.2 + Math.random() * 2.2) * (0.5 + power * 0.7),
-        a: Math.random() * 6, age: 0, kind: i % PETALS.length,
+        x: at === undefined ? s * (0.5 + r * 1.5) : at + s * (0.2 + r * 0.5), y: (at === undefined ? GROUND : -0.05) + 0.05 + Math.random() * 0.2, vx: s * (0.3 + Math.random() * 0.9), vy: (1.2 + Math.random() * 2.2) * (0.5 + power * 0.7),
+        a: Math.random() * 6, age: 0, kind: i % PETALS.length, low: at === undefined ? GROUND - 0.3 : -0.3 * Math.random(),
       });
     }
     if (this.petals.length > 90) this.petals.splice(0, this.petals.length - 90);
@@ -463,7 +477,7 @@ export class Scene {
       q.vx = q.vx * drag + 0.12 * Math.sin(this.time * 2 + q.a) * dt * 8;
       q.vy = q.vy * drag - 1.5 * dt; // so light that they flutter down
       q.x += q.vx * dt;
-      q.y = Math.max(GROUND - 0.3, q.y + q.vy * dt);
+      q.y = Math.max(q.low, q.y + q.vy * dt);
       const t = this.time * 3 + q.a;
       c.globalAlpha = Math.min(1, (2.6 - q.age) * 1.4);
       c.fillStyle = PETALS[q.kind];
@@ -477,7 +491,7 @@ export class Scene {
 
   /** What letting go now would land, beside the jumper where the eyes are. */
   private word(flips: number, halves: number, x: number, y: number, dt: number): void {
-    if (flips) this.said = FLIPS[flips] ?? `${flips} flips`;
+    if (flips) this.said = howMany(flips);
     if (halves) this.turned = `${halves > 1 ? Math.floor(halves / 2) : ''}${halves % 2 ? '½' : ''} twist${halves > 2 ? 's' : ''}`;
     this.wordAlpha += ((flips ? 1 : 0) - this.wordAlpha) * ease(dt, flips ? 22 : 9);
     this.twistAlpha += ((halves ? 1 : 0) - this.twistAlpha) * ease(dt, halves ? 22 : 9);
@@ -747,9 +761,24 @@ export class Scene {
     }
     c.stroke();
 
+    this.lights(y, half * 0.93, count, window);
+    c.restore();
+  }
+
+  private lights(y: number, run: number, count: number, window: number): void {
+    const { c } = this;
+    const bar = (color: string, x0: number, x1: number, w: number) => {
+      c.strokeStyle = color;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(x0, y);
+      c.lineTo(x1, y);
+      c.stroke();
+    };
+    c.lineCap = 'round';
     // Two lights run in from the ends and meet at the moment to swing. Gold in the middle is the perfect
     // window, drawn to scale: inside it counts.
-    const run = half * 0.93, gate = Math.max(0.05, run * window);
+    const gate = Math.max(0.05, run * window);
     bar(BED.padDark, -run, run, 0.05);
     bar(BED.now, -gate, gate, 0.085);
     const at = this.called ? this.called.at : count;
@@ -767,7 +796,6 @@ export class Scene {
       }
       c.globalAlpha = 1;
     }
-    c.restore();
   }
 
   /** The thumb swung or let go: stop the lights there, so early and late can be seen as well as read. */

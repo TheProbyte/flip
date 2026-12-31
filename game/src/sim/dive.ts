@@ -1,5 +1,5 @@
 import type { Style } from './moves';
-import { nameTrick, type TrickInput } from './tricks';
+import { cap, count, nameTrick, type TrickInput } from './tricks';
 
 /** m from the bed down to the water. */
 export const CLIFF = 15;
@@ -29,7 +29,7 @@ export interface Dive {
 /** Death dives are named like any flip. With no flip it is a classic; a back flip travelling forward is a gainer. */
 export function nameDive(t: TrickInput, outward: boolean): string {
   const h = t.twists.reduce((a, b) => a + b, 0), flips = Math.floor((t.quarters + 1) / 4);
-  if (!flips) return h ? `${h % 2 ? `${h > 1 ? Math.floor(h / 2) : ''}½` : h > 2 ? `${h / 2}x` : 'Full'} twist classic` : 'Classic';
+  if (!flips) return h ? `${h % 2 ? `${h > 1 ? Math.floor(h / 2) : ''}½` : h > 2 ? cap(count(h / 2)) : 'Full'} twist classic` : 'Classic';
   const style: Style | undefined = t.style ?? (!t.forward && outward ? 'gainer' : undefined);
   return nameTrick({ ...t, from: 'feet', to: 'feet', quarters: flips * 4, style });
 }

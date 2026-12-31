@@ -9,6 +9,8 @@ export interface View {
   scale: number; // px per metre
   camY: number; // m, the height at the middle of the screen
   up: number; // px the view has climbed
+  pan?: number; // px everything near has slid to the left
+  lift?: number; // px the near shore stands higher
   open?: number; // 0..1 how far the view has moved out to the cliff, where there is no near shore
 }
 
@@ -248,8 +250,18 @@ export class Backdrop {
     this.drawClouds(c, v, hour, title);
     this.balloons(c, v, p);
     this.cloudSea(c, v, p, hour);
-    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55;
-    if ((v.open ?? 0) < 0.97 && base - h * 0.24 < h && hour.from < 2) this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55 - (v.lift ?? 0);
+    if ((v.open ?? 0) >= 0.97 || base - h * 0.24 >= h || hour.from >= 2) return;
+    // Going along the shore: every other length is turned round, so the ends always meet.
+    const pan = v.pan ?? 0;
+    for (let i = Math.floor(pan / w); i * w < pan + w; i++) {
+      const back = i % 2 !== 0;
+      c.save();
+      c.translate((back ? i + 1 : i) * w - pan, 0);
+      if (back) c.scale(-1, 1);
+      this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+      c.restore();
+    }
   }
 
   private sunAt(v: View): { x: number; y: number; R: number } {

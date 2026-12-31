@@ -23,9 +23,9 @@ export const THROWS: Record<Style | 'plain', [string, string]> = {
 };
 
 /** s of warning before the moment to swing. */
-const COUNT = 0.75;
-const TAU = Math.PI * 2;
-const DEG = Math.PI / 180;
+export const COUNT = 0.75;
+export const TAU = Math.PI * 2;
+export const DEG = Math.PI / 180;
 
 export interface Controls {
   down: boolean;
@@ -54,24 +54,29 @@ export type GameEvent =
   | { type: 'launch'; height: number; timing: number; lean: number; dropping: boolean; fast: boolean }
   | { type: 'kick' }
   | { type: 'recover' }
+  | { type: 'go' } // set off running down the floor
+  | { type: 'link'; name: string } // a roundoff or a handspring, hands down
+  | { type: 'stick'; moves: number; clean: boolean } // stopped, standing
   | { type: 'dive'; dive: Dive; speed: number; x: number } // into the water
   | { type: 'back' }; // out of it and above the bed again
 
 /** A bad landing: what hit first and how hard, 0..1. */
 export interface Crash { hit: 'head' | 'front' | 'back' | 'ball' | 'feet'; force: number }
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** Signed distance from upright, -PI..PI. */
 export const offUpright = (a: number) => a - TAU * Math.round(a / TAU);
 
-const STAND_COM = (() => {
+export const STAND_COM = (() => {
   const s = shapeOf(POSES.open);
   return -lowest(placeJoints(s, 0, 0, 0, 0));
 })();
 
 /** The whole trampoline game with no drawing in it: feed it controls, read its state and events. */
 export class Trampoline {
-  phase: 'air' | 'bed' | 'flop' | 'water' = 'air';
+  /** The spring floor, rather than the trampoline. */
+  readonly hard: boolean = false;
+  phase: 'air' | 'bed' | 'flop' | 'water' | 'stand' | 'run' | 'link' = 'air'; // the last three only on the floor
   /** The next take-off goes over the edge of the cliff. */
   armed = false;
   /** Off the cliff, on the way down to the water. */
@@ -99,97 +104,98 @@ export class Trampoline {
   events: GameEvent[] = [];
 
   /** The step before this one, so drawing can fall between two steps. */
-  private before: { joints: Joints; y: number; sag: number; twist: number } | null = null;
-  private poseVel: Pose = { ...STILL };
-  private angVel = 0; // on the bed
-  private aim: number | null = null; // how many flips an opened-up body is heading to land
-  private offBy = 0; // rad short of upright it will come down, from when the thumb let go
-  private steer = 1; // how far the open body is stretching out (less) or hurrying (more) its turn
-  private steerTo = 1;
-  private ticks = 0;
-  private wasDown = false;
-  private loading = false; // this press belongs to the bed, not to a tuck
-  private lean = 0;
-  private picked = false; // the throw was chosen on the way down, so the body can set itself for it
-  private picking = false; // and the swipe that chose it is still being made
-  private style: Style | undefined; // how this jump was thrown
-  private slant = 0; // the swing's rise or fall over its length: down is positive
-  private flatAt: number | null = null; // the belly-down angle an open body is turning to in a dive
-  private laid = 0; // 0..1 how far it has spread out flat
-  private flatFor = 0; // s it has stayed so
-  private closing = false; // folding up for the water
-  private closedAt = 0; // s before the water that began
-  private wet = 0; // s since going in
-  private presses = 0;
-  private movedFrom: [number, number] = [0, 0]; // where the thumb was before it last began to move
-  private moving = 0; // s since then
-  private kept = false; // pressed again after a swipe: the swipe stands unless this touch makes a new one
-  private sinking = 0; // px/s the thumb is moving down
-  private doing: '' | 'tuck' | 'pike' | 'twist' = '';
-  private snap = 0; // how quickly the arms were swung, 0..1
-  private charge = 0; // m of height saved for the next flip by staying low
-  private given = 0; // m of height that went into this jump's spin
-  private quick = false; // thrown clearly faster than usual
-  private squeeze = 0; // 0 a loose tuck, 1 a tight one
-  private tightFor = 0; // s spent in a tight tuck this jump
-  private tilt = 0; // rad the axis of the flip is tipped
-  private axisSide = 0; // which way that axis leans
-  private path: PathName | '' = ''; // the way through the air of a move that has its own
-  private along = 0; // 0..1 how far it has got
-  private tucked = 0; // 0..1 how much smaller the body counts than it looks while a leg swings through
-  private onPath = 0; // 0..1 how much the body follows it
-  private onPathVel = 0;
-  private tiltVel = 0;
-  private turnedVel = 0;
-  private pathWay = 1; // -1 for a jumper who set off facing left
-  private turned = 0; // rad turned toward us for a sideways throw
-  private sideways = false; // the second finger was down for the throw
-  private taps = 0; // of the second finger, already dealt with
-  private kickAge = 9; // s since the last kick began
-  private kicks = 0; // this jump
-  private halfAt = 9; // flips done when the first half twist was
-  private freeTwist = false; // a cork brings one twist with it, until the thumb takes over
-  private lastDy = 0;
-  private big = 0; // 0..1 how far past a normal swipe the throw went
-  private dropping = false; // a short swipe: go flat instead of flipping
-  private timing = 0; // 0..1 quality of the release
-  private released = false;
-  private threwBig = 0; // `big` for the flip in the air, while the next one is being chosen
-  private touch = { age: 0, second: false, twisted: false, idle: false, twist: 0 }; // the thumb that is down now. Idle: nothing left to do in this jump but twist
-  private dxRef = 0;
-  private dyRef = 0;
-  private bedPhase = 0; // 0 touch, 0.5 lowest, 1 take-off
-  private bedDepth = 0;
-  private bedTime = 0.5; // s, touch to take-off
-  private vIn = 0;
-  private vOut = 0;
-  private vDip = 0; // how fast whatever touched first was going
-  private landing: { grade: Grade; flips: number } = { grade: 'clean', flips: 0 };
-  private startAngle = 0;
-  private startTwist = 0;
-  private twistVel = 0;
-  private twistMarks: number[] = []; // twist so far at the end of each flip
-  private held = { tuck: 0, pike: 0 }; // seconds in each shape
-  private assistLeft = 0;
-  private swung = false; // left the bed with a lean
-  private swingHeld = false;
-  private throwUntil = 0; // airTime until which the arms are still throwing
-  private lastDx = 0;
-  private still = 0; // s since the thumb last moved sideways
-  private followThrough = 0; // which way a long swipe is still travelling
+  protected before: { joints: Joints; y: number; sag: number; twist: number } | null = null;
+  protected poseVel: Pose = { ...STILL };
+  protected angVel = 0; // on the bed
+  protected aim: number | null = null; // how many flips an opened-up body is heading to land
+  protected offBy = 0; // rad short of upright it will come down, from when the thumb let go
+  protected steer = 1; // how far the open body is stretching out (less) or hurrying (more) its turn
+  protected steerTo = 1;
+  protected ticks = 0;
+  protected wasDown = false;
+  protected loading = false; // this press belongs to the bed, not to a tuck
+  protected lean = 0;
+  protected picked = false; // the throw was chosen on the way down, so the body can set itself for it
+  protected picking = false; // and the swipe that chose it is still being made
+  protected style: Style | undefined; // how this jump was thrown
+  protected slant = 0; // the swing's rise or fall over its length: down is positive
+  protected flatAt: number | null = null; // the belly-down angle an open body is turning to in a dive
+  protected laid = 0; // 0..1 how far it has spread out flat
+  protected flatFor = 0; // s it has stayed so
+  protected closing = false; // folding up for the water
+  protected closedAt = 0; // s before the water that began
+  protected wet = 0; // s since going in
+  protected presses = 0;
+  protected movedFrom: [number, number] = [0, 0]; // where the thumb was before it last began to move
+  protected moving = 0; // s since then
+  protected kept = false; // pressed again after a swipe: the swipe stands unless this touch makes a new one
+  protected sinking = 0; // px/s the thumb is moving down
+  protected doing: '' | 'tuck' | 'pike' | 'twist' = '';
+  protected snap = 0; // how quickly the arms were swung, 0..1
+  protected charge = 0; // m of height saved for the next flip by staying low
+  protected given = 0; // m of height that went into this jump's spin
+  protected quick = false; // thrown clearly faster than usual
+  protected squeeze = 0; // 0 a loose tuck, 1 a tight one
+  protected tightFor = 0; // s spent in a tight tuck this jump
+  protected tilt = 0; // rad the axis of the flip is tipped
+  protected axisSide = 0; // which way that axis leans
+  protected path: PathName | '' = ''; // the way through the air of a move that has its own
+  protected along = 0; // 0..1 how far it has got
+  protected tucked = 0; // 0..1 how much smaller the body counts than it looks while a leg swings through
+  protected onPath = 0; // 0..1 how much the body follows it
+  protected onPathVel = 0;
+  protected tiltVel = 0;
+  protected turnedVel = 0;
+  protected pathWay = 1; // -1 for a jumper who set off facing left
+  protected turned = 0; // rad turned toward us for a sideways throw
+  protected sideways = false; // the second finger was down for the throw
+  protected taps = 0; // of the second finger, already dealt with
+  protected kickAge = 9; // s since the last kick began
+  protected kicks = 0; // this jump
+  protected halfAt = 9; // flips done when the first half twist was
+  protected freeTwist = false; // a cork brings one twist with it, until the thumb takes over
+  protected lastDy = 0;
+  protected big = 0; // 0..1 how far past a normal swipe the throw went
+  protected dropping = false; // a short swipe: go flat instead of flipping
+  protected timing = 0; // 0..1 quality of the release
+  protected released = false;
+  protected threwBig = 0; // `big` for the flip in the air, while the next one is being chosen
+  protected touch = { age: 0, second: false, twisted: false, idle: false, twist: 0 }; // the thumb that is down now. Idle: nothing left to do in this jump but twist
+  protected dxRef = 0;
+  protected dyRef = 0;
+  protected bedPhase = 0; // 0 touch, 0.5 lowest, 1 take-off
+  protected bedDepth = 0;
+  protected bedTime = 0.5; // s, touch to take-off
+  protected vIn = 0;
+  protected vOut = 0;
+  protected vDip = 0; // how fast whatever touched first was going
+  protected landing: { grade: Grade; flips: number } = { grade: 'clean', flips: 0 };
+  protected startAngle = 0;
+  protected startTwist = 0;
+  protected twistVel = 0;
+  protected twistMarks: number[] = []; // twist so far at the end of each flip
+  protected held = { tuck: 0, pike: 0 }; // seconds in each shape
+  protected assistLeft = 0;
+  protected swung = false; // left the bed with a lean
+  protected swingHeld = false;
+  protected throwUntil = 0; // airTime until which the arms are still throwing
+  protected lastDx = 0;
+  protected still = 0; // s since the thumb last moved sideways
+  protected followThrough = 0; // which way a long swipe is still travelling
   /** The swing: how far the thumb has gone from its furthest point the other way. Once it is a swipe it only grows. */
-  private swing = { hi: 0, lo: 0, x: 0, lead: 0, way: 0, size: 0, dy: 0, lift: 0, sank: false, bent: false, cornerX: 0, cornerY: 0 };
-  private pace = 0; // px/s the thumb is moving sideways, smoothed
-  private power = 0; // 0..1 how hard the twist is being pulled
-  private folds = 0; // separate tucks or pikes this jump
-  private openTime = 0; // s hung open since the last fold
-  private stalls = 0;
-  private heeled = false;
-  private kicking = false; // heels on their way into the bed
+  protected swing = { hi: 0, lo: 0, x: 0, lead: 0, way: 0, size: 0, dy: 0, lift: 0, sank: false, bent: false, cornerX: 0, cornerY: 0 };
+  protected pace = 0; // px/s the thumb is moving sideways, smoothed
+  protected power = 0; // 0..1 how hard the twist is being pulled
+  protected foldFor = 0; // s since this fold began
+  protected folds = 0; // separate tucks or pikes this jump
+  protected openTime = 0; // s hung open since the last fold
+  protected stalls = 0;
+  protected heeled = false;
+  protected kicking = false; // heels on their way into the bed
   meantFlat = false; // this jump was started as a drop
-  private flightTime = 1;
-  private blendFrom: Joints | null = null;
-  private blend = 0;
+  protected flightTime = 1;
+  protected blendFrom: Joints | null = null;
+  protected blend = 0;
 
   constructor(readonly tuning: Tuning) {
     this.jumpHeight = tuning.startHeight;
@@ -249,13 +255,13 @@ export class Trampoline {
   }
 
   /** m of height given up that is waiting to become spin: from this bounce, or saved by staying low on the last one. */
-  private get stored(): number {
+  protected get stored(): number {
     if (this.phase === 'air') return this.given;
     return this.charge + (this.swing.lift < 0 ? Math.max(0, this.jumpHeight - this.nextHeight()) : 0);
   }
 
   /** How many times faster than usual a flip leaves, for the height it was traded for. */
-  private get tradeSpin(): number {
+  protected get tradeSpin(): number {
     return 1 + this.tuning.trade * (1 - Math.exp(-this.stored / 5));
   }
 
@@ -291,12 +297,16 @@ export class Trampoline {
 
   /** What each way to swipe would throw, while there is a thumb down choosing one. Up, level and down, to the left and then to the right. */
   get choices(): { names: string[]; now: number } | null {
-    if (!this.loading || !this.wasDown || this.lying || (this.touch.twisted && !this.picked) || !(this.phase === 'air' ? this.vy < 0 : this.phase === 'bed' && this.stillTime)) return null;
+    if (!this.loading || !this.wasDown || this.lying || (this.touch.twisted && !this.picked) || !this.canChoose) return null;
     const kinds = this.sideways ? (['side', 'side', 'raiz'] as const) : (['gainer', 'plain', 'cork'] as const);
     const names = [-1, 1].flatMap((way) => kinds.map((k) => THROWS[k][way * this.facing < 0 ? 0 : 1]));
     if (this.sideways) names[0] = names[3] = '';
     const style = this.styleNow(), row = !style || style === 'side' ? 1 : style === 'gainer' ? 0 : 2;
     return { names, now: this.picked && this.lean && !this.dropping ? (this.lean > 0 ? 3 : 0) + row : -1 };
+  }
+
+  protected get canChoose(): boolean {
+    return this.phase === 'air' ? this.vy < 0 : this.phase === 'bed' && this.stillTime;
   }
 
   /** The throw already chosen for the next bounce, while still in the air. */
@@ -305,7 +315,7 @@ export class Trampoline {
   }
 
   /** Feet down, but early enough to still choose a throw and shift onto the leg for it. After that a swipe is the throw itself. */
-  private get stillTime(): boolean {
+  protected get stillTime(): boolean {
     return this.surface === 'feet' && this.bedPhase < this.tuning.sweetSpot - this.tuning.perfect;
   }
 
@@ -335,7 +345,7 @@ export class Trampoline {
    * Spin for a body this big. A tight one simply spins. An open one can hold its shape to float round
    * slowly or pull in a touch to hurry, which is what `steer` is.
    */
-  private turnRate(size: number, steer: number): number {
+  protected turnRate(size: number, steer: number): number {
     const open = clamp((size - 0.4) / 0.35, 0, 1);
     return (this.momentum / size) * (1 + (steer - 1) * open);
   }
@@ -357,7 +367,8 @@ export class Trampoline {
     if (this.phase === 'air') this.stepAir(input, pressed, let_go);
     else if (this.phase === 'bed') this.stepBed(input, pressed, let_go);
     else if (this.phase === 'water') this.stepWater(pressed);
-    else this.stepFlop(pressed);
+    else if (this.phase === 'flop') this.stepFlop(pressed);
+    else this.stepGround(input, pressed, let_go);
     this.lastDx = input.dx;
     this.lastDy = input.dy;
     if (this.blendFrom) {
@@ -366,7 +377,10 @@ export class Trampoline {
     }
   }
 
-  private get seen(): number {
+  /** Whatever happens on feet and hands between flips. */
+  protected stepGround(_input: Controls, _pressed: boolean, _letGo: boolean): void {}
+
+  protected get seen(): number {
     return seenTwist(this.angle, this.twist + this.turned, this.axis);
   }
 
@@ -428,12 +442,12 @@ export class Trampoline {
     return Math.round(Math.abs(this.twist + this.twistVel * 0.1 - this.startTwist) / Math.PI);
   }
 
-  private get flipping(): boolean {
+  protected get flipping(): boolean {
     return Math.abs(this.momentum) > 0.5 && !this.meantFlat;
   }
 
   /** How far an open body can float or hurry. Less off a drop; a tight twist can hurry more, so a full fits a low jump. */
-  private steerRange(): [lo: number, hi: number] {
+  protected steerRange(): [lo: number, hi: number] {
     const help = (this.tuning.assist / 24) * (this.lying ? 0.8 : 1);
     const twisting = Math.min(1, Math.abs(this.twist - this.startTwist) / 2);
     const hurry = 0.66 + 0.28 * help + 0.3 * twisting + 0.2 * this.threwBig;
@@ -443,7 +457,7 @@ export class Trampoline {
   }
 
   /** The upright an opening body can best reach from here, the steer it takes and what would be left over. */
-  private plan(more = 0): { flips: number; steer: number; err: number } {
+  protected plan(more = 0): { flips: number; steer: number; err: number } {
     const dir = Math.sign(this.momentum), left = this.timeToBed();
     // Turn while still opening, and turn once open, which steer scales.
     let fixed = 0, open = 0, pose = this.pose;
@@ -457,7 +471,7 @@ export class Trampoline {
     }
     const [lo, hi] = this.steerRange();
     let best = { flips: 1, steer: 1, err: Infinity }, cost = Infinity;
-    for (let n = 1; n < 9; n++) {
+    for (let n = 1; n < 16; n++) {
       const need = n * TAU - dir * this.angle - fixed;
       const want = need / Math.max(open, 1e-3), steer = clamp(want, lo, hi);
       const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY - 0.4 * this.threwBig) - more * n;
@@ -467,7 +481,7 @@ export class Trampoline {
   }
 
   /** Once opened up, head for one landing and keep to it. Letting go at a good moment lands it dead upright. */
-  private steerHome(open: boolean): void {
+  protected steerHome(open: boolean): void {
     if (!open || !this.flipping || this.airTime < SWING) {
       this.aim = null;
       this.steerTo = 1;
@@ -485,17 +499,17 @@ export class Trampoline {
     this.steer += (this.steerTo - this.steer) * (1 - Math.exp(-14 * STEP));
   }
 
-  private get facing(): number {
+  protected get facing(): number {
     return Math.cos(this.twist) >= 0 ? 1 : -1;
   }
 
   /** Coming down ready for the throw that was chosen. */
-  private setFor(): Pose {
+  protected setFor(): Pose {
     return this.dropping || this.lying ? POSES.ready : meetFor(this.styleNow(), this.lean * this.facing < 0);
   }
 
   /** The body with no thumb on it: a throw into the flip, a stretch through it, arms up to land. */
-  private restingPose(toBed: number): Pose {
+  protected restingPose(toBed: number): Pose {
     const reach = clamp(1.5 - toBed * 3, 0, 1), meet = clamp(1 - toBed * 5, 0, 1);
     // Weightless arms and legs are never quite still.
     const drift = Math.sin(this.airTime * 4.3) * (1 - reach);
@@ -522,37 +536,37 @@ export class Trampoline {
     return move;
   }
 
-  private get lying(): boolean {
+  protected get lying(): boolean {
     return this.surface === 'back' || this.surface === 'front';
   }
 
   /** Faster falls spend a little less time on the bed. */
-  private timeOnBed(speed: number): number {
+  protected timeOnBed(speed: number): number {
     return clamp(0.6 - 0.013 * Math.abs(speed), 0.42, 0.58) * this.tuning.bedTime;
   }
 
-  private sizeOf(pose: Pose): number {
+  protected sizeOf(pose: Pose): number {
     return relativeInertia(shapeOf(pose), this.tuning.tuckRatio);
   }
   /** Moment of inertia next to an open body's. */
-  private size(): number {
+  protected size(): number {
     return this.sizeOf(this.tucked > 0.01 ? mixPose(this.pose, POSES.tuck, this.tucked) : this.pose);
   }
 
-  private place(): Joints {
+  protected place(): Joints {
     return placeJoints(shapeOf(this.pose), this.x, this.y, this.angle, this.twist + this.turned, this.axis);
   }
 
-  private shapeTo(target: Pose, speed = this.tuning.poseSpeed, armPace?: number): void {
+  protected shapeTo(target: Pose, speed = this.tuning.poseSpeed, armPace?: number): void {
     springPose(this.pose, this.poseVel, target, speed, STEP, armPace);
   }
 
-  private timeToBed(): number {
+  protected timeToBed(): number {
     const g = this.tuning.gravity, over = this.y - (this.diving ? 0.35 - CLIFF : STAND_COM);
     return Math.max(0, this.vy + Math.sqrt(Math.max(0, this.vy * this.vy + 2 * g * over))) / g;
   }
 
-  private stepAir(input: Controls, pressed: boolean, letGo: boolean): void {
+  protected stepAir(input: Controls, pressed: boolean, letGo: boolean): void {
     const T = this.tuning;
     this.airTime += STEP;
     const toBed = this.timeToBed();
@@ -654,6 +668,7 @@ export class Trampoline {
     this.turnedVel += ((face - this.turned) * 22 * 22 - this.turnedVel * 2 * 22) * STEP;
     this.turned += this.turnedVel * STEP;
     this.trackKick(input, toBed);
+    this.foldFor = holding && !twisting ? this.foldFor + STEP : 0;
     this.doing = !holding ? '' : twisting ? 'twist' : down > T.twistSlide ? 'pike' : 'tuck';
     if (twisting) {
       touch.twisted = true;
@@ -682,10 +697,13 @@ export class Trampoline {
         this.squeeze = shape === 'tuck' ? clamp((-down - T.twistSlide * 0.7) / 45, 0, 1) : 0;
         if (this.squeeze > 0.6) this.tightFor += STEP;
         this.fold();
-        this.shapeTo(kickOver(this.folded(shape, toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed);
+        // Drawn in rather than snapped shut. It counts as smaller a touch sooner than it looks, so the spin still answers the thumb.
+        const drawn = clamp(this.foldFor / 0.32, 0, 1);
+        if (drawn < 1) this.tucked = Math.max(this.tucked, 0.75 * Math.min(1, this.foldFor / 0.07) * (1 - drawn * drawn));
+        this.shapeTo(kickOver(this.folded(shape, toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed * (0.5 + 0.5 * drawn));
       } else if (this.loading && this.vy < 0 && upright) this.shapeTo(this.picked && this.lean ? this.setFor() : POSES.ready, T.poseSpeed * 0.8);
       else {
-        this.shapeTo(kickOver(this.diving ? this.divePose() : this.restingPose(toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed, swinging ? 1.5 : undefined);
+        this.shapeTo(kickOver(this.diving ? this.divePose() : this.restingPose(toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed * (this.folds ? 0.6 + 0.4 * clamp(this.openTime / 0.25, 0, 1) : 1), swinging ? 1.5 : undefined);
         if (this.folds) this.openTime += STEP;
       }
       if (this.freeTwist) this.corkTwist();
@@ -713,7 +731,7 @@ export class Trampoline {
   }
 
   /** Off the edge in full stride, then whatever the flip looks like, then spread out. */
-  private divePose(): Pose {
+  protected divePose(): Pose {
     const open = mixPose(this.restingPose(9), POSES.flat, this.laid);
     if (this.faced < 0) return open;
     const stride = clamp(1.5 - this.airTime / (this.flipping ? 0.16 : 0.3), 0, 1);
@@ -721,7 +739,7 @@ export class Trampoline {
   }
 
   /** The next belly-down angle the way the body is turning, far enough on to stop at. */
-  private nextFlat(): number {
+  protected nextFlat(): number {
     const { twists } = wayOf(this.style, this.throwsBack);
     const twist = this.freeTwist ? this.startTwist + twists * Math.PI : Math.round((this.twist + this.twistVel * 0.1) / Math.PI) * Math.PI;
     const base = (Math.cos(twist) >= 0 ? 1 : -1) * (Math.PI / 2);
@@ -732,7 +750,7 @@ export class Trampoline {
   }
 
   /** Thrown long and never tucked: a layout, which goes on turning all the way down. */
-  private get longFlip(): boolean {
+  protected get longFlip(): boolean {
     return this.flipping && this.held.tuck + this.held.pike < 0.12;
   }
 
@@ -740,7 +758,7 @@ export class Trampoline {
    * In a dive an open body comes to lie flat, belly down. Out of a tuck that is the next time round. A layout keeps
    * its spin and stops at the last one before the water, hurrying or floating a little to meet it.
    */
-  private steerFlat(open: boolean, toBed: number): void {
+  protected steerFlat(open: boolean, toBed: number): void {
     const near = (rate: number) => 1 - Math.exp(-rate * STEP);
     if (!open || this.airTime < SWING) {
       this.flatAt = null;
@@ -767,7 +785,7 @@ export class Trampoline {
   }
 
   /** What the jump was, for naming it. */
-  private describe(from: Surface, to: Surface): { did: TrickInput; flips: number; halfTwists: number } {
+  protected describe(from: Surface, to: Surface): { did: TrickInput; flips: number; halfTwists: number } {
     const quarters = Math.round(Math.abs(this.angle - this.startAngle) / (TAU / 4));
     const flips = Math.floor((quarters + 1) / 4);
     const turned = Math.abs(this.twist - this.startTwist);
@@ -792,7 +810,7 @@ export class Trampoline {
   }
 
   /** Into the water: folded in time, balled up all the way, or flat. */
-  private goIn(): void {
+  protected goIn(): void {
     const { did, flips, halfTwists } = this.describe('feet', 'feet');
     const folded = this.pose.hip > 1.15, off = Math.abs(offUpright(this.angle)) / DEG;
     const straight = !folded && (off < 28 || off > 152); // feet or head first
@@ -811,7 +829,7 @@ export class Trampoline {
   }
 
   /** Plunge, come up for air, and then it's back to the top. */
-  private stepWater(pressed: boolean): void {
+  protected stepWater(pressed: boolean): void {
     this.wet += STEP;
     if (this.ragdoll) {
       this.ragdoll.step(STEP, this.tuning.gravity * 1.7);
@@ -855,12 +873,12 @@ export class Trampoline {
     this.events.push({ type: 'back' });
   }
 
-  private get throwsBack(): boolean {
+  protected get throwsBack(): boolean {
     return this.momentum * Math.cos(this.startTwist) < 0;
   }
 
   /** A tap of the second finger in the air snaps a leg out and back. */
-  private trackKick(input: Controls, toBed: number): void {
+  protected trackKick(input: Controls, toBed: number): void {
     this.kickAge += STEP;
     const tapped = (input.taps ?? 0) !== this.taps;
     this.taps = input.taps ?? 0;
@@ -871,13 +889,13 @@ export class Trampoline {
   }
 
   /** How far out a kicking leg is, 0..1: it snaps, hangs a moment and folds back. */
-  private get kickOut(): number {
+  protected get kickOut(): number {
     const t = this.kickAge;
     return clamp(t / 0.07, 0, 1) * clamp((0.44 - t) / 0.2, 0, 1);
   }
 
   /** Is there time for one more whole flip if the jumper tucks up again now? If not, the thumb is getting ready to land. */
-  private roomForAnother(toBed: number): boolean {
+  protected roomForAnother(toBed: number): boolean {
     const done = Math.abs(this.angle - this.startAngle) / TAU, { good, flips } = this.outlook();
     // Already heading for a landing: only a whole flip more counts. Otherwise a tuck may be what finishes this one.
     const next = good > 0.6 ? flips + 1 : Math.floor(done + 0.35) + 1;
@@ -885,7 +903,7 @@ export class Trampoline {
   }
 
   /** Tucked or piked this step. Counts a stall when the body hung open since the last time. */
-  private fold(): void {
+  protected fold(): void {
     if (!this.folds || this.openTime > 0.2) {
       if (this.folds) this.stalls++;
       this.folds++;
@@ -893,20 +911,21 @@ export class Trampoline {
     this.openTime = 0;
   }
 
-  private get axis(): Axis {
+  protected get axis(): Axis {
     return { lean: this.tilt, side: this.axisSide, path: this.path, at: this.along, much: this.onPath, way: this.pathWay };
   }
 
   /** How far round the first flip is, 0..1. */
-  private get round(): number {
+  protected get round(): number {
     return Math.min(1, Math.abs(this.angle - this.startAngle) / TAU);
   }
 
   /** A tuck or pike. After a kick the legs are still apart, and close on the way in. */
-  private folded(shape: 'tuck' | 'pike', toBed: number): Pose {
+  protected folded(shape: 'tuck' | 'pike', toBed: number): Pose {
     // Folded with no spin and coming down: sit up into it, hands by the hips.
     if (shape === 'pike' && Math.abs(this.momentum) < 0.5 && this.vy < 0) return mixPose(POSES.pike, POSES.seat, clamp(1.6 - toBed * 2.2, 0, 1));
-    const base = shape === 'tuck' && this.squeeze ? mixPose(POSES.tuck, POSES.tight, this.squeeze) : POSES[shape];
+    const t = clamp(this.foldFor / 0.2, 0, 1), into = t * t * (3 - 2 * t);
+    const base = mixPose(shape === 'pike' ? { ...POSES.gather, knee: 0.15 } : POSES.gather, shape === 'tuck' && this.squeeze ? mixPose(POSES.tuck, POSES.tight, this.squeeze) : POSES[shape], into);
     if (!this.style) return base;
     const back = this.momentum * Math.cos(this.startTwist) < 0;
     // The leg swings right through before the knees come in. It is for the eye: the spin builds as if they were coming in already.
@@ -916,7 +935,7 @@ export class Trampoline {
   }
 
   /** The twist that comes with a cork, spread over the flip. */
-  private corkTwist(): void {
+  protected corkTwist(): void {
     const { twists, when: [from, to] = [0.06, 0.84] } = wayOf(this.style, this.throwsBack);
     const p = clamp((this.round - from) / (to - from), 0, 1);
     const want = this.startTwist + Math.sign(this.momentum) * twists * Math.PI * p * p * (3 - 2 * p);
@@ -924,7 +943,7 @@ export class Trampoline {
   }
 
   /** Ease the twist on to the next half turn so the jumper always lands facing the camera plane. */
-  private settleTwist(): void {
+  protected settleTwist(): void {
     // Lying flat in a dive, only a whole twist leaves the belly down.
     const whole = this.diving && !this.flipping ? TAU : Math.PI, from = whole === TAU ? this.startTwist : 0;
     const aim = from + Math.round((this.twist + this.twistVel * 0.1 - from) / whole) * whole;
@@ -932,7 +951,7 @@ export class Trampoline {
   }
 
   /** Hidden help toward feet, or toward flat for a meant drop, within a budget per jump. A stomp is up to the player. */
-  private lineUp(toBed: number): void {
+  protected lineUp(toBed: number): void {
     const T = this.tuning;
     if (toBed > 0.8) return;
     let err = offUpright(this.angle + this.momentum * toBed);
@@ -949,7 +968,7 @@ export class Trampoline {
   }
 
   /** From here the thumb that threw tucks, pikes or twists. */
-  private toTuck(input: Controls): void {
+  protected toTuck(input: Controls): void {
     this.loading = this.swingHeld = false;
     this.dxRef = input.dx;
     this.dyRef = input.dy;
@@ -957,7 +976,7 @@ export class Trampoline {
   }
 
   /** On the way down a swipe chooses the throw, and letting go at the lights times it. Swiping again changes it. */
-  private pick(input: Controls, letGo: boolean, toBed: number): void {
+  protected pick(input: Controls, letGo: boolean, toBed: number): void {
     if (this.kept && input.down && Math.hypot(input.dx, input.dy) < 26) return; // back on the screen, nothing new yet
     if (this.kept && !input.down) return;
     if (this.picked && !this.picking && !this.kept) return;
@@ -983,12 +1002,12 @@ export class Trampoline {
   }
 
   /** Chosen for the next bounce while this jump still has the thumb. */
-  private get ahead(): boolean {
+  protected get ahead(): boolean {
     return this.phase === 'air' && this.vy < 0 && this.picked && !this.loading;
   }
 
   /** A quick flick, thumb gone again, is too short to twist: anywhere on the way down it chooses the next throw. */
-  private flick(input: Controls): void {
+  protected flick(input: Controls): void {
     const { touch } = this;
     if (this.loading || this.diving || this.vy >= 0 || touch.age > 0.18 || Math.abs(input.dx) < 32 || Math.abs(input.dx) < Math.abs(input.dy) * 0.75) return;
     this.startSwing(0);
@@ -1005,23 +1024,23 @@ export class Trampoline {
     this.events.push({ type: 'pick', name: this.thrown, early: true });
   }
 
-  private settle(): void {
+  protected settle(): void {
     if (!this.picking) return;
     this.picking = false;
     this.events.push({ type: 'pick', name: this.thrown, early: false });
   }
 
-  private get swipedAlready(): boolean {
+  protected get swipedAlready(): boolean {
     return this.swing.way !== 0 || this.swing.lift !== 0;
   }
 
   /** Start reading a swing from a thumb that is already down. If it is on its way somewhere, count that from where it set off. */
-  private startMoving(input: Controls): void {
+  protected startMoving(input: Controls): void {
     const [x, y] = this.still < 0.06 && this.doing !== 'twist' ? this.movedFrom : [input.dx, input.dy];
     this.startSwing(x, y);
   }
 
-  private startSwing(dx: number, dy = 0): void {
+  protected startSwing(dx: number, dy = 0): void {
     this.kept = this.picked = this.picking = false;
     this.swing = { hi: dx, lo: dx, x: dx, lead: 0, way: 0, size: 0, dy, lift: 0, sank: false, bent: false, cornerX: dx, cornerY: dy };
     this.slant = this.snap = 0;
@@ -1030,7 +1049,7 @@ export class Trampoline {
   }
 
   /** The thumb is wandering while it waits, not swiping: move the starting point with it. */
-  private drift(by: number, down: number): void {
+  protected drift(by: number, down: number): void {
     this.swing.dy += down;
     this.swing.x += by;
     this.swing.hi += by;
@@ -1038,7 +1057,7 @@ export class Trampoline {
   }
 
   /** Follow the thumb. True once it has gone far enough to be a swipe rather than a wobble; springing back can't undo it. */
-  private trackSwing(dx: number, dy: number): boolean {
+  protected trackSwing(dx: number, dy: number): boolean {
     if (this.kept) {
       if (Math.abs(dx) < 26 && Math.abs(dy) < 26) return true;
       this.startSwing(0);
@@ -1095,7 +1114,7 @@ export class Trampoline {
   }
 
   /** Has the thumb gone down and then turned across? Real thumbs round the corner off, so look for the bend and not the shape. */
-  private trackBend(dx: number, dy: number): boolean {
+  protected trackBend(dx: number, dy: number): boolean {
     const s = this.swing, down = dy - s.dy;
     if (s.bent) return true;
     if (s.lift > 0) return false;
@@ -1110,7 +1129,7 @@ export class Trampoline {
     return across > 26 && across >= on * 2.6;
   }
 
-  private setLean(dx: number): void {
+  protected setLean(dx: number): void {
     const { minLean, dropSwipe, slideRange } = this.tuning;
     const size = Math.min(1, Math.abs(dx / slideRange));
     // Already lying down, a short swipe has nothing to add: just swing back up.
@@ -1121,7 +1140,7 @@ export class Trampoline {
   }
 
   /** The spin this jump would leave with, from the swing and from whatever the jumper is lying on. */
-  private throwOf(flight: number): number {
+  protected throwOf(flight: number): number {
     const { spin, flatSpin } = this.tuning;
     if (this.dropping) return (Math.sign(this.lean) * Math.PI) / 2 / flight;
     // A well-timed swing throws harder.
@@ -1131,13 +1150,13 @@ export class Trampoline {
     return -this.restAngle / flight; // up from a drop: swing back to the feet
   }
 
-  private styleNow(): Style | undefined {
+  protected styleNow(): Style | undefined {
     if (!this.lean || this.dropping || this.lying) return undefined;
     if (this.sideways) return this.slant > SLANT ? 'raiz' : 'side';
     return Math.abs(this.slant) > SLANT ? (this.slant > 0 ? 'cork' : 'gainer') : undefined;
   }
 
-  private setMomentum(): void {
+  protected setMomentum(): void {
     if (this.diving && this.dropping) [this.lean, this.dropping] = [0, false]; // a small slide off the cliff is simply a classic
     this.meantFlat = this.dropping;
     this.style = this.styleNow();
@@ -1148,7 +1167,7 @@ export class Trampoline {
     this.freeTwist = wayOf(this.style, this.throwsBack).twists > 0;
   }
 
-  private touchDown(input: Controls): void {
+  protected touchDown(input: Controls): void {
     const T = this.tuning;
     const off = offUpright(this.angle);
     const err = Math.abs(off) / DEG;
@@ -1158,11 +1177,11 @@ export class Trampoline {
     let to: Surface = 'feet';
     let grade: Grade =
       err < T.stomped ? 'stomped' : err < T.clean ? 'clean' : err < T.sketchy ? 'sketchy' : 'flop';
-    if (piked && err < 48) {
+    if (piked && err < 48 && !this.hard) {
       to = 'seat';
       grade = 'clean';
     } else if (folded) grade = err < T.clean ? 'sketchy' : 'flop';
-    else if (Math.abs(err - 90) < (this.meantFlat ? T.drop : T.flat)) {
+    else if (!this.hard && Math.abs(err - 90) < (this.meantFlat ? T.drop : T.flat)) {
       to = off * this.facing > 0 ? 'front' : 'back';
       grade = this.meantFlat ? 'clean' : 'sketchy';
     }
@@ -1187,7 +1206,7 @@ export class Trampoline {
       this.surface = 'feet';
       this.perfects = 0;
       this.picked = this.picking = false;
-      this.ragdoll = new Ragdoll(this.joints, this.vx, this.vy, this.spinRate, this.x, this.y, STEP, crash!.force);
+      this.ragdoll = this.fall(crash!.force);
       this.charge = 0;
       this.phase = 'flop';
       return;
@@ -1209,14 +1228,18 @@ export class Trampoline {
     this.toBed();
   }
 
+  protected fall(force: number): Ragdoll {
+    return new Ragdoll(this.joints, this.vx, this.vy, this.spinRate, this.x, this.y, STEP, force);
+  }
+
   /** The angle to rest at on the bed: upright, or flat on the back or front. */
-  private get restAngle(): number {
+  protected get restAngle(): number {
     if (this.surface === 'back') return (-Math.PI / 2) * this.facing;
     if (this.surface === 'front') return (Math.PI / 2) * this.facing;
     return 0;
   }
 
-  private toBed(): void {
+  protected toBed(): void {
     this.phase = 'bed';
     this.kicking = this.heeled = false;
     this.bedTime = this.timeOnBed(this.vIn);
@@ -1235,11 +1258,11 @@ export class Trampoline {
   }
 
   /** A flat landing spreads out and stops short. */
-  private get give(): number {
+  protected get give(): number {
     return this.surface === 'feet' ? 1 : 0.6;
   }
 
-  private nextHeight(): number {
+  protected nextHeight(): number {
     const T = this.tuning, h = this.jumpHeight;
     const { grade, flips } = this.landing;
     let next: number;
@@ -1262,7 +1285,7 @@ export class Trampoline {
   }
 
   /** The throw: letting go, or swiping, at this point in the bounce. 0 means before touching down. */
-  private release(phase: number): void {
+  protected release(phase: number): void {
     if (this.released) return;
     const T = this.tuning;
     this.released = true;
@@ -1279,7 +1302,7 @@ export class Trampoline {
     this.events.push({ type: 'timing', call, row: this.perfects });
   }
 
-  private stepBed(input: Controls, pressed: boolean, letGo: boolean): void {
+  protected stepBed(input: Controls, pressed: boolean, letGo: boolean): void {
     const T = this.tuning;
     if (pressed) {
       this.kept = this.swipedAlready;
@@ -1316,6 +1339,7 @@ export class Trampoline {
     const speed = (v: number) => v * this.bedTime * this.give;
     const middle = speed((this.vDip + this.vOut) / 2), depth = Math.max(this.bedDepth, middle / 7.5);
     this.sag = (speed(this.vDip) * (1 - p) + speed(this.vOut) * p) * q + (16 * depth - 4 * middle) * q * q;
+    if (this.hard) this.sag = Math.min(0.1, 0.03 + 0.012 * this.vIn) * Math.sin(Math.PI * p); // the legs do the bending
     const push = Math.sin(Math.PI * p) ** 2;
 
     const rising = this.bedPhase > 0.5;
@@ -1326,10 +1350,13 @@ export class Trampoline {
       let throwTo = this.dropping || !way ? POSES.open : way < 0 ? POSES.setBack : POSES.reachUp;
       if (this.armed && this.facing > 0) throwTo = mixPose(throwTo, POSES.leap, way < 0 ? 0.35 : way > 0 ? 0.6 : 1);
       let target: Pose;
-      if (set && !(this.armed && !this.styleNow())) target = windUp(this.styleNow(), way < 0, push, clamp(this.bedPhase * 2 - 1, 0, 1));
-      else {
+      if (set && !(this.armed && !this.styleNow())) {
+        target = windUp(this.styleNow(), way < 0, push, clamp(this.bedPhase * 2 - 1, 0, 1));
+        if (this.hard && !this.styleNow()) target.shoulder = Math.max(target.shoulder, 2);
+      } else {
         target = mixPose(rising ? throwTo : POSES.ready, POSES.crouch, push * (this.loading ? 1 : 0.5));
         if (rising) target.shoulder = throwTo.shoulder;
+        if (this.hard) [target.shoulder, target.elbow] = [rising ? 2.95 : 2.15, 0.3]; // no time to swing them: they stay up by the ears
       }
       if (this.landing.grade === 'sketchy' && !rising) { // arms wheel to save it
         target.shoulder = 1.6;
@@ -1362,7 +1389,7 @@ export class Trampoline {
     this.onPath *= Math.exp(-20 * STEP);
     this.onPathVel = this.tiltVel = this.turnedVel = 0;
     this.taps = input.taps ?? 0; // on the bed it means sideways, not a kick
-    this.x += this.vx * 0.3 * STEP;
+    this.x += this.slide() * STEP;
     this.y = 0;
     this.y = -lowest(this.place()) - this.sag;
     this.joints = this.place();
@@ -1377,7 +1404,12 @@ export class Trampoline {
     }
   }
 
-  private launch(vOut: number, input: Controls): void {
+  /** m/s along while the feet are down. */
+  protected slide(): number {
+    return this.vx * 0.3;
+  }
+
+  protected launch(vOut: number, input: Controls): void {
     const T = this.tuning;
     const height = this.nextHeight();
     this.given = this.stored;
@@ -1423,7 +1455,11 @@ export class Trampoline {
     this.armed = false;
   }
 
-  private stepFlop(pressed: boolean): void {
+  protected getUp(): void {
+    this.toBed();
+  }
+
+  protected stepFlop(pressed: boolean): void {
     const doll = this.ragdoll!;
     doll.step(STEP, this.tuning.gravity * 1.7);
     if (doll.hit) this.events.push({ type: 'slam', force: clamp(doll.hit / 9, 0.1, 1) });
@@ -1439,7 +1475,7 @@ export class Trampoline {
     this.ragdoll = null;
     this.angle = this.tilt = this.turned = this.onPath = this.onPathVel = this.tiltVel = this.turnedVel = 0;
     this.style = undefined;
-    this.x = clamp(this.x, -1, 1);
+    if (!this.hard) this.x = clamp(this.x, -1, 1);
     this.vx = 0;
     this.pose = { ...POSES.crouch };
     this.poseVel = { ...STILL };
@@ -1451,7 +1487,7 @@ export class Trampoline {
     this.lean = 0;
     this.timing = 0;
     this.released = true;
-    this.toBed();
+    this.getUp();
     this.events.push({ type: 'recover' });
   }
 }

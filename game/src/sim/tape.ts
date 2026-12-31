@@ -26,7 +26,7 @@ const KEEP = 40; // bounces
 const AFTER: Record<Kind, number> = { trick: 0.6, dive: 1.3, crash: 1.9 };
 
 function copy(sim: Trampoline): Trampoline {
-  const out = Object.assign(Object.create(Trampoline.prototype) as Trampoline, structuredClone({ ...sim, events: [] }));
+  const out = Object.assign(Object.create(Object.getPrototypeOf(sim) as object) as Trampoline, structuredClone({ ...sim, events: [] }));
   if (out.ragdoll) Object.setPrototypeOf(out.ragdoll, Ragdoll.prototype);
   return out;
 }
@@ -55,12 +55,12 @@ export class Tape {
     if (this.bounces.length > KEEP) this.bounces.shift();
   }
 
-  /** The bounce just now is worth watching. */
-  name(name: string, kind: Kind): void {
+  /** The bounce just now is worth watching. Something `small` is only shown as part of a combo. */
+  name(name: string, kind: Kind, small = false): void {
     const b = this.bounces[this.bounces.length - 1];
     if (!b) return;
     Object.assign(b, { name, kind, at: b.steps, run: this.run });
-    this.last = b;
+    if (!small) this.last = b;
   }
 
   /** The combo is over. */

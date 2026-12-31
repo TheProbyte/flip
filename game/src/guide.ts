@@ -3,7 +3,7 @@ import type { Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import { wayOf } from './sim/moves';
 import type { Trampoline } from './sim/trampoline';
-import type { TrickInput } from './sim/tricks';
+import { howMany, type TrickInput } from './sim/tricks';
 
 /** What to do with your thumbs, one step at a time. */
 export interface Step {
@@ -17,7 +17,6 @@ export interface Step {
 
 const flipsIn = (t: TrickInput): number => Math.max(0, Math.round((t.quarters + (t.from === 'feet' ? 0 : 0.01)) / 4));
 const twists = (h: number): string => (h === 1 ? 'half a twist' : h === 2 ? 'one twist' : `${h % 2 ? `${(h - 1) / 2}½` : h / 2} twists`);
-const MANY = ['', 'Single', 'Double', 'Triple', 'Quad', 'Quint'];
 export const twoThumbs = (e: Entry): boolean => !!(DEMOS[e.name].second || DEMOS[e.name].taps);
 
 /** The steps for a trick. The first is always before landing, the second on the bed, the rest in the air. */
@@ -45,7 +44,7 @@ export function stepsFor(e: Entry): Step[] {
     icon: t.shape === 'pike' ? 'low' : 'down', text: t.shape === 'pike' ? 'Hold and slide down' : through && out.length === 2 ? 'Hold the tuck' : 'Hold to tuck',
     done: last ? landed : (s) => s.turned360 > by,
   });
-  const release = (): Step => ({ icon: 'up', text: flips && t.shape !== 'layout' ? `Let go at ${MANY[total]}` : flips ? 'Let go, stay long' : 'Let go' });
+  const release = (): Step => ({ icon: 'up', text: flips && t.shape !== 'layout' ? `Let go at ${howMany(total)}` : flips ? 'Let go, stay long' : 'Let go' });
 
   if (t.to === 'seat') out.push(...(t.twists.some(Boolean) ? [spin(t.twists[0])] : []), { icon: 'low', text: 'Hold and slide down till you sit' });
   else if (t.to !== 'feet') out.push(...(t.twists.some(Boolean) ? [spin(t.twists[0])] : []), { icon: 'up', text: 'Let go and lie flat' });
@@ -174,7 +173,7 @@ export function advice(e: Entry, did: TrickInput, grade: string): string {
     const down = t.style === 'cork' || t.style === 'raiz';
     return !t.style || t.style === 'side' ? 'Swipe straight across, with no slant' : `Slant the swipe ${down ? 'down' : 'up'} more, about halfway to straight ${down ? 'down' : 'up'}`;
   }
-  if (grade === 'flop') return t.shape === 'layout' ? 'So close. Let go a little sooner' : `Let go when you see ${MANY[Math.max(1, flips)]} by the jumper`;
+  if (grade === 'flop') return t.shape === 'layout' ? 'So close. Let go a little sooner' : `Let go when you see ${howMany(Math.max(1, flips))} by the jumper`;
   if (t.to === 'feet' && did.to !== 'feet') return 'Open up sooner, so your feet come round';
   if (have < flips) return t.twists.some(Boolean) ? 'One flip short. Tuck once the twist is done, or bounce higher' : t.shape === 'layout' ? 'One flip short. Make the swipe longer, or bounce higher' : 'One flip short. Slide up to tuck tighter, or bounce higher';
   if (have > flips) return 'One flip too many. Let go sooner';

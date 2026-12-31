@@ -572,6 +572,13 @@ describe('saves from 0.17', () => {
   });
 });
 
+it('gives old saves the names past quint', () => {
+  const now = upgrade({ version: 8, tricks: { '6x back': 3, 'Front 6x full': 1, Full: 2 }, dives: { 'Gainer 7x layout': 8 }, combo: ['8x front', 'Full'] } as never);
+  expect(now.tricks).toEqual({ 'Sextuple back': 3, 'Front sextuple full': 1, Full: 2 });
+  expect(now.dives).toEqual({ 'Gainer septuple layout': 8 });
+  expect(now.combo).toEqual(['Octuple front', 'Full']);
+});
+
 describe('trick names', () => {
   const n = (dir: 'back' | 'front', twists: number[], shape: AirShape = 'tuck', o: Partial<TrickInput> = {}) =>
     nameTrick({ from: 'feet', to: 'feet', quarters: twists.length * 4, forward: dir === 'front', twists, shape, ...o });
@@ -588,6 +595,8 @@ describe('trick names', () => {
     ['Full-in full-out', n('back', [2, 2])], ['Miller', n('back', [2, 4])],
     ['Barani-out', n('front', [0, 1])], ['Rudi-out', n('front', [0, 3])], ['Triffis', n('front', [0, 0, 1])],
     ['Full-mid triple back', n('back', [0, 2, 0])], ['Quad back', n('back', [0, 0, 0, 0])],
+    ['Sextuple back', n('back', Array(6).fill(0))], ['Septuple layout', n('back', Array(7).fill(0), 'layout')], ['Octuple front', n('front', Array(8).fill(0))],
+    ['Nonuple back pike', n('back', Array(9).fill(0), 'pike')], ['Decuple back', n('back', Array(10).fill(0))], ['Sextuple full', n('back', [12])],
   ])('%s', (want, got) => expect(got).toBe(want));
 
   it('names what starts or ends on the bed', () => {

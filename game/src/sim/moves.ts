@@ -4,7 +4,7 @@ import { mixPose, pose, POSES, type Axis, type PathName, type Pose } from './bod
  * How each throw is danced: poses along the first flip, from 0 leaving the bed to 1 once round.
  * The left leg is the one that kicks; `kick` bends the other so its foot comes up behind.
  */
-type Frames = [at: number, pose: Pose][];
+export type Frames = [at: number, pose: Pose][];
 
 // Tall through the take-off, arms up until the hips are over, straight as a line past upside down, then spot the bed.
 const BACK: Frames = [
@@ -168,7 +168,7 @@ export function windUp(style: Style | undefined, back: boolean, down: number, up
   return along([[0, deep], ...swing, [style ? 1 : 0.6, off]], up);
 }
 
-function along(frames: Frames, at: number): Pose {
+export function along(frames: Frames, at: number): Pose {
   if (at <= frames[0][0]) return { ...frames[0][1] };
   for (let i = 1; i < frames.length; i++) {
     const [to, b] = frames[i], [from, a] = frames[i - 1];

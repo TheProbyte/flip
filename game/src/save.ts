@@ -1,11 +1,11 @@
-import type { Line } from './daily';
-import { freshFit, SETS, type Fit } from './looks';
+import type { Ask, Place } from './asks';
+import { earn, freshFit, SETS, type Fit } from './looks';
 import { count } from './sim/tricks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 11;
+const VERSION = 12;
 
 export interface Save {
   version: number;
@@ -17,12 +17,19 @@ export interface Save {
   lessons: number;
   twoHands: boolean; // has used a second finger
   toldPractice: boolean; // has been told tricks can be practised
-  day: Line | null; // the line being tried
-  lines: number; // landed so far
+  asks: Partial<Record<Place, Ask>>; // the combo to land next in each place
+  lines: number; // combos landed so far
   showLine: boolean;
+  gifts: string[]; // what they unlocked
+  toward: number; // points paid into the next one
+  want: string; // the one picked to be next, if any
+  unseen: string[]; // unlocked and not looked at yet
   fit: Fit;
   closet: Fit[]; // looks the player kept
   bed: string;
+  track: string;
+  trail: string;
+  scene: string;
   looks: string[]; // earned and announced
   sound: boolean;
   music: boolean;
@@ -51,7 +58,7 @@ export interface Save {
 
 export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
-  day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
+  asks: {}, lines: 0, showLine: true, gifts: [], toward: 0, want: '', unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', trail: 'ribbon', scene: 'lake', looks: [],
   sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
@@ -111,7 +118,6 @@ export function upgrade(old: Save): Save {
     if (old.tricks[was]) old.tricks[now] = old.tricks[was];
     delete old.tricks[was];
     old.combo = old.combo?.map(name);
-    if (old.day) old.day.tricks = old.day.tricks.map(name);
     // Someone who has been at it a while doesn't need the basics spelled out again.
     if (Object.values(old.tricks).reduce((a, b) => a + b, 0) >= 40) old.used = Object.fromEntries(BASICS.map((w) => [w, 99]));
   }
@@ -128,6 +134,14 @@ export function upgrade(old: Save): Save {
     if (old.lessons === 12) old.lessons++; // the last tip used to stay up for good
     old.floorLessons = Math.min(old.floorLessons, 3); // the floor has an end to reach now
     old.pass = [];
+  }
+  if (old.version < 12) { // one line a day became combos that never run out
+    const { lines = 0, looks = [] } = old;
+    old.gifts = [...(lines >= 3 || looks.includes('ears') ? ['hat:ears'] : []), ...(lines >= 7 || looks.includes('cream') ? ['bed:cream'] : [])];
+    old.fit = { ...freshFit(), ...old.fit };
+    old.closet = (old.closet ?? []).map((f) => ({ ...freshFit(), ...f }));
+    old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines).map((g) => g.key)]; // what they landed counts
+    delete (old as unknown as { day?: unknown }).day;
   }
   return { ...old, version: VERSION };
 }

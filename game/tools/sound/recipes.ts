@@ -73,9 +73,9 @@ const hum = (r: Rand, s: number, note: number, up: number, half: number): Buf =>
 
 export const RECIPES: Record<string, Recipe> = {
   // The trampoline
-  bedIn: { takes: 6, level: -20, make: (r) => mix(0.5, [thud(0.5, between(r, 135, 155), between(r, 58, 64), 0.04, 0.08, 1.3), 1], [knock(r, 0.4, between(r, 245, 290), 0.04), 0.62], [puff(r, 0.5, between(r, 1100, 1500), 200, 0.045), 0.7], [filter(rustle(r, 0.22, 16, 500, 1700, (u) => u * u), 'low', 2200), 0.2]) },
+  bedIn: { takes: 6, level: -20, make: (r) => mix(0.5, [thud(0.5, between(r, 135, 155), between(r, 58, 64), 0.04, 0.08, 1.3), 1], [knock(r, 0.4, between(r, 225, 260), 0.04), 0.4], [puff(r, 0.5, between(r, 750, 1000), 180, 0.06), 0.7], [filter(rustle(r, 0.22, 16, 500, 1500, (u) => u * u), 'low', 1700), 0.12]) },
   bedDown: { takes: 4, level: -33, make: (r) => shape(mix(0.4, [filter(gust(r, 0.4), 'band', (t) => 360 + 900 * t, 1.2), 1], [filter(rustle(r, 0.36, 26, 400, 1300, (u) => u), 'low', 1700), 0.35]), swell(0.38, 0.62)) }, // the mat drawing tight
-  bedOut: { takes: 6, level: -26, make: (r) => mix(0.6, [shape(filter(gust(r, 0.55), 'band', (t) => 260 + 1100 * Math.sin(Math.min(1.57, t * 7)), 0.8), swell(0.5, 0.24)), 1.3], [thud(0.4, 62, 104, 0.06, 0.055, 1.1), 0.4], [filter(rustle(r, 0.14, 9, 700, 2000, (u) => u), 'low', 2600), 0.16]) },
+  bedOut: { takes: 6, level: -26, make: (r) => mix(0.6, [shape(filter(gust(r, 0.55), 'band', (t) => 240 + 760 * Math.sin(Math.min(1.57, t * 6)), 0.8), swell(0.5, 0.32)), 1.3], [thud(0.4, 62, 104, 0.06, 0.055, 1.1), 0.4], [filter(rustle(r, 0.14, 9, 700, 2000, (u) => u), 'low', 2600), 0.16]) },
   // Air and cloth
   swish: { takes: 7, level: -28, make: (r) => { const s = between(r, 0.3, 0.42), top = between(r, 620, 900); return shape(filter(gust(r, s, 1.3), 'band', (t) => top * (0.5 + 0.7 * Math.sin((Math.PI * t) / s)), 0.9), swell(s, 0.45, 1.2)); } },
   twist: { takes: 7, level: -31, make: (r) => { const s = between(r, 0.15, 0.2); return shape(mix(s, [filter(gust(r, s, 1.6), 'band', between(r, 1300, 1700), 0.9), 1], [filter(rustle(r, s, 8, 1000, 2600, (u) => u), 'low', 3000), 0.2]), swell(s, 0.4)); } },
@@ -88,8 +88,8 @@ export const RECIPES: Record<string, Recipe> = {
   // The sprung floor
   step: { takes: 8, level: -32, make: (r) => mix(0.2, [thud(0.2, between(r, 140, 170), 80, 0.016, 0.022, 1.2), 0.8], [knock(r, 0.15, between(r, 280, 340), 0.012), 0.4], [puff(r, 0.15, between(r, 900, 1400), 250, 0.016), 0.9]) },
   hand: { takes: 6, level: -25, make: (r) => mix(0.3, [puff(r, 0.3, between(r, 1700, 2200), 260, 0.02), 1.1], [thud(0.3, 170, 88, 0.018, 0.032, 1.3), 0.9], [knock(r, 0.2, between(r, 300, 350), 0.018), 0.45]) },
-  floorIn: { takes: 6, level: -21, make: (r) => mix(0.45, [thud(0.45, 165, 66, 0.025, 0.06, 1.5), 1], [knock(r, 0.4, between(r, 265, 310), 0.034), 0.68], [puff(r, 0.3, 1500, 240, 0.03), 0.8]) },
-  floorOut: { takes: 5, level: -26, make: (r) => mix(0.45, [shape(filter(gust(r, 0.4), 'band', (t) => 280 + 3000 * t, 0.8), swell(0.34, 0.26)), 1.2], [thud(0.3, 70, 130, 0.04, 0.035, 1.1), 0.5]) },
+  floorIn: { takes: 6, level: -21, make: (r) => mix(0.45, [thud(0.45, 165, 66, 0.025, 0.06, 1.5), 1], [knock(r, 0.4, between(r, 240, 280), 0.034), 0.46], [puff(r, 0.3, 1050, 220, 0.04), 0.8]) },
+  floorOut: { takes: 5, level: -26, make: (r) => mix(0.45, [shape(filter(gust(r, 0.4), 'band', (t) => 260 + 1900 * t, 0.8), swell(0.34, 0.34)), 1.2], [thud(0.3, 70, 130, 0.04, 0.035, 1.1), 0.5]) },
   // The foam pit: a deep soft poof, then blocks tumbling back
   foam: { takes: 2, level: -16, wide: true, make: (r) => {
     const s = 1.7, body = mix(s, [thud(s, 120, 40, 0.07, 0.13, 1.3), 1], [knock(r, 0.8, 250, 0.06), 0.35], [puff(r, s, 1700, 160, 0.12), 1.3]);

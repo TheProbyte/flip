@@ -33,6 +33,10 @@ export class Plate {
   /** Size in px. `paint` gets a context whose origin is the top left corner. */
   constructor(readonly w: number, readonly h: number, private paint: (c: Ctx, p: Palette) => void, private grainy = false) {}
 
+  forget(): void {
+    this.done = [];
+  }
+
   at(k: number): HTMLCanvasElement {
     let t = this.done[k];
     if (!t) {

@@ -1,11 +1,11 @@
 import './style.css';
 import { Sound } from './audio';
+import { makeAsk, progress, reward, type Ask, type Place } from './asks';
 import { Book, lineText } from './book';
-import { makeLine, progress, today } from './daily';
 import { advice, Guide, StepRow, twoThumbs } from './guide';
 import { feel, FEELS } from './haptics';
 import { Input } from './input';
-import { newLooks, wear } from './looks';
+import { costOf, earn, newLooks, nextGift, wear, type Gift } from './looks';
 import { appVersion, bridge } from './native';
 import { Scene } from './render/scene';
 import { Replay } from './replay';
@@ -18,6 +18,7 @@ import { PassScore } from './sim/score';
 import { Tips } from './tips';
 import { Tape, type Kind } from './sim/tape';
 import { Settings } from './settings';
+import { giftPicture, putOn } from './wardrobe';
 import { COUNT, STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -30,7 +31,7 @@ const scene = new Scene(canvas);
 const input = new Input(canvas);
 const sound = new Sound();
 const settings = new Settings($('#settings'), save, () => { applySettings(); showHint(); });
-const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); }, (e) => practise(e));
+const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); }, (e) => practise(e), dressUp);
 const tape = new Tape();
 const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
@@ -42,6 +43,12 @@ const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), fan = $('#fan'), 
 
 let playing = false;
 let combo: string[] = [];
+/** How much of the run has already been paid for: by landing the combo asked for, and by anything. */
+let askFrom = 0, paidFrom = 0;
+function newRun(): void {
+  combo = [];
+  askFrom = paidFrom = 0;
+}
 let hidden = false;
 let timingShown = -1e9;
 
@@ -129,7 +136,6 @@ function showCue(): void {
 
 fade.onanimationend = () => { fade.width = fade.height = 0; };
 
-type Place = 'bed' | 'cliff' | 'floor';
 let place: Place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed';
 /** To the trampoline, the cliff at the end of the meadow or the spring floor. */
 function moveTo(to: Place): void {
@@ -143,7 +149,7 @@ function moveTo(to: Place): void {
     input.release();
     sim.restart();
     sim.events.length = 0;
-    combo = [];
+    newRun();
     pass.clear();
     showCombo(false);
     tape.endRun();
@@ -152,6 +158,7 @@ function moveTo(to: Place): void {
     scene.cut();
   }
   place = to;
+  askSeen = 0;
   if (to === 'floor' && playing) showPass();
   makeRoom();
   scene.high = cliff;
@@ -229,12 +236,14 @@ function showHint(): void {
   const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
   const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
-  const line = playing && !save.floor && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done && !save.day!.away
-    && save.lessons >= LESSONS.length && tips.showing && (lineSeen < 6 || progress(save.day!.tricks, combo) > 0); // up for a while, then only once it is under way
+  const ask = theAsk(), done = progress(ask.tricks, combo.slice(askFrom)), gift = nextGift(save);
+  const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
+    && (save.floor ? save.floorLessons >= GUIDED : save.lessons >= 4);
   hint.classList.toggle('line', line);
+  hint.classList.toggle('slim', line && askSeen >= 4 && !done); // a small reminder once it has been read
   if (line) hint.replaceChildren(
-    Object.assign(document.createElement('small'), { textContent: save.day!.n ? 'Extra line' : "Today's line" }),
-    lineText(save.day!, progress(save.day!.tricks, combo)),
+    Object.assign(document.createElement('small'), { textContent: gift ? `${ask.tricks.length > 1 ? 'Combo' : 'Dive'} for ${gift.name}` : ask.tricks.length > 1 ? 'Combo' : 'Dive' }),
+    lineText(ask, done), ...(gift ? [pips(save.toward, costOf(gift, save))] : []),
   );
   else hint.textContent = text;
   // Tips and the line can be put away. The rest of the card lets touches through, as thumbs live down there.
@@ -246,11 +255,28 @@ function showHint(): void {
     hint.append(x);
   }
 }
-let lineSeen = 0; // landings with it on screen
+let askSeen = 0; // landings with it on screen
+let putAway = 0; // times in a row it was sent away
 function putLineAway(): void {
-  save.day!.away = true;
+  theAsk().away = true;
+  if (++putAway > 1) { // clearly not wanted
+    save.showLine = false;
+    putAway = 0;
+    tell('Combos are off the screen, and still count. They are in the book, and Settings brings them back');
+  }
   store(save);
   showHint();
+}
+/** The combo to land here. There always is one. */
+function theAsk(): Ask {
+  return (save.asks[place] ??= makeAsk(place, 0, save));
+}
+/** How far along the next unlock is. */
+function pips(now: number, all: number): HTMLElement {
+  const box = document.createElement('div');
+  box.className = 'pips';
+  for (let i = 0; i < all; i++) box.append(Object.assign(document.createElement('i'), { className: i < now ? 'on' : '' }));
+  return box;
 }
 function nextTip(): void {
   if (save.floor) save.floorLessons++;
@@ -320,14 +346,6 @@ function tell(text: string): void {
   showHint();
 }
 
-/** A new line each day. Landing one already begun past midnight still counts. */
-function freshDay(): void {
-  const day = today();
-  if (save.day?.day === day) return;
-  save.day = makeLine(day, 0, save.best, save.tricks, save.twoHands);
-  store(save);
-}
-
 function checkLooks(): void {
   const names = newLooks(save);
   if (!names.length) return;
@@ -336,13 +354,56 @@ function checkLooks(): void {
   tell(names.length > 1 ? `${names.length} new looks in the book: ${names.join(', ')}` : `New look in the book: ${names[0]}`);
 }
 
-/** Did that trick finish the line? */
-function checkLine(): boolean {
-  const line = save.day!;
-  if (line.done || progress(line.tricks, combo) < line.tricks.length) return false;
-  line.done = true;
+/** Did that finish a combo? Then it pays, the next one is already up, and there may be something new to wear. Says what to tell the player. */
+function checkCombo(run = combo): string {
+  const ask = theAsk(), won = reward(ask, run === combo ? combo.slice(askFrom) : run) ?? (run === combo ? reward({ n: 0, tricks: [''] }, combo.slice(paidFrom)) : null);
+  if (!won) return '';
+  paidFrom = combo.length;
+  if (won.asked) {
+    askFrom = combo.length;
+    askSeen = putAway = 0;
+    save.asks[place] = makeAsk(place, ask.n + 1, save);
+  }
   save.lines++;
-  return true;
+  const got = earn(save, won.points), next = nextGift(save), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
+  scene.celebrate(sim.x);
+  sound.cheer();
+  buzz(FEELS.cheer());
+  if (got.length) {
+    save.unseen.push(...got.map((g) => g.key));
+    $('#book-dot').hidden = false;
+    sound.gift();
+    unwrap(got);
+    return `${what}! ${got[got.length - 1].name} unlocked`;
+  }
+  return next ? `${what}! ${save.toward} of ${costOf(next, save)} to ${next.name}` : `${what}!`;
+}
+
+const box = $('#gift');
+let boxTimer = 0;
+/** Something was unlocked: what it is, and a button to use it straight away. It goes by itself. */
+function unwrap(got: Gift[]): void {
+  const g = got[got.length - 1], picture = document.createElement('canvas'), text = document.createElement('div');
+  const use = Object.assign(document.createElement('button'), { textContent: Object.keys(g.world).length ? 'Use it' : 'Wear it', onclick: () => {
+    putOn(save, g);
+    dressUp();
+    save.unseen = save.unseen.filter((k) => k !== g.key);
+    store(save);
+    box.hidden = true;
+  } });
+  text.append(Object.assign(document.createElement('small'), { textContent: got.length > 1 ? `${g.what}, and ${got.length - 1} more` : g.what }), Object.assign(document.createElement('strong'), { textContent: g.name }));
+  box.replaceChildren(picture, text, use);
+  box.hidden = false;
+  box.classList.remove('in');
+  void box.offsetWidth;
+  box.classList.add('in');
+  giftPicture(picture, g, save);
+  clearTimeout(boxTimer);
+  boxTimer = window.setTimeout(() => { box.hidden = true; }, 9000);
+}
+/** What is worn, and where it all happens. */
+function dressUp(): void {
+  if (wear(save.fit, save)) scene.repaint();
 }
 
 function say(title: string, sub: string, kind = ''): void {
@@ -387,7 +448,7 @@ function endCombo(title: string): void {
   const n = combo.length;
   if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '', title ? 'flop' : '');
   if (n > 1) showCombo(true);
-  combo = [];
+  newRun();
   sound.ended();
   tape.endRun();
 }
@@ -422,12 +483,13 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
     if (entry === 'perfect') scene.bump(0.12);
     const best = Math.max(0, ...Object.values(save.dives));
     keep(dive.name, 'dive');
-    say(dive.name, `${FOLD[entry]}. ${score.toFixed(1)}${score > best && best ? ', your best yet' : ''}`, entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
+    const won = checkCombo([dive.name]);
+    say(dive.name, `${won || FOLD[entry]}. ${score.toFixed(1)}${!won && score > best && best ? ', your best yet' : ''}`, won ? 'line' : entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
     if (entry === 'perfect') sound.cheer();
     else if (entry === 'good') sound.perfect(2);
     save.dives[dive.name] = Math.max(save.dives[dive.name] ?? 0, score);
   }
-  combo = [];
+  newRun();
   sound.ended();
   tape.endRun();
   showCombo(false);
@@ -497,7 +559,7 @@ function handle(e: GameEvent): void {
       tape.undo();
       use('again');
     }
-    combo = [];
+    newRun();
     pass.clear();
     sound.ended();
     showCombo(false);
@@ -513,6 +575,9 @@ function handle(e: GameEvent): void {
     tape.name(e.name, 'trick', true);
     buzz(FEELS.link());
     showCombo(false);
+    const won = checkCombo();
+    if (won) say(e.name, won, 'line');
+    showHint();
   }
   if (e.type === 'stick') {
     // The last trick's name is still up, so only what is under it changes.
@@ -540,7 +605,8 @@ function handle(e: GameEvent): void {
     sound.ended();
     buzz(FEELS.foam());
     keep(name, 'pit');
-    say(name, `Sent it. ${endPoints()}`, 'stomped');
+    const won = checkCombo();
+    say(name, `${won || 'Sent it'}. ${endPoints()}`, won ? 'line' : 'stomped');
     showCombo(false);
     showCombo(true);
     if (e.trick) save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
@@ -591,27 +657,23 @@ function handle(e: GameEvent): void {
         buzz(e.grade === 'stomped' ? FEELS.stomp(size) : FEELS[e.grade]());
         if (e.grade === 'stomped' && !sim.hard) scene.ripple(sim.x, 0.8, true);
         keep(e.trick, 'trick');
-        const lined = !sim.hard && checkLine(), how = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
-        say(e.trick, lined ? 'Line landed!' : sim.hard ? `${how}. +${pass.add(e.trick, e)}` : how, lined ? 'line' : e.grade);
-        showCombo(false);
-        if (lined) {
-          scene.celebrate(sim.x);
-          sound.cheer();
-          buzz(FEELS.cheer());
-        }
         save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
+        const won = checkCombo(), how = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
+        const plus = sim.hard ? `. +${pass.add(e.trick, e)}` : '';
+        say(e.trick, `${won || how}${plus}`, won ? 'line' : e.grade);
+        showCombo(false);
         if (!sim.hard) save.streak = Math.max(save.streak, combo.length);
         if (!sim.hard && combo.length > 1 && combo.length > save.combo.length) save.combo = combo.slice();
       } else if (!sim.hard) endCombo('');
       if (!sim.hard && e.height > save.best) save.best = Math.round(e.height * 10) / 10;
     }
-    if (!combo.length) freshDay();
     checkLooks();
     review(e);
     if (!sim.hard && !save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
       save.toldPractice = true;
       tell('Want a new trick? Open it in the book and tap Practise this');
     }
+    if (hint.classList.contains('line')) askSeen++;
     showHint();
     showBest();
     store(save);
@@ -633,7 +695,6 @@ function handle(e: GameEvent): void {
     store(save);
     showHint();
   } else if (!sim.hard && e.type === 'land' && !lesson && !sim.diving) {
-    if (hint.classList.contains('line')) lineSeen++;
     if (tips.went(save.lessons)) {
       skipTip();
       store(save);
@@ -663,8 +724,8 @@ input.onFirstTouch = () => {
 };
 
 $('#open-book').onclick = () => {
-  freshDay();
-  book.openAt($('#book-dot').hidden ? 'tricks' : 'looks');
+  const last = save.unseen[save.unseen.length - 1] ?? '';
+  book.openAt($('#book-dot').hidden ? 'tricks' : /^(scene|bed|track|trail):/.test(last) ? 'world' : 'looks');
 };
 $('#open-floor').onclick = () => {
   input.onFirstTouch();
@@ -745,8 +806,8 @@ if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!
 
 scene.high = save.cliff;
 showBest();
-freshDay();
-wear(save.fit, save.bed);
+dressUp();
+if (save.unseen.length) $('#book-dot').hidden = false;
 showHint();
 applySettings();
 checkLooks();

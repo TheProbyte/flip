@@ -1,5 +1,6 @@
-import { blend, hourAt, mixColor, type Hour, type Palette } from './palette';
+import { blend, hourAt, LAYERS, mixColor, type Hour, type Palette } from './palette';
 import { Plate } from './plates';
+import { paintRange, plant, SCENE, type Plant } from './scenery';
 
 type Ctx = CanvasRenderingContext2D;
 type P = [number, number];
@@ -119,7 +120,8 @@ export class Backdrop {
   private far: Mountain[];
   private near: Mountain[];
   private foothills: Path2D[];
-  private trees: { body: Path2D; lit: Path2D }[];
+  private pines: Plant[];
+  private plants = new Map<string, Plant[]>();
   private bank: { x: number; s: number; kind: number; row: number }[] = [];
   private shapes: Cloud[];
   private clouds: { x: number; y: number; s: number; depth: number; kind: number }[] = [];
@@ -144,7 +146,7 @@ export class Backdrop {
     const r = seeded(77);
     this.far = FAR.map(() => mountain(r));
     this.near = NEAR.map(() => mountain(r));
-    this.trees = Array.from({ length: 6 }, () => conifer(r));
+    this.pines = Array.from({ length: 6 }, () => conifer(r));
     // Wooded foothills: a rolling line with a sawtooth of treetops.
     this.foothills = [0, 1].map((k) => {
       const pts: P[] = [[-0.02, 0.4]];
@@ -184,6 +186,21 @@ export class Backdrop {
     this.curtain = strip([[0, 0], [0.18, 0.1], [0.66, 0.6], [0.84, 1], [1, 0]]);
   }
 
+  /** Somewhere else now: everything has to be painted afresh. */
+  forget(): void {
+    this.size = '';
+    this.halo.forget();
+    this.glow.forget();
+  }
+
+  /** Trees of the kinds that grow here. */
+  private tree(i: number): Plant {
+    const kind = SCENE.trees[i % SCENE.trees.length];
+    if (kind === 'pine') return this.pines[i % 6];
+    if (!this.plants.has(kind)) { const r = seeded(19); this.plants.set(kind, Array.from({ length: 6 }, () => plant(kind, r))); }
+    return this.plants.get(kind)![i % 6];
+  }
+
   /** Set up the paintings for this screen, and paint the ones needed soon in quiet moments. */
   private prepare(w: number, h: number): void {
     if (this.size === `${w}x${h}`) return;
@@ -200,6 +217,7 @@ export class Backdrop {
     }, true);
     this.hills = new Plate(w, h * RISE, (c, p) => {
       const shore = h * RISE;
+      if (SCENE.range !== 'peaks') return paintRange(c, w, h, shore, p, seeded(13));
       this.range(c, w, h, this.far, FAR, shore - h * 0.012, 0, p, 0.5, false);
       this.mist(c, w, p, shore - h * 0.1, h * 0.13, 0.55);
       this.range(c, w, h, this.near, NEAR, shore, 1, p, 0.16, true);
@@ -238,7 +256,7 @@ export class Backdrop {
 
   draw(c: Ctx, v: View, p: Palette, dt: number, title: boolean): void {
     this.time += dt;
-    const { w, h } = v, night = clamp((v.camY - 11) / 9), hour = hourAt(v.camY);
+    const { w, h } = v, night = Math.max(SCENE.night, clamp((v.camY - 11) / 9)), hour = hourAt(v.camY);
     this.prepare(w, h);
     // The far shore of the lake: the line everything hangs from.
     const shore = h * 0.705 + v.up * 0.1;
@@ -246,10 +264,12 @@ export class Backdrop {
     this.hills.draw(c, hour, 0, shore - h * RISE, w, h * RISE);
     this.lake(c, v, p, hour, shore, night);
     this.bloom(c, v, hour, night);
-    this.birds(c, v, p);
-    this.drawClouds(c, v, hour, title);
-    this.balloons(c, v, p);
-    this.cloudSea(c, v, p, hour);
+    if (SCENE.flock === 'birds') this.birds(c, v, p);
+    else if (SCENE.flock === 'fish') this.fish(c, v);
+    if (SCENE.clouds) this.drawClouds(c, v, hour, title);
+    if (SCENE.flying === 'balloons') this.balloons(c, v, p);
+    else if (SCENE.flying !== 'none') this.floaters(c, v, p);
+    if (SCENE.clouds) this.cloudSea(c, v, p, hour);
     const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55 - (v.lift ?? 0);
     if ((v.open ?? 0) >= 0.97 || base - h * 0.24 >= h || hour.from >= 2) return;
     // Going along the shore: every other length is turned round, so the ends always meet.
@@ -264,6 +284,42 @@ export class Backdrop {
     }
   }
 
+  /** A small picture of the place, painted in one go. */
+  thumb(c: Ctx, w: number, h: number): void {
+    const { p } = LAYERS[0], shore = h * 0.56, r = seeded(3);
+    for (let y = 0; y < shore; y++) { const u = Math.min(3.999, (y / shore) * 4), i = Math.floor(u); c.fillStyle = blend(p.sky[i], p.sky[i + 1], u - i); c.fillRect(0, y, w, 1.5); }
+    if (SCENE.night) { c.fillStyle = '#ffffff'; for (let i = 0; i < 26; i++) { c.globalAlpha = SCENE.night * r(); c.fillRect(r() * w, r() * shore * 0.8, 1.3, 1.3); } c.globalAlpha = 1; }
+    const R = h * 0.15, g = c.createLinearGradient(0, shore - R * 2.4, 0, shore - R * 0.2);
+    g.addColorStop(0, p.sun[0]);
+    g.addColorStop(1, p.sun[1]);
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(w * SUN, shore - R * 1.5, R, 0, 7);
+    c.fill();
+    c.save(); // the horizon, as wide as the picture and a good deal taller than life
+    c.beginPath();
+    c.rect(0, 0, w, shore + 1);
+    c.clip();
+    const tall = h * 1.25;
+    if (SCENE.range === 'peaks') { this.range(c, w, tall, this.far, FAR, shore, 0, p, 0.5, false); this.range(c, w, tall, this.near, NEAR, shore, 1, p, 0.16, true); }
+    else paintRange(c, w, tall, shore, p, seeded(13));
+    c.restore();
+    const wet = c.createLinearGradient(0, shore, 0, h * 0.8), land = SCENE.dry ? [mixColor(p.lawn[0], p.haze, 0.5), p.lawn[0]] : [p.water[0], p.water[1]];
+    wet.addColorStop(0, land[0]);
+    wet.addColorStop(1, land[1]);
+    c.fillStyle = wet;
+    c.fillRect(0, shore, w, h - shore);
+    c.save();
+    c.translate(0, h * 0.86 - h * 0.24 * 1.25);
+    c.scale(1, 1.25);
+    this.paintBank(c, w, h, p);
+    c.restore();
+    c.fillStyle = p.lawn[0];
+    c.beginPath();
+    c.ellipse(w / 2, h * 1.06, w * 0.8, h * 0.2, 0, 0, 7);
+    c.fill();
+  }
+
   private sunAt(v: View): { x: number; y: number; R: number } {
     return { x: v.w * SUN, y: v.h * 0.44 + (Math.max(1.5, v.camY) - 3) * v.h * 0.0165, R: Math.min(v.w * 0.25, v.h * 0.17) };
   }
@@ -274,14 +330,46 @@ export class Backdrop {
 
     const { x, y, R } = this.sunAt(v);
     if (y - R * 1.1 > shore + v.h * 0.02) return;
-    this.shine(c, this.halo, hour, x, y, R * 2, 1 - night * 0.4);
+    this.shine(c, this.halo, hour, x, y, R * 2, 1 - (SCENE.sun === 'bands' ? 0 : night) * 0.4);
     const face = c.createLinearGradient(0, y - R, 0, y + R);
     face.addColorStop(0, p.sun[0]);
     face.addColorStop(1, p.sun[1]);
     c.fillStyle = face;
     c.beginPath();
     c.arc(x, y, R, 0, 7);
+    if (SCENE.sun === 'bands') { // slices taken out of it, wider toward the bottom
+      c.save();
+      c.beginPath();
+      for (let i = 0, t = -1.05; i <= 6; i++) {
+        const cut = 0.08 + i * 0.16;
+        c.rect(x - R * 1.1, y + t * R, R * 2.2, (cut - t) * R);
+        t = cut + 0.02 + i * 0.014;
+      }
+      c.clip();
+      c.beginPath();
+      c.arc(x, y, R, 0, 7);
+      c.fill();
+      c.restore();
+      return;
+    }
     c.fill();
+    if (SCENE.sun === 'sun') return;
+    c.save();
+    c.beginPath();
+    c.arc(x, y, R, 0, 7);
+    c.clip();
+    if (SCENE.sun === 'planet') { // home, from a long way off
+      c.fillStyle = '#58c46a';
+      for (const [dx, dy, a, b, t] of [[-0.35, -0.3, 0.42, 0.3, 0.5], [0.35, 0.1, 0.36, 0.46, -0.3], [-0.45, 0.45, 0.26, 0.2, 0.2], [0.2, -0.75, 0.3, 0.14, 0]]) { c.beginPath(); c.ellipse(x + dx * R, y + dy * R, a * R, b * R, t, 0, 7); c.fill(); }
+      c.fillStyle = '#ffffffd0';
+      for (const [dx, dy, a, b] of [[0.1, -0.35, 0.6, 0.07], [-0.4, 0.12, 0.5, 0.06], [0.3, 0.6, 0.5, 0.07], [0, -0.96, 0.5, 0.12]]) { c.beginPath(); c.ellipse(x + dx * R, y + dy * R, a * R, b * R, -0.2, 0, 7); c.fill(); }
+      c.fillStyle = '#04081e88';
+      c.beginPath(); c.arc(x, y, R * 1.02, 0, 7); c.arc(x + R * 0.34, y - R * 0.26, R * 1.08, 0, 7, true); c.fill('evenodd');
+    } else {
+      c.fillStyle = mixColor(p.sun[1], p.sky[3], 0.3);
+      for (const [dx, dy, q] of [[-0.35, -0.2, 0.24], [0.28, 0.32, 0.3], [0.3, -0.42, 0.13], [-0.3, 0.45, 0.14]]) { c.beginPath(); c.arc(x + dx * R, y + dy * R, q * R, 0, 7); c.fill(); }
+    }
+    c.restore();
   }
 
   /** Stars, the Milky Way, northern lights and a moon. */
@@ -293,7 +381,7 @@ export class Backdrop {
       c.globalAlpha = deep * 0.9;
       const size = Math.max(w * 1.5, h * 0.95);
       if (this.heaven) c.drawImage(this.heaven, w * 0.5 - size / 2, h * 0.3 - size / 2 + slide - h * 0.12, size, size);
-      this.aurora(c, v, deep);
+      if (camY > 11) this.aurora(c, v, clamp((camY - 14) / 6));
     }
     c.globalCompositeOperation = 'source-over';
     c.fillStyle = '#fff6e0';
@@ -305,6 +393,7 @@ export class Backdrop {
     }
     c.globalAlpha = 1;
     this.shootingStar(c, v, night);
+    if (camY < 11) return;
 
     // The moon comes down into view as you climb.
     const R = w * 0.085, x = w * 0.24, y = h * 0.29 - (23 - Math.min(26, camY)) * h * 0.034;
@@ -402,6 +491,7 @@ export class Backdrop {
     const { w, h } = v;
     if (shore > h) return;
     const deep = h * 0.17 + (v.up < 0 ? v.up * -0.07 : v.up * 0.16);
+    if (SCENE.dry) return this.plain(c, v, p, shore, deep);
     const g = c.createLinearGradient(0, shore, 0, shore + deep);
     g.addColorStop(0, p.water[0]);
     g.addColorStop(0.5, p.water[1]);
@@ -433,7 +523,7 @@ export class Backdrop {
     c.globalAlpha = 0.34;
     c.fill();
     c.globalAlpha = 1;
-    this.boat(c, v, p, shore, deep);
+    if (SCENE.range !== 'volcano') this.boat(c, v, p, shore, deep);
     // A path of light under the sun, or the moon once it is out: a bright heart that breaks up toward us.
     const sun = this.sunAt(v), set = clamp((sun.y - sun.R * 0.3 - shore) / (h * 0.08)), R = sun.R * (1 - set * 0.55);
     const at = set > 0.5 ? w * 0.24 : sun.x, strength = Math.abs(set - 0.5) * 2;
@@ -451,6 +541,98 @@ export class Backdrop {
     c.globalAlpha = 0.85 * strength;
     c.fill();
     c.globalAlpha = 1;
+  }
+
+  /** Open country where the lake would be. */
+  private plain(c: Ctx, v: View, p: Palette, shore: number, deep: number): void {
+    const { w, h } = v, near = mixColor(p.lawn[0], p.lawn[1], 0.35), g = c.createLinearGradient(0, shore, 0, shore + deep * 1.3);
+    g.addColorStop(0, mixColor(p.lawn[0], p.haze, 0.6));
+    g.addColorStop(1, near);
+    c.fillStyle = g;
+    c.fillRect(0, shore, w, h - shore + 1);
+    if (SCENE.ground === 'grid') { // lines running away to where they meet, and coming on
+      c.strokeStyle = p.lit[0];
+      c.lineWidth = w / 260;
+      c.beginPath();
+      for (let i = -16; i <= 16; i++) { c.moveTo(w / 2 + i * w * 0.05, shore); c.lineTo(w / 2 + i * w * 0.42, h); }
+      const go = (this.time * 0.25) % 1;
+      for (let i = 0; i < 14; i++) { const y = shore + (h - shore) * ((i + go) / 14) ** 2.2; c.moveTo(0, y); c.lineTo(w, y); }
+      c.globalAlpha = 0.75;
+      c.stroke();
+      c.globalAlpha = 1;
+      return;
+    }
+    const rows = SCENE.range === 'fields';
+    for (let i = 0; i < 7; i++) {
+      const t = (i + 0.4) / 7, y = shore + deep * 1.35 * t ** 1.4;
+      c.fillStyle = rows ? mixColor(i % 2 ? '#8a5ad8' : '#b48af0', p.haze, 0.45 * (1 - t)) : i % 2 ? mixColor(p.lawn[0], '#ffffff', 0.16) : mixColor(p.lawn[1], p.haze, 0.45);
+      c.globalAlpha = rows ? 0.9 : 0.5;
+      c.beginPath();
+      c.moveTo(0, y + h);
+      for (let k = 0; k <= 24; k++) c.lineTo((k / 24) * w, y + Math.sin(k * 0.5 + i * 2.1) * h * 0.005 * (0.5 + t * 1.6));
+      c.lineTo(w, y + h);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** A few fish going by together. */
+  private fish(c: Ctx, v: View): void {
+    const { w } = v;
+    for (let i = 0; i < 9; i++) {
+      const way = i % 3 ? 1 : -1, x = ((((this.time * 0.035 * way * (1 + (i % 4) * 0.2) + i * 0.29) % 1.3) + 1.3) % 1.3 - 0.15) * w, s = w * (0.018 + (i % 3) * 0.008);
+      const y = this.farY(v, 2.6 + i * 1.7, 0.4) + Math.sin(this.time * 0.8 + i) * s * 0.5, wag = Math.sin(this.time * 6 + i) * 0.35;
+      c.fillStyle = ['#ffb03a', '#ff6f8f', '#ffe15c', '#8af0e0'][i % 4];
+      c.beginPath();
+      c.ellipse(x, y, s, s * 0.5, 0, 0, 7);
+      c.moveTo(x - way * s * 0.8, y);
+      c.lineTo(x - way * s * 1.6, y - s * (0.5 + wag));
+      c.lineTo(x - way * s * 1.6, y + s * (0.5 - wag));
+      c.fill();
+      c.fillStyle = '#12203c';
+      c.beginPath();
+      c.arc(x + way * s * 0.55, y - s * 0.1, s * 0.1, 0, 7);
+      c.fill();
+    }
+  }
+
+  /** Other things to climb past where balloons would be out of place. */
+  private floaters(c: Ctx, v: View, p: Palette): void {
+    const { w, h } = v, many = SCENE.flying === 'lanterns' ? 9 : 4;
+    for (let i = 0; i < many; i++) {
+      const height = 6.5 + i * (SCENE.flying === 'lanterns' ? 1.9 : 4.4), r = w * (SCENE.flying === 'lanterns' ? 0.018 + 0.008 * (i % 3) : 0.05 + 0.018 * (i % 2));
+      const x = (((i * 0.37 + 0.14 + Math.sin(this.time * 0.08 + i) * 0.05) % 0.84) + 0.08) * w, y = this.farY(v, height, 0.5) + Math.sin(this.time * 0.6 + i * 2) * r * 0.25;
+      if (y < -r * 3 || y > h + r * 3) continue;
+      const fade = clamp((y / h - 0.14) / 0.06);
+      if (!fade) continue;
+      c.save();
+      c.globalAlpha = fade;
+      c.translate(x, y);
+      if (SCENE.flying === 'donuts') {
+        c.rotate(Math.sin(this.time * 0.3 + i) * 0.3);
+        for (const [q, k, dy] of [['#d99a5a', 1, 0.08], [['#ff8fbc', '#8a5038', '#8ae0d0', '#ffe08a'][i % 4], 0.92, 0]] as const) { c.strokeStyle = mixColor(q, p.haze, 0.1); c.lineWidth = r * 0.72 * k; c.beginPath(); c.ellipse(0, dy * r, r * 0.72, r * 0.6, 0, 0, 7); c.stroke(); }
+        for (let k = 0; k < 12; k++) { const a = k * 0.55; c.fillStyle = ['#ffffff', '#ffe15c', '#5fd0c0', '#a06bff'][k % 4]; c.save(); c.translate(Math.cos(a) * r * (0.62 + 0.2 * (k % 2)), Math.sin(a) * r * 0.62); c.rotate(k * 1.3); c.fillRect(-r * 0.1, -r * 0.03, r * 0.2, r * 0.06); c.restore(); }
+      } else if (SCENE.flying === 'saucers') {
+        c.rotate(Math.sin(this.time * 0.8 + i) * 0.12);
+        c.fillStyle = '#9af0ff'; c.beginPath(); c.ellipse(0, -r * 0.18, r * 0.46, r * 0.48, 0, Math.PI, 0); c.fill();
+        c.fillStyle = '#6a7098'; c.beginPath(); c.ellipse(0, r * 0.05, r * 1.1, r * 0.3, 0, 0, 7); c.fill();
+        c.fillStyle = '#c8d0ea'; c.beginPath(); c.ellipse(0, -r * 0.03, r * 1.1, r * 0.24, 0, 0, 7); c.fill();
+        for (let k = -2; k <= 2; k++) { c.fillStyle = (Math.floor(this.time * 3) + k) % 2 ? '#ffd34f' : '#ff6f9f'; c.beginPath(); c.arc(k * r * 0.38, r * (0.08 - Math.abs(k) * 0.02), r * 0.075, 0, 7); c.fill(); }
+      } else if (SCENE.flying === 'jellies') {
+        const beat = 1 + 0.12 * Math.sin(this.time * 2 + i * 2), q = ['#ff9fd0', '#c0a0ff', '#ffd0a0', '#a0f0e8'][i % 4];
+        c.strokeStyle = q; c.lineWidth = r * 0.07; c.lineCap = 'round'; c.globalAlpha = fade * 0.7;
+        c.beginPath(); for (let k = -2; k <= 2; k++) { c.moveTo(k * r * 0.28, 0); c.bezierCurveTo(k * r * 0.3 + Math.sin(this.time * 2 + k) * r * 0.2, r * 0.6, k * r * 0.2 - Math.sin(this.time * 2 + k) * r * 0.2, r * 1, k * r * 0.26, r * 1.5); } c.stroke();
+        c.globalAlpha = fade * 0.86; c.fillStyle = q; c.beginPath(); c.ellipse(0, 0, r * 0.8 * beat, r * 0.78 / beat, 0, Math.PI, 0); c.quadraticCurveTo(r * 0.4, r * 0.22, 0, r * 0.06); c.quadraticCurveTo(-r * 0.4, r * 0.22, -r * 0.8 * beat, 0); c.fill();
+        c.fillStyle = '#ffffff66'; c.beginPath(); c.ellipse(r * 0.28, -r * 0.4, r * 0.16, r * 0.22, 0.5, 0, 7); c.fill();
+      } else { // paper lanterns
+        const tall = r * 1.3;
+        c.rotate(Math.sin(this.time * 0.7 + i) * 0.1);
+        c.fillStyle = '#ffb04a40'; c.beginPath(); c.arc(0, 0, r * 2.2, 0, 7); c.fill();
+        c.fillStyle = '#ff8f3a'; c.beginPath(); c.moveTo(-r * 0.6, tall * 0.7); c.quadraticCurveTo(-r * 1.15, -tall * 0.5, -r * 0.6, -tall * 0.8); c.lineTo(r * 0.6, -tall * 0.8); c.quadraticCurveTo(r * 1.15, -tall * 0.5, r * 0.6, tall * 0.7); c.fill();
+        c.fillStyle = '#ffdf8a'; c.beginPath(); c.ellipse(0, tall * 0.2, r * 0.5, tall * 0.5, 0, 0, 7); c.fill();
+      }
+      c.restore();
+    }
   }
 
   /** One small sail going slowly across. */
@@ -633,17 +815,19 @@ export class Backdrop {
   private paintBank(c: Ctx, w: number, h: number, p: Palette): void {
     const base = h * 0.24;
     for (const row of [0, 1]) {
-      const dark = row ? p.bank[0] : mixColor(p.bank[0], p.haze, 0.22), lit = row ? p.bank[1] : mixColor(p.bank[1], p.haze, 0.2);
+      const dark = row ? p.bank[0] : mixColor(p.bank[0], p.haze, 0.22);
       const y = base - (1 - row) * h * 0.012;
       for (const t of this.bank) {
         if (t.row !== row) continue;
-        const s = t.s * h * 1.15, tree = this.trees[t.kind];
+        const short = SCENE.trees.includes('rock') && SCENE.trees[t.kind % SCENE.trees.length] === 'rock' ? 0.55 : 1;
+        const s = t.s * h * 1.15 * short, tree = this.tree(t.kind);
         c.save();
         c.translate(t.x * w, y + h * 0.012);
         c.scale(t.x < SUN ? s : -s, s);
-        c.fillStyle = dark;
+        if (tree.trunk) { c.fillStyle = SCENE.trees[0] === 'lolly' ? '#fff6ee' : dark; c.fill(tree.trunk); }
+        c.fillStyle = row ? p.leaf[0] : mixColor(p.leaf[0], p.haze, 0.22);
         c.fill(tree.body);
-        c.fillStyle = lit;
+        c.fillStyle = SCENE.trees[t.kind % SCENE.trees.length] === 'lamp' ? '#ffe9a8' : row ? p.leaf[1] : mixColor(p.leaf[1], p.haze, 0.2);
         c.fill(tree.lit);
         c.restore();
       }

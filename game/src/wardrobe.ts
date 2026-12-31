@@ -1,13 +1,45 @@
 import { el } from './dom';
-import { BEDS, clothesOf, owns, PARTS, SETS, surprise, wear, type Fit, type Look, type Part } from './looks';
+import { BEDS, dress, lay, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, type Gift, type Look, type Part, type World } from './looks';
+import { Backdrop } from './render/backdrop';
+import { glyph } from './render/brush';
 import { Figure } from './render/figure';
-import { BED } from './render/palette';
+import { laneArt, matArt, padArt } from './render/mats';
+import { BED, mixColor, RIBBON, TRACK } from './render/palette';
+import { goTo, SCENE } from './render/scenery';
 import { store, type Save } from './save';
 import { placeJoints, POSES, shapeOf } from './sim/body';
 
 type Ctx = CanvasRenderingContext2D;
 const ROOM = 6; // looks that can be kept
-const TABS = ['Fits', ...PARTS.map((p) => p.title), 'Trampoline'];
+const TABS = ['Fits', ...PARTS.map((p) => p.title)];
+
+/** Pictures are drawn a couple at a time, so a long page of them opens at once. */
+const waiting: [HTMLCanvasElement, (c: HTMLCanvasElement) => void][] = [];
+function soon(canvas: HTMLCanvasElement, paint: (c: HTMLCanvasElement) => void): void {
+  if (waiting.push([canvas, paint]) === 1) requestAnimationFrame(next);
+}
+function next(): void {
+  const end = performance.now() + 7;
+  do {
+    const [canvas, paint] = waiting.shift()!;
+    if (canvas.isConnected) paint(canvas);
+  } while (waiting.length && performance.now() < end);
+  if (waiting.length) requestAnimationFrame(next);
+}
+
+/** One thing to choose. What isn't unlocked yet can be picked as the next to go for. */
+function card(save: Save, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void, fresh = l.gift): Node {
+  const canvas = el('canvas', {}), got = owns(l, save), next = !got && !!l.gift && save.want === l.gift;
+  const b = el('button', { disabled: !got && !l.gift, className: got ? (fresh && save.unseen.includes(fresh) ? 'fresh' : '') : `shut${next ? ' next' : ''}`, onclick: () => {
+    if (got) return choose();
+    save.want = next ? '' : l.gift!;
+    store(save);
+    again();
+  } }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : [el('span', { textContent: l.need ?? (next ? 'Next unlock' : 'Locked') })]));
+  b.setAttribute('aria-pressed', String(on));
+  soon(canvas, paint);
+  return b;
+}
 
 /** The character maker: a jumper to turn round at the top, and below it one part at a time. */
 export class Wardrobe {
@@ -15,7 +47,7 @@ export class Wardrobe {
   private body = el('div', { className: 'parts' });
   private chips = el('div', { className: 'chips' });
 
-  constructor(private save: Save) {}
+  constructor(private save: Save, private changed: () => void) {}
 
   build(): Node[] {
     const canvas = el('canvas', {});
@@ -34,7 +66,7 @@ export class Wardrobe {
   private put(change: Partial<Fit>): void {
     Object.assign(this.save.fit, change);
     store(this.save);
-    wear(this.save.fit, this.save.bed);
+    this.changed();
     this.show();
   }
 
@@ -46,7 +78,7 @@ export class Wardrobe {
     }
     const part = PARTS.find((p) => p.title === this.tab);
     const had = this.body.contains(document.activeElement) ? [...this.body.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
-    this.body.replaceChildren(...(part ? this.part(part) : this.tab === 'Fits' ? this.fits() : this.beds()));
+    this.body.replaceChildren(...(part ? this.part(part) : this.fits()));
     if (had >= 0) this.body.querySelectorAll('button')[had]?.focus({ preventScroll: true });
   }
 
@@ -54,7 +86,7 @@ export class Wardrobe {
     const { fit } = this.save, out: Node[] = [], key = part.style;
     if (key) {
       const grid = el('div', { className: 'looks' });
-      for (const o of part.options) grid.append(this.card(o, fit[key] === o.id, () => this.put({ [key]: o.id }), (c) => portrait(c, { ...fit, [key]: o.id } as Fit, this.save, part.view)));
+      for (const o of part.options) if (o.id !== 'bare' || fit.shape === 'broad' || key !== 'top') grid.append(this.card(o, fit[key] === o.id, () => this.put({ [key]: o.id }), (c) => portrait(c, { ...fit, [key]: o.id } as Fit, this.save, part.view)));
       out.push(grid);
     }
     for (const { key: color, name, from } of part.colors) {
@@ -87,28 +119,67 @@ export class Wardrobe {
       keep.onclick = () => { closet.push({ ...fit }); this.put({}); };
     }
     const sets = el('div', { className: 'looks' });
-    for (const s of SETS) sets.append(this.card(s, same(clothesOf(fit), s.clothes), () => this.put(s.clothes), (c) => portrait(c, { ...fit, ...s.clothes }, save, 'body')));
-    return [...(closet.length ? [el('h3', { textContent: 'Yours' }), mine] : []), keep, el('h3', { textContent: 'Outfits to start from' }), sets];
-  }
-
-  private beds(): Node[] {
-    const { save } = this, grid = el('div', { className: 'looks' });
-    for (const b of BEDS) {
-      grid.append(this.card(b, save.bed === b.id, () => { save.bed = b.id; this.put({}); }, (c) => {
-        wear(save.fit, b.id);
-        drawBed(c);
-        wear(save.fit, save.bed);
-      }));
-    }
-    return [grid];
+    const wearing = (s: Clothes) => Object.entries(s).every(([k, v]) => fit[k as keyof Fit] === v);
+    for (const s of [...SETS].sort((a, b) => +owns(b, save) - +owns(a, save))) sets.append(this.card(s, wearing(s.clothes), () => this.put(whole(fit, s.clothes)), (c) => portrait(c, { ...fit, ...s.clothes }, save, 'body')));
+    return [...(closet.length ? [el('h3', { textContent: 'Yours' }), mine] : []), keep, el('h3', { textContent: 'Outfits' }), sets];
   }
 
   private card(l: Look, on: boolean, choose: () => void, paint: (c: HTMLCanvasElement) => void): Node {
-    const canvas = el('canvas', {}), got = owns(l, this.save);
-    const b = el('button', { disabled: !got, onclick: choose }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : [el('span', { textContent: l.need! })]));
-    b.setAttribute('aria-pressed', String(on));
-    requestAnimationFrame(() => { if (canvas.isConnected) paint(canvas); });
-    return b;
+    return card(this.save, l, on, choose, () => this.show(), paint);
+  }
+}
+
+/** A costume leaves the face alone, unless what is on it came with the last costume. */
+function whole(fit: Fit, clothes: Partial<Fit>): Partial<Fit> {
+  const costume = SETS.some((s) => s.clothes.face === fit.face && s.clothes.hat === fit.hat && s.clothes.top === fit.top);
+  return { ...(costume && { face: 'none' }), ...clothes };
+}
+/** Straight on, or straight there. */
+export function putOn(save: Save, g: Gift): void {
+  Object.assign(save.fit, g.key.startsWith('set:') ? whole(save.fit, g.change) : g.change);
+  Object.assign(save, g.world);
+}
+
+/** Where to play, on what, and what follows the feet. */
+export class Places {
+  private body = el('div', { className: 'parts' });
+  constructor(private save: Save, private changed: () => void) {}
+
+  build(): Node[] {
+    this.show();
+    return [this.body];
+  }
+
+  private show(): void {
+    const { save } = this;
+    const at = this.body.contains(document.activeElement) ? [...this.body.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
+    const grid = (title: string, key: keyof World, list: Look[], paint: (id: string, c: HTMLCanvasElement) => void) => {
+      const box = el('div', { className: 'looks' });
+      for (const l of list) box.append(card(save, l, save[key] === l.id, () => { save[key] = l.id; store(save); this.changed(); this.show(); }, () => this.show(), (c) => paint(l.id, c)));
+      return [el('h3', { textContent: title }), box];
+    };
+    this.body.replaceChildren(
+      ...grid('Place', 'scene', SCENES, drawScene),
+      ...grid('Trampoline', 'bed', BEDS, (id, c) => { lay({ ...save, bed: id }); drawBed(c); lay(save); }),
+      ...grid('Tumble track', 'track', TRACKS, (id, c) => { lay({ ...save, track: id }); drawLane(c); lay(save); }),
+      ...grid('Trail', 'trail', TRAILS, drawTrail),
+    );
+    if (at >= 0) this.body.querySelectorAll('button')[at]?.focus({ preventScroll: true });
+  }
+}
+
+/** What a gift looks like, whatever it is. */
+export function giftPicture(canvas: HTMLCanvasElement, g: Gift, save: Save): void {
+  const { scene, bed, track, trail } = g.world;
+  if (scene) drawScene(scene, canvas);
+  else if (trail) drawTrail(trail, canvas);
+  else if (bed || track) {
+    lay({ ...save, ...g.world });
+    if (bed) drawBed(canvas); else drawLane(canvas);
+    lay(save);
+  } else {
+    const key = Object.keys(g.change), part = key.length === 1 ? PARTS.find((p) => p.style === key[0]) : undefined;
+    portrait(canvas, { ...save.fit, ...g.change }, save, part?.view ?? 'body');
   }
 }
 
@@ -131,9 +202,9 @@ function portrait(canvas: HTMLCanvasElement, fit: Fit, worn: Save, view: Part['v
   const x = view === 'head' ? j.head.x : 0;
   c.translate(w / 2 - x * s, h / 2 + mid * s);
   c.scale(s, -s);
-  wear(fit, worn.bed);
+  dress(fit);
   new Figure().draw(c, j, twist, 0);
-  wear(worn.fit, worn.bed);
+  dress(worn.fit);
 }
 
 /** The jumper, live: breathing, turned by a drag, and flipping when tapped. */
@@ -211,6 +282,13 @@ function drawBed(canvas: HTMLCanvasElement): void {
   }
   quad(BED.padFar, [x + in_, back, X - in_, back, X, y, x, y]);
   quad(BED.mat, [x + in_ + w * 0.05, back + h * 0.05, X - in_ - w * 0.05, back + h * 0.05, X - w * 0.075, y - h * 0.05, x + w * 0.075, y - h * 0.05]);
+  const L = x + in_ + w * 0.05, R = X - in_ - w * 0.05, l = x + w * 0.075, r = X - w * 0.075, T = back + h * 0.05, B = y - h * 0.05;
+  for (const { color, at } of matArt(BED.art) ?? []) {
+    c.fillStyle = color;
+    c.beginPath();
+    for (const [u, v] of at) { const t = (1 - v) / 2, a = L + (l - L) * t, b = R + (r - R) * t; c.lineTo(a + ((b - a) * (u + 1)) / 2, T + (B - T) * t); }
+    c.fill();
+  }
   c.strokeStyle = BED.mark;
   c.lineWidth = h * 0.018;
   c.beginPath();
@@ -223,8 +301,66 @@ function drawBed(canvas: HTMLCanvasElement): void {
   c.beginPath();
   c.roundRect(x - w * 0.02, y - h * 0.06, X - x + w * 0.04, h * 0.12, h * 0.06);
   c.fill();
+  padArt(c, BED.padArt, BED.padInk, x, X, y, h * 0.1, w * 0.07);
   c.fillStyle = BED.light;
   c.fillRect(x + w * 0.02, y - h * 0.012, X - x - w * 0.04, h * 0.024);
   c.fillStyle = BED.now;
   c.fillRect(w * 0.46, y - h * 0.025, w * 0.08, h * 0.05);
+}
+
+/** A length of the tumble track. */
+function drawLane(canvas: HTMLCanvasElement): void {
+  const [c, w, h] = fitTo(canvas), k = h / 1.5;
+  c.beginPath();
+  c.roundRect(w * 0.04, h * 0.18, w * 0.92, h * 0.64, h * 0.06);
+  c.clip();
+  c.translate(0, h * 0.54);
+  c.scale(k, -k);
+  const W = w / k, lo = -0.22, hi = 0.52;
+  c.fillStyle = TRACK.carpet;
+  c.fillRect(0, lo, W, hi - lo);
+  laneArt(c, TRACK.art, TRACK.ink, 4.8, lo, hi);
+  c.fillStyle = TRACK.mark;
+  c.fillRect(0, lo, W, 0.022);
+  c.fillStyle = TRACK.pad;
+  c.fillRect(0, lo - 0.24, W, 0.24);
+  padArt(c, TRACK.padArt, TRACK.padInk, 0, W, lo - 0.12, 0.2, 0.24);
+  c.fillStyle = mixColor(TRACK.pad, '#fff6e0', 0.42);
+  c.fillRect(0, lo - 0.03, W, 0.03);
+}
+
+let painter: Backdrop | null = null;
+function drawScene(id: string, canvas: HTMLCanvasElement): void {
+  const [c, w, h] = fitTo(canvas), was = SCENE.id;
+  goTo(id);
+  c.beginPath();
+  c.roundRect(0, 0, w, h, 9);
+  c.clip();
+  (painter ??= new Backdrop()).thumb(c, w, h);
+  goTo(was);
+}
+
+const DOTS: Record<string, [string, string[]]> = {
+  stars: ['star', ['#ffe15c', '#fff6cf', '#ffb93a']], hearts: ['heart', ['#ff5d8a', '#ff9fc0']], petals: ['leaf', ['#ffc4d8', '#ff9fc0']], leaves: ['leaf', ['#e2571f', '#ffb52e', '#c43a2a']],
+  bubbles: ['ring', ['#dffaff', '#a8ecff']], snow: ['dot', ['#ffffff']], bolts: ['bolt', ['#fff27a', '#8ae8ff']], confetti: ['dot', ['#ff5d7a', '#ffd34f', '#4fcf9f', '#3f9bff']],
+  fire: ['dot', ['#ff4a1f', '#ff9a2e', '#ffe98a']], comet: ['dot', ['#3f6bff', '#7ac8ff', '#ffffff']],
+};
+/** A trail along the arc of a jump. */
+function drawTrail(id: string, canvas: HTMLCanvasElement): void {
+  const [c, w, h] = fitTo(canvas), at = (t: number, off = 0): [number, number] => [w * (0.12 + 0.76 * t), h * (0.82 - 2.5 * t * (1.22 - t) * 0.72) + off];
+  const line = (color: string, off: number, wide: number) => {
+    for (let i = 0; i < 20; i++) { c.strokeStyle = color; c.globalAlpha = 0.25 + 0.7 * (i / 20); c.lineWidth = wide * (0.25 + 0.75 * (i / 20)); c.beginPath(); c.moveTo(...at(i / 20, off)); c.lineTo(...at((i + 1.1) / 20, off)); c.stroke(); }
+  };
+  c.lineCap = 'round';
+  if (id === 'ribbon') line(RIBBON[0], 0, h * 0.09);
+  else if (id === 'rainbow') ['#ff5d5d', '#ffa24a', '#ffe15c', '#5ecf7a', '#4a9bff', '#a56bff'].forEach((q, i) => line(q, (i - 2.5) * h * 0.05, h * 0.055));
+  else if (id === 'neon') ['#ff3fc8', '#3ff0ff'].forEach((q, i) => line(q, (i - 0.5) * h * 0.14, h * 0.045));
+  const dots = DOTS[id];
+  if (dots) for (let i = 0; i < 13; i++) {
+    const [shape, colors] = dots, t = i / 12, [x, y] = at(t, id === 'fire' || id === 'comet' ? 0 : Math.sin(i * 2.4) * h * 0.06), s = h * (id === 'snow' || id === 'confetti' ? 0.045 : 0.08) * (0.4 + 0.75 * t);
+    c.globalAlpha = 0.35 + 0.65 * t;
+    c.fillStyle = c.strokeStyle = colors[i % colors.length];
+    if (shape === 'ring') { c.lineWidth = s * 0.25; c.beginPath(); c.arc(x, y, s, 0, 7); c.stroke(); } else glyph(c, shape, x, y, s, shape === 'leaf' ? i : 0);
+  }
+  c.globalAlpha = 1;
 }

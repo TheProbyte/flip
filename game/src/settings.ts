@@ -20,7 +20,7 @@ const SWITCHES: [keyof Save & ('cliff' | 'floor' | 'sound' | 'music' | 'vibratio
   ['glow', 'Landing glow'],
   ['guides', 'Name moves until I know them'],
   ['replays', 'Replay button'],
-  ['showLine', 'Daily line on screen'],
+  ['showLine', 'Combos on screen'],
   ['calm', 'Steady camera'],
   ['smooth', '120 frames a second (warmer phone)'],
 ];

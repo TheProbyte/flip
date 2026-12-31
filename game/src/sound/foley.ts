@@ -1,4 +1,5 @@
 import type { Trampoline } from '../sim/trampoline';
+import { SCENE } from '../render/scenery';
 import type { Held, Mixer } from './mixer';
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -10,6 +11,7 @@ export class Foley {
   private wind: Held;
   private under: Held;
   private places: Record<'meadow' | 'dusk' | 'sea', Held>;
+  private rounds = 0; // times round since the feet left, over and across. Each is heard less than the last
   private bird = 3; // s until the next one sings
 
   constructor(private mix: Mixer) {
@@ -39,25 +41,29 @@ export class Foley {
       return;
     }
     const spin = Math.abs(angle - was.angle) / dt, turn = Math.abs(twist - was.twist) / dt, air = phase === 'air';
-    const rush = clamp(speed / (sim.diving ? 20 : 15)), blow = air ? clamp(rush ** 1.6 * (sim.diving ? 1 : 0.6) + spin * 0.018) : rush * 0.15;
-    this.wind.level(blow * 0.42, 0.09);
-    this.wind.tone!.frequency.setTargetAtTime((240 + 620 * rush + 30 * spin) * slow, mix.now, 0.1);
+    const rush = clamp(speed / (sim.diving ? 20 : 15)), blow = air ? clamp(rush ** 1.6 * (sim.diving ? 1 : 0.6) + spin * 0.007) : rush * 0.15;
+    this.wind.level(blow * 0.3, 0.14);
+    this.wind.tone!.frequency.setTargetAtTime((240 + 560 * rush + 10 * spin) * slow, mix.now, 0.1);
 
-    if (air) {
-      // Once every time round the air goes past: closer the faster it is.
+    if (!air) this.rounds = 0;
+    else {
+      // Once every time round the air goes past. Only the first is really heard: a long spin settles into the wind.
+      const less = 0.6 ** this.rounds;
       const round = (at: number) => Math.floor(at / (2 * Math.PI) + 0.4), rolls = round(angle), turns = round(twist);
       if (rolls !== round(was.angle) && spin > 2) {
         const v = clamp(spin / 13);
-        mix.play('swish', { gain: 0.3 + 0.9 * v, rate: (0.78 + 0.4 * v) * slow, pan: pan + (rolls % 2 ? 0.25 : -0.25), wet: 0.12 });
+        mix.play('swish', { gain: (0.2 + 0.45 * v) * less, rate: (0.72 + 0.24 * v) * slow, pan: pan + (rolls % 2 ? 0.25 : -0.25), wet: 0.12 });
+        this.rounds++;
       }
       if (turns !== round(was.twist) && turn > 2.5) {
         const v = clamp(turn / 26);
-        mix.play('twist', { gain: 0.3 + 0.7 * v, rate: (0.82 + 0.35 * v) * slow, pan: pan + (turns % 2 ? 0.3 : -0.3), wet: 0.12 });
+        mix.play('twist', { gain: (0.18 + 0.32 * v) * less, rate: (0.76 + 0.2 * v) * slow, pan: pan + (turns % 2 ? 0.3 : -0.3), wet: 0.12 });
+        this.rounds++;
       }
-      if (folded !== was.folded) mix.play(folded ? 'fold' : 'open', { gain: folded ? 0.75 : 0.55 + 0.05 * Math.min(10, spin), rate: (0.92 + 0.02 * Math.min(12, spin)) * slow, pan, wet: 0.14 });
+      if (folded !== was.folded) mix.play(folded ? 'fold' : 'open', { gain: folded ? 0.5 : 0.4 + 0.02 * Math.min(10, spin), rate: (0.9 + 0.01 * Math.min(12, spin)) * slow, pan, wet: 0.14 });
     }
     if (sim.hard && phase !== 'air') for (const bit of [1, 2]) {
-      if (feet & bit && !(was.feet & bit)) mix.play('step', { gain: 0.6 + 0.1 * Math.abs(sim.vx), rate: (0.94 + Math.random() * 0.12) * slow, pan: bit > 1 ? 0.14 : -0.14, wet: 0.08 });
+      if (feet & bit && !(was.feet & bit)) mix.play('step', { gain: 0.4 + 0.07 * Math.abs(sim.vx), rate: (0.94 + Math.random() * 0.12) * slow, pan: bit > 1 ? 0.14 : -0.14, wet: 0.08 });
     }
   }
   private sunk = false;
@@ -73,13 +79,13 @@ export class Foley {
   /** `up` is m above the ground. The day gets later the higher it is seen from. `flow` is 0..1: the better it goes, the more the birds join in. */
   around(place: Place, up: number, dt: number, flow: number): void {
     const { meadow, dusk, sea } = this.places, at = (lo: number, hi: number) => clamp((up - lo) / (hi - lo));
-    const low = 1 - at(3, 10), shore = place === 'cliff';
-    meadow.level(shore ? 0.3 * low : 0.5 + 0.5 * low, 0.6);
+    const low = 1 - at(3, 10), { sound } = SCENE, shore = place === 'cliff' || sound === 'sea', day = sound === 'meadow';
+    meadow.level(shore ? (day ? 0.3 : 0.12) * low : day ? 0.5 + 0.5 * low : sound === 'wind' ? 0.45 : 0.15, 0.6);
     sea.level(shore ? 0.5 + 0.5 * low : 0, 0.9);
-    dusk.level(shore ? 0 : at(4, 9), 0.7);
+    dusk.level(shore ? 0 : sound === 'night' ? 1 : day ? at(4, 9) : 0, 0.7);
     if ((this.bird -= dt * (0.7 + 1.1 * flow)) > 0) return;
     this.bird = 5 + Math.random() * 7;
-    if (low > 0.25) this.sing((shore ? 0.5 : 0.8) * low * (0.6 + 0.4 * Math.random()));
+    if (low > 0.25 && day) this.sing((shore ? 0.5 : 0.8) * low * (0.6 + 0.4 * Math.random()));
   }
   sing(gain: number, after = 0): void {
     this.mix.play('bird', { gain, after, rate: 0.95 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, wet: 0.3, bus: 'far' });

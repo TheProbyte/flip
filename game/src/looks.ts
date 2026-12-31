@@ -1,5 +1,6 @@
 import type { HairStyle } from './render/hair';
-import { BED, BODY, mixColor, RIBBON } from './render/palette';
+import { BED, BODY, mixColor, RIBBON, TRACK, TRAIL } from './render/palette';
+import { goTo, SCENE } from './render/scenery';
 import type { Save } from './save';
 import { ENTRIES } from './sim/book';
 
@@ -11,34 +12,40 @@ export interface Fit {
   beard: typeof BODY.beard;
   hair: HairStyle;
   hairColor: string;
-  face: typeof BODY.face;
-  hat: typeof BODY.hatStyle;
+  face: string;
+  hat: string;
   hatColor: string;
-  top: typeof BODY.top;
+  top: string;
   front: string;
   back: string;
-  legs: typeof BODY.bottoms;
+  print: string;
+  legs: string;
   legsColor: string;
-  feet: typeof BODY.feet;
+  legsPrint: string;
+  feet: string;
   feetColor: string;
-  hands: typeof BODY.hands;
+  hands: string;
+  extra: string;
+  extraColor: string;
   trim: string;
 }
 
 const found = (s: Save) => ENTRIES.filter((e) => s.tricks[e.name]).length;
 const landed = (...names: string[]) => (s: Save) => names.every((n) => s.tricks[n] > 0);
 
-/** Something earned only by playing. */
+/** Something to wear or play on. Free, or earned by one feat, or a gift: unlocked by landing combos, for `cost` points. */
 export interface Look {
   id: string;
   name: string;
   need?: string;
   got?: (s: Save) => boolean;
+  gift?: string; // its name in the save
+  cost?: number;
 }
-export const owns = (l: Look, s: Save): boolean => !l.got || l.got(s);
+export type Kind = 'fit' | 'scene' | 'bed' | 'track' | 'trail' | 'set' | 'cloth';
 
-type StyleKey = 'build' | 'shape' | 'beard' | 'hair' | 'face' | 'hat' | 'top' | 'legs' | 'feet' | 'hands';
-type ColorKey = 'skin' | 'hairColor' | 'hatColor' | 'front' | 'back' | 'legsColor' | 'feetColor' | 'trim';
+type StyleKey = 'build' | 'shape' | 'beard' | 'hair' | 'face' | 'hat' | 'top' | 'print' | 'legs' | 'legsPrint' | 'feet' | 'hands' | 'extra';
+type ColorKey = 'skin' | 'hairColor' | 'hatColor' | 'front' | 'back' | 'legsColor' | 'feetColor' | 'extraColor' | 'trim';
 export interface Part {
   title: string;
   style?: StyleKey;
@@ -51,10 +58,22 @@ const SKINS = [
   '#ffe4d1', '#ffd3b5', '#f6c19c', '#f0a77c', '#de9468', '#c67f52', '#a9683f',
   '#f3cfa4', '#e0b07c', '#c08a58', '#93532f', '#784327', '#5b3220', '#432519',
 ];
-const HAIRS = ['#12202f', '#2f1c16', '#5a3420', '#8a5230', '#c98b45', '#f0cf86', '#e9e6f2', '#b5442c', '#ff8fb8', '#8f6bff', '#3aa6d8', '#4fcf9f', '#6b6f80', '#7a1f3d'];
+const HAIRS = ['#12202f', '#2f1c16', '#5a3420', '#8a5230', '#c98b45', '#f0cf86', '#e9e6f2', '#b5442c', '#ff8fb8', '#8f6bff', '#3aa6d8', '#4fcf9f', '#6b6f80', '#7a1f3d', '#e23b3b', '#ff9a3c', '#c8f05a', '#ffffff'];
 const CLOTHES = [
   '#fff3d6', '#ffffff', '#b9bfcc', '#5d6478', '#262a3a', '#ffc55c', '#ff8a4c', '#ff5d4d', '#c4263c', '#ff8fb4',
   '#b06bff', '#6a45bd', '#3f7bff', '#1d4f63', '#38b6c9', '#4fcf9f', '#2f8a4f', '#b8d65c', '#8a5a38', '#4a2f5c', '#a9d8f5',
+  '#ffe15c', '#9ff0c0', '#ff3fa4', '#d8c4ff', '#7a1f3d', '#3a2a22', '#c8a06a',
+];
+
+/** `frog Frog hood, bear Bear hood`: things unlocked by combos. */
+const gifts = (kind: string, cost: number, list: string): Look[] => list.split(', ').map((q) => {
+  const [id, ...name] = q.split(' ');
+  return { id, name: name.join(' '), gift: `${kind}:${id}`, cost };
+});
+const free = (list: string): Look[] => list.split(', ').map((q) => { const [id, ...name] = q.split(' '); return { id, name: name.join(' ') }; });
+const PRINTS: Look[] = [
+  ...free('plain Plain, stripes Stripes, hoops Hoops, dots Dots'),
+  ...gifts('print', 2, 'checker Checks, stars Stars, hearts Hearts, flowers Flowers, camo Camo, plaid Plaid, leopard Leopard, cherries Cherries, smileys Smileys, flames Flames, tiedye Tie-dye, cow Cow, gingham Gingham, bananas Bananas, bolts Lightning, tiger Tiger, galaxy Galaxy, clouds Clouds, argyle Argyle, pins Pinstripes, confetti Confetti, rainbow Rainbow'),
 ];
 
 export const PARTS: Part[] = [
@@ -76,44 +95,62 @@ export const PARTS: Part[] = [
     { id: 'none', name: 'None' }, { id: 'stubble', name: 'Stubble' }, { id: 'tache', name: 'Moustache' }, { id: 'full', name: 'Beard' },
   ] },
   { title: 'Face', style: 'face', view: 'head', colors: [], options: [
-    { id: 'none', name: 'Plain' }, { id: 'freckles', name: 'Freckles' }, { id: 'glasses', name: 'Glasses' },
+    ...free('none Plain, freckles Freckles, glasses Glasses, plaster Plaster'),
     { id: 'shades', name: 'Shades', need: 'Land a Coca-Cola', got: landed('Coca-Cola') },
+    ...gifts('face', 2, 'heartglasses Heart glasses, clown Clown nose, whiskers Whiskers, round Round shades, cheeks Heart cheeks, goggles Ski goggles, hero Hero mask, stars Star freckles, patch Eyepatch, starglasses Star glasses, stripes War paint'),
   ] },
   { title: 'Headwear', style: 'hat', view: 'head', colors: [{ key: 'hatColor', name: 'Headwear colour', from: CLOTHES }], options: [
-    { id: 'none', name: 'None' }, { id: 'band', name: 'Headband' }, { id: 'cap', name: 'Cap' }, { id: 'back', name: 'Cap, turned' }, { id: 'beanie', name: 'Beanie' },
+    ...free('none None, band Headband, cap Cap, back Cap turned, beanie Beanie, bucket Bucket hat'),
     { id: 'phones', name: 'Headphones', need: 'Land 8 different tricks', got: (s) => found(s) >= 8 },
     { id: 'ninja', name: 'Tied band', need: 'Jump 10 m high', got: (s) => s.best >= 10 },
-    { id: 'ears', name: 'Cat ears', need: 'Land 3 daily lines', got: (s) => s.lines >= 3 },
     { id: 'crown', name: 'Crown', need: 'Land a Frydolph', got: landed('Frydolph') },
+    ...gifts('hat', 2, 'ears Cat ears, party Party hat, frog Frog hood, bow Big bow, duck Rubber duck, cowboy Cowboy hat, bear Bear hood, sprout Sprout, horns Little horns, cone Traffic cone, straw Straw hat, shark Shark hood, flowers Flower crown, chef Chef hat, bunny Bunny ears, egg Fried egg, propeller Propeller cap, dino Dino hood, beret Beret, wizard Wizard hat, pineapple Pineapple, cathood Cat hood, halo Halo, burger Burger, viking Viking helmet, bunnyhood Bunny hood, mushroom Mushroom, tophat Top hat, chick Chick hood, feelers Feelers, melon Melon, sombrero Sombrero, cowhood Cow hood, santa Santa hat, unicorn Unicorn hood, grad Graduation cap, astronaut Space helmet'),
   ] },
   { title: 'Top', style: 'top', view: 'top', colors: [{ key: 'front', name: 'Front', from: CLOTHES }, { key: 'back', name: 'Back and sleeves', from: CLOTHES }], options: [
-    { id: 'tank', name: 'Tank' }, { id: 'tee', name: 'T-shirt' }, { id: 'long', name: 'Long sleeves' }, { id: 'hoodie', name: 'Hoodie' },
+    ...free('tank Tank, tee T-shirt, long Long sleeves, hoodie Hoodie, crop Crop top, sport Sports top, bare Shirt off'),
     { id: 'gi', name: 'Gi', need: 'Land a kaboom and a cody', got: landed('Kaboom', 'Cody') },
+    ...gifts('top', 2, 'jersey Jersey, shirt Open shirt, overalls Dungarees, varsity Varsity jacket, vest Vest, puffer Puffer jacket, sweater Jumper, leo Leotard, suit Suit, onesie Onesie'),
   ] },
+  { title: 'Pattern', style: 'print', view: 'top', colors: [{ key: 'trim', name: 'Pattern colour', from: CLOTHES }], options: PRINTS },
   { title: 'Bottoms', style: 'legs', view: 'legs', colors: [{ key: 'legsColor', name: 'Bottoms colour', from: CLOTHES }], options: [
-    { id: 'shorts', name: 'Shorts' }, { id: 'joggers', name: 'Joggers' }, { id: 'loose', name: 'Loose' }, { id: 'tights', name: 'Tights' },
+    ...free('shorts Shorts, joggers Joggers, loose Loose, tights Tights, mini Short shorts, skirt Skirt'),
+    ...gifts('legs', 2, 'board Board shorts, jeans Ripped jeans, cargo Cargos, tutu Tutu, flares Flares, baggy Baggy, grass Grass skirt, kilt Kilt'),
   ] },
+  { title: 'Leg pattern', style: 'legsPrint', view: 'legs', colors: [{ key: 'trim', name: 'Pattern colour', from: CLOTHES }], options: PRINTS },
   { title: 'Shoes', style: 'feet', view: 'feet', colors: [{ key: 'feetColor', name: 'Shoe colour', from: CLOTHES }], options: [
-    { id: 'shoes', name: 'Low' }, { id: 'high', name: 'High-tops' }, { id: 'socks', name: 'Long socks' }, { id: 'bare', name: 'Barefoot' },
+    ...free('shoes Low, high High-tops, socks Long socks, bare Barefoot, slides Sliders'),
+    ...gifts('feet', 2, 'slippers Bunny slippers, boots Boots, fins Fins, western Cowboy boots, wraps Foot wraps, skates Roller skates, wings Winged shoes, moon Moon boots'),
   ] },
-  { title: 'Hands', style: 'hands', view: 'top', colors: [], options: [
-    { id: 'none', name: 'Bare' }, { id: 'bands', name: 'Wristbands' }, { id: 'gloves', name: 'Gloves' },
+  { title: 'Hands', style: 'hands', view: 'top', colors: [{ key: 'trim', name: 'Glove colour', from: CLOTHES }], options: [
+    ...free('none Bare, bands Wristbands, gloves Gloves'),
     { id: 'wraps', name: 'Wraps', need: 'Land a B-twist', got: landed('B-twist') },
+    ...gifts('hands', 2, 'paws Paws, warmers Arm warmers, boxing Boxing gloves, pompoms Pompoms'),
+  ] },
+  { title: 'On the back', style: 'extra', view: 'body', colors: [{ key: 'extraColor', name: 'Colour', from: CLOTHES }], options: [
+    { id: 'none', name: 'Nothing' },
+    ...gifts('extra', 3, 'cape Cape, cattail Cat tail, backpack Backpack, butterfly Butterfly wings, foxtail Fox tail, scarf Scarf, angel Angel wings, bunnytail Bunny tail, jetpack Jetpack, deviltail Devil tail, shell Turtle shell, dinotail Dino tail, bat Bat wings, fairy Fairy wings'),
   ] },
   { title: 'Trim', view: 'body', options: [], colors: [{ key: 'trim', name: 'Stripes, soles and belt', from: CLOTHES }] },
 ];
 
 const base: Fit = {
   skin: '#f0a77c', build: 'medium', shape: 'even', beard: 'none', hair: 'tail', hairColor: '#12202f', face: 'none', hat: 'band', hatColor: '#ffb14a',
-  top: 'tank', front: '#fff3d6', back: '#ff5d4d', legs: 'shorts', legsColor: '#1d4f63', feet: 'shoes', feetColor: '#fff3d6', hands: 'bands', trim: '#ffb14a',
+  top: 'tank', front: '#fff3d6', back: '#ff5d4d', print: 'plain', legs: 'shorts', legsColor: '#1d4f63', legsPrint: 'plain', feet: 'shoes', feetColor: '#fff3d6', hands: 'bands', extra: 'none', extraColor: '#ff5d4d', trim: '#ffb14a',
 };
 export const freshFit = (): Fit => ({ ...base });
 
-/** Whole outfits to start from. They change the clothes and leave the person alone. */
-export type Clothes = Omit<Fit, 'skin' | 'build' | 'shape' | 'beard' | 'hair' | 'hairColor' | 'face'>;
+/** Whole outfits. They change the clothes and leave the person alone, but for what a costume puts on the face. */
+export type Clothes = Omit<Fit, 'skin' | 'build' | 'shape' | 'beard' | 'hair' | 'hairColor' | 'face'> & { face?: string };
 export const clothesOf = ({ skin, build, shape, beard, hair, hairColor, face, ...clothes }: Fit): Clothes => clothes;
-const set = (name: string, c: Partial<Clothes>) => ({ id: name.toLowerCase(), name, clothes: { ...clothesOf(base), ...c } });
-export const SETS: { id: string; name: string; clothes: Clothes }[] = [
+export interface Outfit extends Look { clothes: Clothes }
+const set = (name: string, c: Partial<Clothes>, cost = 0): Outfit => {
+  const id = name.toLowerCase();
+  return { id, name, clothes: { ...clothesOf(base), ...c }, ...(cost && { gift: `set:${id}`, cost }) };
+};
+/** A costume all in one colour, with `trim` for its belly or print. */
+const suit = (name: string, main: string, trim: string, c: Partial<Clothes>): Outfit =>
+  set(name, { hatColor: main, front: main, back: main, legsColor: main, feetColor: main, extraColor: main, trim, top: 'onesie', legs: 'joggers', hands: 'paws', ...c }, 4);
+export const SETS: Outfit[] = [
   set('Sunrise', {}),
   set('Mint', { front: '#f3f7dc', back: '#4fcf9f', legsColor: '#4a2f5c', trim: '#ff8a5c', hatColor: '#ff8a5c', hat: 'cap' }),
   set('Dojo', { front: '#fffaf0', back: '#2b3558', legsColor: '#fffaf0', trim: '#d8433b', hatColor: '#d8433b', legs: 'loose', feet: 'bare', hands: 'none' }),
@@ -122,46 +159,160 @@ export const SETS: { id: string; name: string; clothes: Clothes }[] = [
   set('Street', { front: '#ffc061', back: '#4c6a80', legsColor: '#3d4256', trim: '#fff3d6', hatColor: '#4c6a80', top: 'hoodie', legs: 'joggers', feet: 'high', hat: 'beanie', hands: 'none' }),
   set('Gold', { front: '#ffe597', back: '#e08a1e', legsColor: '#fff8e2', trim: '#c8501e', hatColor: '#fff8e2', feetColor: '#ffe597' }),
   set('Stardust', { front: '#d9f2ff', back: '#4a6dff', legsColor: '#141c46', trim: '#ffe597', hatColor: '#ffe597', legs: 'joggers', feet: 'high' }),
+  set('Gym day', { top: 'sport', front: '#262a3a', back: '#262a3a', legs: 'tights', legsColor: '#262a3a', trim: '#ff3fa4', hatColor: '#ff3fa4', feetColor: '#ff3fa4' }),
+  suit('Frog', '#6cc24a', '#f0f7a8', { hat: 'frog' }),
+  set('Heatwave', { top: 'shirt', front: '#ff6f91', back: '#ff6f91', print: 'flowers', legs: 'board', legsColor: '#1f8f98', feet: 'slides', feetColor: '#fff3d6', hat: 'none', hands: 'none', trim: '#ffe15c', face: 'round' }, 4),
+  suit('Bee', '#ffd23f', '#2a2430', { hat: 'feelers', print: 'hoops', legsPrint: 'hoops', extra: 'fairy', extraColor: '#e4f6ff', top: 'sweater', hands: 'none', legs: 'tights', feetColor: '#2a2430' }),
+  set('Superhero', { hat: 'none', top: 'leo', front: '#2f6fff', back: '#2f6fff', legs: 'tights', legsColor: '#2f6fff', feet: 'boots', feetColor: '#e0303f', hands: 'gloves', extra: 'cape', extraColor: '#e0303f', trim: '#ffd23f', face: 'hero' }, 4),
+  suit('Shark', '#6f93ad', '#ffffff', { hat: 'shark', feet: 'fins' }),
+  set('Cowboy', { hat: 'cowboy', hatColor: '#9a5f35', top: 'vest', front: '#9a5f35', back: '#7a4526', legs: 'jeans', legsColor: '#3f63a0', feet: 'western', feetColor: '#8a4f2a', hands: 'none', trim: '#ffd98a' }, 4),
+  suit('Dino', '#4fae72', '#ffb14a', { hat: 'dino', extra: 'dinotail' }),
+  set('Ballet', { hat: 'none', top: 'leo', front: '#ffc0d4', back: '#ffc0d4', legs: 'tutu', legsColor: '#ff9fc0', feet: 'wraps', feetColor: '#ff9fc0', hands: 'none', trim: '#ffffff' }, 4),
+  set('Astronaut', { hat: 'astronaut', top: 'puffer', front: '#f4f6fb', back: '#dfe4ee', legs: 'baggy', legsColor: '#f4f6fb', feet: 'moon', feetColor: '#dfe4ee', hands: 'gloves', extra: 'jetpack', extraColor: '#b9c2d4', trim: '#ff7a2e' }, 4),
+  suit('Cow', '#fffaf2', '#ffb0c4', { hat: 'cowhood', print: 'cow', legsPrint: 'cow', extra: 'cattail', extraColor: '#fffaf2', top: 'sweater' }),
+  set('Boxer', { top: 'bare', front: '#e0303f', back: '#e0303f', legs: 'board', legsColor: '#e0303f', feet: 'boots', feetColor: '#fff3d6', hands: 'boxing', hat: 'none', trim: '#ffd23f' }, 4),
+  suit('Unicorn', '#fff6fc', '#ffb8e0', { hat: 'unicorn', legsPrint: 'rainbow', legs: 'tights', extra: 'cattail', extraColor: '#b48aff' }),
+  set('Disco', { hat: 'none', top: 'shirt', front: '#ffd23f', back: '#ffd23f', print: 'stars', legs: 'flares', legsColor: '#ff5fa8', feet: 'boots', feetColor: '#ffffff', hands: 'none', trim: '#ffffff', face: 'starglasses' }, 4),
+  suit('Tiger', '#ff9a3c', '#fff0d8', { hat: 'cathood', print: 'tiger', legsPrint: 'tiger', extra: 'cattail', top: 'sweater', face: 'whiskers' }),
+  set('Fairy', { hat: 'flowers', hatColor: '#ff9fc4', top: 'crop', front: '#c8f0b8', back: '#8fdc9a', legs: 'skirt', legsColor: '#8fdc9a', feet: 'bare', hands: 'none', extra: 'fairy', extraColor: '#d8f4ff', trim: '#ff9fc4', face: 'stars' }, 4),
+  set('Clown', { hat: 'party', hatColor: '#ff5d7a', top: 'long', front: '#ffe15c', back: '#4fb0ff', print: 'dots', legs: 'baggy', legsColor: '#5fcf8a', legsPrint: 'dots', feet: 'slippers', feetColor: '#e0303f', hands: 'none', trim: '#ff5d7a', face: 'clown' }, 4),
+  set('Rockstar', { hat: 'none', top: 'vest', front: '#23222b', back: '#23222b', legs: 'jeans', legsColor: '#2f3040', feet: 'boots', feetColor: '#23222b', hands: 'warmers', trim: '#e0303f', face: 'stripes' }, 4),
+  suit('Bunny', '#ffffff', '#ffd0dc', { hat: 'bunnyhood', extra: 'bunnytail', feet: 'slippers' }),
+  set('Wizard', { hat: 'wizard', hatColor: '#4a3aa8', top: 'long', front: '#4a3aa8', back: '#3a2c8a', print: 'stars', legs: 'loose', legsColor: '#3a2c8a', feet: 'shoes', feetColor: '#8a5a38', hands: 'none', extra: 'cape', extraColor: '#4a3aa8', trim: '#ffd23f' }, 4),
+  set('Beach day', { hat: 'straw', hatColor: '#ff6f91', top: 'sport', front: '#38c0c8', back: '#38c0c8', print: 'hoops', legs: 'mini', legsColor: '#fff3d6', feet: 'bare', hands: 'none', trim: '#ffffff', face: 'heartglasses' }, 4),
+  suit('Fox', '#f0803a', '#fff4e4', { hat: 'cathood', extra: 'foxtail' }),
+  set('Little devil', { hat: 'horns', hatColor: '#e0303f', top: 'crop', front: '#e0303f', back: '#e0303f', legs: 'skirt', legsColor: '#2a2028', feet: 'boots', feetColor: '#2a2028', hands: 'warmers', extra: 'deviltail', extraColor: '#e0303f', trim: '#e0303f' }, 4),
+  set('Angel', { hat: 'halo', top: 'tank', front: '#ffffff', back: '#ffffff', legs: 'loose', legsColor: '#ffffff', feet: 'wings', feetColor: '#ffe08a', hands: 'none', extra: 'angel', extraColor: '#ffffff', trim: '#ffe08a' }, 4),
+  set('Chef', { hat: 'chef', top: 'long', front: '#ffffff', back: '#ffffff', legs: 'loose', legsColor: '#5d6478', legsPrint: 'checker', feet: 'shoes', feetColor: '#262a3a', hands: 'none', trim: '#262a3a' }, 4),
+  suit('Chick', '#ffe15c', '#fff6cf', { hat: 'chick', legs: 'shorts', feetColor: '#ff9a2e', feet: 'fins' }),
+  set('Black tie', { hat: 'tophat', hatColor: '#262a3a', top: 'suit', front: '#262a3a', back: '#262a3a', legs: 'loose', legsColor: '#262a3a', feet: 'shoes', feetColor: '#262a3a', hands: 'gloves', trim: '#d8433b' }, 4),
+  suit('Turtle', '#7ac05a', '#f4e4a8', { hat: 'none', extra: 'shell', extraColor: '#8a6a3a' }),
+  set('Luau', { hat: 'flowers', hatColor: '#ff6f91', top: 'bare', front: '#ff6f91', back: '#ff6f91', print: 'flowers', legs: 'grass', legsColor: '#8fc85a', feet: 'bare', hands: 'none', trim: '#ffe15c' }, 4),
+  suit('Bear', '#9a6a42', '#e8c89a', { hat: 'bear' }),
+  set('Cheer', { hat: 'bow', hatColor: '#ffffff', top: 'crop', front: '#e0303f', back: '#e0303f', legs: 'skirt', legsColor: '#e0303f', legsPrint: 'stripes', feet: 'socks', feetColor: '#ffffff', hands: 'pompoms', trim: '#ffffff' }, 4),
+  set('Pirate', { hat: 'ninja', hatColor: '#d8433b', top: 'vest', front: '#3a2a22', back: '#3a2a22', legs: 'baggy', legsColor: '#5d6478', legsPrint: 'stripes', feet: 'boots', feetColor: '#3a2a22', hands: 'none', trim: '#ffffff', face: 'patch' }, 4),
+  set('Santa', { hat: 'santa', hatColor: '#e0303f', top: 'puffer', front: '#e0303f', back: '#e0303f', legs: 'baggy', legsColor: '#e0303f', feet: 'boots', feetColor: '#262a3a', hands: 'gloves', trim: '#ffffff' }, 4),
+  set('Bat', { hat: 'cathood', hatColor: '#3a2f55', top: 'leo', front: '#3a2f55', back: '#3a2f55', legs: 'tights', legsColor: '#3a2f55', feet: 'boots', feetColor: '#262a3a', hands: 'gloves', extra: 'bat', extraColor: '#5a3f8a', trim: '#8a5ad8' }, 4),
+  set('Pyjamas', { hat: 'none', top: 'long', front: '#a9d8f5', back: '#a9d8f5', print: 'clouds', legs: 'loose', legsColor: '#a9d8f5', legsPrint: 'clouds', feet: 'slippers', feetColor: '#ffc0d4', hands: 'none', trim: '#ffffff' }, 4),
+  set('Viking', { hat: 'viking', hatColor: '#c8963c', top: 'vest', front: '#8a5a38', back: '#6a4228', legs: 'kilt', legsColor: '#7a4a2c', feet: 'boots', feetColor: '#4a3020', hands: 'warmers', trim: '#c8a06a' }, 4),
+  set('Skater', { hat: 'back', hatColor: '#ff8a4c', top: 'tee', front: '#262a3a', back: '#262a3a', print: 'flames', legs: 'cargo', legsColor: '#8a7a5a', feet: 'skates', feetColor: '#ffffff', hands: 'bands', trim: '#ff8a4c' }, 4),
+  set('Butterfly', { hat: 'feelers', hatColor: '#ffb14a', top: 'crop', front: '#7a4ad0', back: '#7a4ad0', legs: 'tights', legsColor: '#3a2a6a', feet: 'wraps', feetColor: '#ffb14a', hands: 'warmers', extra: 'butterfly', extraColor: '#8a5af0', trim: '#ffb14a' }, 4),
 ];
 
+/** Everything a costume is made of comes with it. */
+const WITH = new Map<string, string[]>(); // gift, and the costumes it is part of
+{
+  const kindOf: Partial<Record<keyof Clothes, string>> = { face: 'face', hat: 'hat', top: 'top', print: 'print', legs: 'legs', legsPrint: 'print', feet: 'feet', hands: 'hands', extra: 'extra' };
+  for (const s of SETS) for (const [k, kind] of Object.entries(kindOf)) {
+    const key = `${kind}:${s.clothes[k as keyof Clothes]}`;
+    WITH.set(key, [...(WITH.get(key) ?? []), s.gift ?? '']);
+  }
+}
+export const owns = (l: Look, s: Save): boolean => (l.gift ? s.gifts.includes(l.gift) || !!WITH.get(l.gift)?.some((g) => !g || s.gifts.includes(g)) : !l.got || l.got(s));
+/** A costume can always be worn whole, even with a piece in it that takes a feat to get on its own. */
+export const wearable = (change: Partial<Fit>, s: Save): boolean =>
+  PARTS.every((p) => !p.style || change[p.style] === undefined || p.options.some((o) => o.id === change[p.style!] && owns(o, s)));
+
 export interface Bed extends Look { colors: Partial<typeof BED> }
+const bed = (id: string, name: string, colors: Partial<typeof BED>): Bed => ({ id, name, gift: `bed:${id}`, cost: 4, colors });
 export const BEDS: Bed[] = [
   { id: 'coral', name: 'Coral', colors: {} },
   { id: 'ocean', name: 'Ocean', need: 'Land 12 different tricks', got: (s) => found(s) >= 12,
     colors: { mat: '#11224a', under: '#27417a', pad: '#3f8cff', padFar: '#3374d6', padDark: '#2557a3', leg: '#7a93b8', legFar: '#4b6186' } },
   { id: 'plum', name: 'Plum', need: 'Land 6 tricks in a row', got: (s) => s.combo.length >= 6,
     colors: { mat: '#24153c', under: '#432a68', pad: '#a06bf0', padFar: '#8455cc', padDark: '#613a9c', leg: '#8a7ba6', legFar: '#5b4d78' } },
-  { id: 'cream', name: 'Cream', need: 'Land 7 daily lines', got: (s) => s.lines >= 7,
-    colors: { mat: '#2c3a3a', under: '#46585a', pad: '#fff0cf', padFar: '#e0cda6', padDark: '#b7a47e', leg: '#c98a5a', legFar: '#8a5d3e', light: '#e2493d', now: '#ff8a1f' } },
   { id: 'night', name: 'Night', need: 'Jump 15 m high', got: (s) => s.best >= 15,
     colors: { mat: '#0b1026', under: '#1c2550', pad: '#303d78', padFar: '#283366', padDark: '#1b2349', leg: '#66709e', legFar: '#434c78', mark: '#b9c6ff' } },
   { id: 'garden', name: 'Garden', need: 'Land 30 different tricks', got: (s) => found(s) >= 30,
     colors: { mat: '#10302c', under: '#23564c', pad: '#7ed492', padFar: '#66b479', padDark: '#46835a', leg: '#a8794f', legFar: '#735034' } },
+  bed('donut', 'Donut', { mat: '#6a3a4c', under: '#8a4a60', pad: '#ffc0dc', padFar: '#e8a0c0', padDark: '#c07898', leg: '#e8c89a', legFar: '#b09068', mark: '#ffffff', light: '#7a2f50', now: '#ff8a1f', art: 'donut', padArt: 'sprinkles', padInk: ['#ff5d8a', '#5fd0c0', '#ffd04a', '#a06bff', '#ffffff'] }),
+  bed('melon', 'Watermelon', { mat: '#1f6b3a', under: '#3f9a55', pad: '#4aa653', padFar: '#3a8a46', padDark: '#1f5a30', leg: '#8fd08a', legFar: '#5a9a5a', mark: '#fff0d8', art: 'melon', padArt: 'stripes', padInk: ['#1f6b3a'] }),
+  bed('cream', 'Cream', { mat: '#2c3a3a', under: '#46585a', pad: '#fff0cf', padFar: '#e0cda6', padDark: '#b7a47e', leg: '#c98a5a', legFar: '#8a5d3e', light: '#e2493d', now: '#ff8a1f' }),
+  bed('hearts', 'Hearts', { mat: '#7a1f4a', under: '#a03a68', pad: '#ff7aa4', padFar: '#e0608a', padDark: '#a83a64', leg: '#ffd0e0', legFar: '#c890a8', art: 'hearts', padArt: 'dots', padInk: ['#ffffff'] }),
+  bed('bee', 'Bumblebee', { mat: '#e0a820', under: '#a87a18', pad: '#2a2632', padFar: '#23202b', padDark: '#141218', leg: '#ffd23f', legFar: '#b08a28', mark: '#fff3d6', art: 'bee', padArt: 'stripes', padInk: ['#ffd23f'] }),
+  bed('checker', 'Checkers', { mat: '#1c1b24', under: '#3a3848', pad: '#e0303f', padFar: '#b82634', padDark: '#8a1c28', leg: '#c8ccd8', legFar: '#8a8e9c', art: 'checker', padArt: 'checks', padInk: ['#ffffff'] }),
+  bed('smile', 'Smiley', { mat: '#2f6fff', under: '#4a8aff', pad: '#ffd53d', padFar: '#e0b82a', padDark: '#a8861c', leg: '#ffffff', legFar: '#b8c4e0', light: '#2f4fc8', now: '#ff5d4d', art: 'smile' }),
+  bed('pizza', 'Pizza', { mat: '#7a3a1c', under: '#9a5a30', pad: '#e0432f', padFar: '#b83626', padDark: '#8a281c', leg: '#e8c89a', legFar: '#b09068', art: 'pizza', padArt: 'checks', padInk: ['#fff6ea'] }),
+  bed('rainbow', 'Rainbow', { mat: '#4a9bff', under: '#4a5ac0', pad: '#ffffff', padFar: '#e4e8f4', padDark: '#a8b0c8', leg: '#ffffff', legFar: '#c0c8dc', mark: '#ffffff', light: '#3a3f7c', now: '#ff3f7a', art: 'rainbow', padArt: 'blocks', padInk: ['#ff7a7a', '#ffb46a', '#ffe98a', '#8adf9a', '#7ab8ff', '#c09aff'] }),
+  bed('ice', 'Ice', { mat: '#3f8fc8', under: '#6ab4e0', pad: '#e4f7ff', padFar: '#bfe4f6', padDark: '#7ab0d0', leg: '#ffffff', legFar: '#b4d4e8', mark: '#ffffff', light: '#1f5a9c', now: '#ff8a1f', art: 'ice', padArt: 'drips', padInk: ['#ffffff'] }),
+  bed('tiki', 'Tiki', { mat: '#5a2f28', under: '#7a4a3a', pad: '#c8863c', padFar: '#a86c2c', padDark: '#7a4a1c', leg: '#d8b070', legFar: '#9a7a48', art: 'tiki', padArt: 'stripes', padInk: ['#8a5626'] }),
+  bed('cow', 'Moo', { mat: '#f4efe6', under: '#c8beb0', pad: '#ffb0c4', padFar: '#e090a8', padDark: '#b06a80', leg: '#d8a070', legFar: '#a07850', mark: '#6a5a60', matLand: '#4fcf9f', light: '#8a2f50', now: '#ff7a1f', art: 'cow' }),
+  bed('target', 'Bullseye', { mat: '#22304a', under: '#3a4a6a', pad: '#ffffff', padFar: '#dfe2ea', padDark: '#a0a6b4', leg: '#e0303f', legFar: '#a02430', mark: '#22304a', light: '#22304a', now: '#ff8a1f', art: 'target', padArt: 'stripes', padInk: ['#f0a0a8'] }),
+  bed('lily', 'Lily pad', { mat: '#1f6f8a', under: '#3a8aa0', pad: '#8fe07a', padFar: '#6fbe5c', padDark: '#43803c', leg: '#3f8f6a', legFar: '#2a6a50', art: 'lily', padArt: 'dots', padInk: ['#ffb0d0', '#ffffff'] }),
+  bed('stars', 'Starry', { mat: '#2a2f7c', under: '#444aa0', pad: '#5a6af0', padFar: '#4a58cc', padDark: '#333e98', leg: '#ffe15c', legFar: '#b8a040', art: 'stars', padArt: 'dots', padInk: ['#ffe15c'] }),
+  bed('candy', 'Candy cane', { mat: '#e0303f', under: '#a82230', pad: '#ffffff', padFar: '#e8e0e4', padDark: '#b8a8b0', leg: '#ffffff', legFar: '#c8bcc4', light: '#2f8a4f', now: '#ff9a1f', art: 'candy', padArt: 'stripes', padInk: ['#ff5d6a'] }),
+  bed('lava', 'Lava', { mat: '#2a1620', under: '#5a2a28', pad: '#4a2a34', padFar: '#3a2028', padDark: '#241218', leg: '#8a5a58', legFar: '#5a3a3c', mark: '#ff8a3a', art: 'lava', padArt: 'drips', padInk: ['#ff6a1f', '#ff9a2e'] }),
+  bed('neon', 'Neon', { mat: '#120a2c', under: '#2a1a5c', pad: '#2a1454', padFar: '#200f44', padDark: '#120828', leg: '#ff3fc8', legFar: '#8a2a80', mark: '#3ff0ff', light: '#ffffff', now: '#fff27a', art: 'neon', padArt: 'dots', padInk: ['#3ff0ff', '#ff3fc8'] }),
+  bed('galaxy', 'Galaxy', { mat: '#141040', under: '#2f2a78', pad: '#6a3fc0', padFar: '#5632a0', padDark: '#3a2078', leg: '#a8b4ff', legFar: '#6a74c0', art: 'galaxy', padArt: 'dots', padInk: ['#ffffff', '#ffe9a0', '#8ae0ff'] }),
+  bed('gold', 'Solid gold', { mat: '#8a5a10', under: '#b07c20', pad: '#ffd23f', padFar: '#e0b02a', padDark: '#a87a18', leg: '#ffe48a', legFar: '#c8a040', mark: '#fff3b8', light: '#7a3f10', now: '#ff5d4d', art: 'gold', padArt: 'checks', padInk: ['#ffe48a'] }),
 ];
 
-const plainBed = { ...BED };
-const WIDTH = { slim: 0.9, medium: 1, strong: 1.14 };
+export interface Lane extends Look { colors?: Partial<typeof TRACK> }
+const lane = (id: string, name: string, carpet: string, art: string, ink: string[], pad: string, colors: Partial<typeof TRACK> = {}): Lane =>
+  ({ id, name, gift: `track:${id}`, cost: 4, colors: { carpet, art, ink, pad, padFar: mixColor(pad, '#2b1a3f', 0.16), padDark: mixColor(pad, '#2b1a3f', 0.38), mark: mixColor(carpet, '#ffffff', 0.5), coil: '#a8b4c4', ...colors } });
+export const TRACKS: Lane[] = [
+  { id: 'match', name: 'Goes with it' },
+  lane('runway', 'Runway', '#c84a3c', 'lanes', ['#ffffff'], '#f4efe6', { padArt: 'none' }),
+  lane('beachwalk', 'Boardwalk', '#c8965c', 'planks', ['#c8965c', '#d8a86c', '#b8844c'], '#2f9aa8', { padArt: 'stripes', padInk: ['#fff3d6'], foam: ['#2f9aa8', '#fff3d6', '#ffb14a', '#7ad0d8', '#ff8a7a', '#ffe15c'] }),
+  lane('chess', 'Checkers', '#f4f0ea', 'checker', ['#23222b'], '#e0303f', { padArt: 'checks', padInk: ['#ffffff'], mark: '#e0303f' }),
+  lane('rainbow', 'Rainbow road', '#4a9bff', 'rainbow', ['#ff5d5d', '#ffa24a', '#ffe15c', '#5ecf7a', '#4a9bff', '#a56bff'], '#ffffff', { padArt: 'blocks', padInk: ['#ff9a9a', '#ffc88a', '#fff0a0', '#a0e8b0', '#9accff', '#d0b0ff'], mark: '#ffffff', foam: ['#ff5d5d', '#ffa24a', '#ffe15c', '#5ecf7a', '#4a9bff', '#a56bff'] }),
+  lane('piano', 'Piano', '#ffffff', 'keys', ['#1d1c26'], '#23222b', { mark: '#d8433b', foam: ['#ffffff', '#23222b', '#d8433b', '#dfe2ea', '#5d6478', '#ffffff'] }),
+  lane('sweet', 'Sweet shop', '#ffd8e8', 'gum', ['#ff5d8a', '#5fd0c0', '#ffd04a', '#a07aff'], '#ff8fbc', { padArt: 'drips', padInk: ['#fff3fa'], foam: ['#ff5d8a', '#5fd0c0', '#ffd04a', '#a07aff', '#ffffff', '#ffb0d0'] }),
+  lane('pitch', 'Football pitch', '#3f9a4a', 'pitch', ['#4fae58'], '#ffffff', { padArt: 'stripes', padInk: ['#2f8a3f'], foam: ['#3f9a4a', '#ffffff', '#ffe15c', '#7ad08a', '#2f6f3a', '#ffffff'] }),
+  lane('road', 'Road', '#4a4e5c', 'road', ['#ffe15c'], '#ffd23f', { padArt: 'stripes', padInk: ['#23222b'], mark: '#ffffff' }),
+  lane('icy', 'Ice rink', '#bfe8fa', 'ice', ['#ffffff'], '#5aa8d8', { padArt: 'drips', padInk: ['#ffffff'], foam: ['#bfe8fa', '#ffffff', '#5aa8d8', '#e4f7ff', '#8accf0', '#3f8fc8'] }),
+  lane('hearts', 'Sweethearts', '#ffb8cc', 'hearts', ['#ff5d8a', '#ffffff'], '#ff5d8a', { padArt: 'dots', padInk: ['#ffffff'] }),
+  lane('cloud', 'Cloud nine', '#8ac8f4', 'clouds', ['#ffffff'], '#ffffff', { padArt: 'none', foam: ['#ffffff', '#e4f4ff', '#c8e8ff', '#ffffff', '#ffe4f0', '#a8d8f8'] }),
+  lane('swirl', 'Lollipop', '#ffffff', 'swirl', ['#ff5d7a', '#fff6f8'], '#ff5d7a', { padArt: 'stripes', padInk: ['#ffffff'] }),
+  lane('stars', 'Walk of fame', '#3a2f55', 'stars', ['#ffd23f', '#ff8ac0'], '#ffd23f', { padArt: 'dots', padInk: ['#3a2f55'] }),
+  lane('hot', 'Hot lava', '#3a1c24', 'cracks', ['#ff5a1f', '#ffd04a'], '#5a2a30', { padArt: 'drips', padInk: ['#ff7a2e', '#ffa84a'], mark: '#ff8a3a', foam: ['#ff5a1f', '#ffb02e', '#3a1c24', '#ff8a2e', '#ffe08a', '#7a2a24'] }),
+  lane('cheese', 'Big cheese', '#ffd45a', 'spots', ['#e8b03a', '#f0bc46'], '#ffb52e', { foam: ['#ffd45a', '#ffb52e', '#fff0a8', '#e8a030', '#ffe48a', '#ffc83f'] }),
+  lane('laser', 'Laser grid', '#1a0f3c', 'grid', ['#ff3fc8'], '#2a1454', { padArt: 'dots', padInk: ['#3ff0ff', '#ff3fc8'], mark: '#3ff0ff', coil: '#ff3fc8', foam: ['#ff3fc8', '#3ff0ff', '#7a3fe0', '#fff27a', '#2a1454', '#ff8ae0'] }),
+];
 
-/** Put the chosen look on. Everything that draws reads it from the palette. */
-export function wear(f: Fit, bed: string): void {
+export const TRAILS: Look[] = [
+  ...free('ribbon Ribbon, none Nothing'),
+  ...gifts('trail', 3, 'stars Stars, rainbow Rainbow, bubbles Bubbles, hearts Hearts, fire Fire, petals Petals, neon Neon, snow Snow, confetti Confetti, comet Comet, leaves Leaves, bolts Lightning'),
+];
+export const SCENES: Look[] = [
+  ...free('lake Mountain lake'),
+  ...gifts('scene', 6, 'blossom Cherry blossom, beach Palm beach, snow Snowy peaks, city Night city, canyon Desert canyon, sweets Candy land, autumn Autumn woods, moon Moon base, jungle Jungle temple, wave Synthwave, reef Under the sea, lavender Lavender fields, volcano Volcano'),
+];
+
+const plainBed = { ...BED }, WIDTH = { slim: 0.9, medium: 1, strong: 1.14 };
+
+/** Where to play: the parts of the save that say so. */
+export type World = Pick<Save, 'bed' | 'track' | 'trail' | 'scene'>;
+/** Put the chosen look on. Everything that draws reads it from the palette. Says whether the scenery changed. */
+export function wear(f: Fit, w: World): boolean {
+  dress(f);
+  lay(w);
+  return goTo(SCENES.some((s) => s.id === w.scene) ? w.scene : 'lake');
+}
+export function dress(f: Fit): void {
   const far = (c: string) => mixColor(c, '#2b1a3f', 0.26);
   Object.assign(BODY, {
     skin: f.skin, skinFar: mixColor(f.skin, '#661b13', 0.4), build: WIDTH[f.build], shape: f.shape, beard: f.beard,
     hairStyle: f.hair, hair: f.hairColor, face: f.face, hatStyle: f.hat, hat: f.hatColor,
-    top: f.top, front: f.front, frontFar: far(f.front), back: f.back, backFar: far(f.back),
-    bottoms: f.legs, legs: f.legsColor, legsFar: far(f.legsColor), feet: f.feet, shoe: f.feetColor, shoeFar: far(f.feetColor),
-    hands: f.hands, stripe: f.trim,
+    top: f.top === 'bare' && f.shape !== 'broad' ? 'sport' : f.top, front: f.front, frontFar: far(f.front), back: f.back, backFar: far(f.back), print: f.print,
+    bottoms: f.legs, legs: f.legsColor, legsFar: far(f.legsColor), legsPrint: f.legsPrint, feet: f.feet, shoe: f.feetColor, shoeFar: far(f.feetColor),
+    hands: f.hands, extra: f.extra, extraColor: f.extraColor, stripe: f.trim,
   });
-  Object.assign(BED, plainBed, (BEDS.find((l) => l.id === bed) ?? BEDS[0]).colors);
   RIBBON.splice(0, 2, mixColor(f.front, '#ffffff', 0.15), mixColor(f.back, '#ffffff', 0.22));
 }
+export function lay(w: Pick<Save, 'bed' | 'track' | 'trail'>): void {
+  Object.assign(BED, plainBed, (BEDS.find((l) => l.id === w.bed) ?? BEDS[0]).colors);
+  const own = TRACKS.find((l) => l.id === w.track)?.colors;
+  Object.assign(TRACK, { own: !!own, carpet: mixColor(BED.mat, '#58b7cf', 0.5), art: 'panels', ink: [BED.mat], mark: mixColor(BED.mark, BED.mat, 0.15), pad: BED.pad, padFar: BED.padFar, padDark: BED.padDark, padArt: BED.padArt, padInk: BED.padInk, coil: BED.spring, foam: [] }, own);
+  TRAIL.kind = w.trail;
+}
+export { SCENE };
 
-const EARNED: Look[] = [...PARTS.flatMap((p) => p.options), ...BEDS].filter((l) => l.need);
-
-/** Looks earned that the player hasn't been told about. Marks them as told. */
+const FEATS: Look[] = [...PARTS.flatMap((p) => p.options), ...BEDS].filter((l) => l.need);
+/** Looks earned by a feat that the player hasn't been told about. Marks them as told. */
 export function newLooks(s: Save): string[] {
   const names: string[] = [];
-  for (const l of EARNED) {
+  for (const l of FEATS) {
     if (owns(l, s) && !s.looks.includes(l.id)) {
       s.looks.push(l.id);
       names.push(l.name);
@@ -170,11 +321,58 @@ export function newLooks(s: Save): string[] {
   return names;
 }
 
+/** A thing to unlock, and how to put it on. */
+export interface Gift { key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
+const WHAT: Record<string, string> = { set: 'Outfit', scene: 'Place', bed: 'Trampoline', track: 'Tumble track', trail: 'Trail', print: 'Pattern' };
+const LISTS: Record<string, Gift[]> = {};
+{
+  const add = (l: Look, what: string, change: Partial<Fit>, world: Partial<World> = {}) => {
+    if (l.gift) (LISTS[l.gift.split(':')[0]] ??= []).push({ key: l.gift, name: l.name, what, cost: l.cost!, change, world });
+  };
+  for (const p of PARTS) if (p.style && p.style !== 'legsPrint') for (const o of p.options) add(o, WHAT[p.style] ?? p.title, { [p.style]: o.id });
+  for (const s of SETS) add(s, WHAT.set, s.clothes);
+  for (const s of SCENES) add(s, WHAT.scene, {}, { scene: s.id });
+  for (const b of BEDS) add(b, WHAT.bed, {}, { bed: b.id });
+  for (const t of TRACKS) add(t, WHAT.track, {}, { track: t.id });
+  for (const t of TRAILS) add(t, WHAT.trail, {}, { trail: t.id });
+}
+/** Everything there is to unlock, in an order that keeps mixing it up. Each kind is spread evenly from first to last. */
+export const GIFTS: Gift[] = Object.values(LISTS).flatMap((list, n) => list.map((g, i) => ({ g, at: (i + 0.35 + 0.06 * n) / list.length }))).sort((a, b) => a.at - b.at).map(({ g }) => g);
+const BY_KEY = new Map(GIFTS.map((g) => [g.key, g]));
+const had = (g: Gift, s: Save) => owns({ id: '', name: '', gift: g.key }, s);
+
+/** What the next combos go toward: whatever the player picked, or the next in line. */
+export function nextGift(s: Save): Gift | undefined {
+  const wanted = BY_KEY.get(s.want);
+  return wanted && !had(wanted, s) ? wanted : GIFTS.find((g) => !had(g, s));
+}
+/** The first few come quickly. */
+export const costOf = (g: Gift, s: Save): number => Math.min(g.cost, 1 + Math.floor(s.gifts.length / 3));
+
+/** Pays combo points in. Returns what that unlocked. */
+export function earn(s: Save, points: number): Gift[] {
+  const got: Gift[] = [];
+  s.toward += points;
+  for (let g = nextGift(s); g && s.toward >= costOf(g, s); g = nextGift(s)) {
+    s.toward -= costOf(g, s);
+    s.gifts.push(g.key);
+    if (s.want === g.key) s.want = '';
+    got.push(g);
+  }
+  if (!nextGift(s)) s.toward = 0;
+  return got;
+}
+
 /** A whole new person out of what the player owns, in colours that sit together. */
 export function surprise(s: Save): Fit {
   const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
-  const fit = { ...base, ...pick(SETS).clothes };
-  for (const p of PARTS) if (p.style) (fit as Record<string, string>)[p.style] = pick(p.options.filter((o) => owns(o, s))).id;
+  const fit: Fit = { ...base, ...pick(SETS.filter((o) => owns(o, s))).clothes }, chance: Partial<Record<StyleKey, number>> = { face: 0.5, print: 0.35, legsPrint: 0.2, extra: 0.35 };
+  for (const p of PARTS) {
+    if (!p.style) continue;
+    const some = p.options.filter((o) => owns(o, s));
+    (fit as unknown as Record<string, string>)[p.style] = Math.random() < (chance[p.style] ?? 1) ? pick(some).id : p.options[0].id;
+  }
+  if (fit.top === 'bare' && fit.shape !== 'broad') fit.top = 'sport';
   fit.skin = pick(SKINS);
   fit.hairColor = pick(HAIRS);
   return fit;

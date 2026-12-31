@@ -2,6 +2,7 @@ import type { Vec } from '../sim/body';
 import { CLIFF, EDGE } from '../sim/dive';
 import { mixColor, type Hour, type Palette } from './palette';
 import { Plate } from './plates';
+import { SCENE } from './scenery';
 
 type Ctx = CanvasRenderingContext2D;
 const TOP = -1.45; // m, the top of the rock
@@ -96,7 +97,7 @@ export class Cliff {
     }
     // Ledges with a little green, and shade under the turf.
     c.globalAlpha = 1;
-    for (let i = 0; i < 9; i++) {
+    if (SCENE.ground === 'grass') for (let i = 0; i < 9; i++) {
       const y = TOP - 1.2 - i * 1.45 - r() * 0.5, x = wall(y) - 0.2 - r() * 1.7;
       c.fillStyle = mixColor(p.bank[1], p.lawn[0], 0.35 + r() * 0.3);
       c.beginPath();
@@ -159,6 +160,7 @@ export class Cliff {
     c.transform(1, 0, 0, -1, LEFT + this.away, LIP + 0.28 - this.away * 1.4);
     this.brow.draw(c, hour, 0, 0, RIGHT - LEFT, BROW);
     c.restore();
+    if (SCENE.ground !== 'grass') return;
     // Blades round the shoulder, leaning out over the drop.
     const x = this.edge, r = seeded(23);
     const dark = mixColor(p.lawn[0], p.lawn[1], 0.55), tip = mixColor(p.lawn[0], p.sun[0], 0.3);
@@ -198,6 +200,19 @@ export class Cliff {
       c.fill();
     }
     c.lineCap = 'round';
+    if (SCENE.ground !== 'grass') { // a smooth lip hanging over instead, in long drips if it is icing or snow
+      const drip = SCENE.ground === 'icing' ? 0.3 : SCENE.ground === 'snow' ? 0.17 : 0.05;
+      for (const [color, more] of [[dark, 0.05], [green, 0]] as const) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(LEFT, 0);
+        for (let x = LEFT, i = 0; x < end - 0.05; x += 0.17, i++) c.quadraticCurveTo(x + 0.085, -0.24 - more - drip * (i % 2 ? 0.25 : 0.4 + r() * 0.9), Math.min(end, x + 0.17), -0.22 - more);
+        c.lineTo(end, -0.1);
+        c.lineTo(end, 0);
+        c.fill();
+      }
+      return;
+    }
     for (const [color, wide, long] of [[dark, 0.05, 0.36], [green, 0.045, 0.27], [light, 0.026, 0.2]] as const) {
       c.strokeStyle = c.fillStyle = color;
       c.lineWidth = wide;

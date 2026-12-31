@@ -1,6 +1,8 @@
 import { END, PAD, PIT } from '../sim/floor';
-import { BED, mixColor, type Hour, type Palette } from './palette';
+import { laneArt, padArt } from './mats';
+import { BED, mixColor, TRACK, type Hour, type Palette } from './palette';
 import { Plate } from './plates';
+import { SCENE, texture } from './scenery';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -44,7 +46,7 @@ export class Track {
   }
 
   private prepare(): void {
-    const look = `${BED.mat}${BED.pad}`;
+    const look = `${TRACK.art}${TRACK.carpet}${TRACK.pad}${SCENE.id}`;
     if (look === this.look) return;
     this.look = look;
     const { m } = this;
@@ -79,12 +81,14 @@ export class Track {
     g.addColorStop(1, p.lawn[1]);
     c.fillStyle = g;
     c.fillRect(0, FIELD - DEEP - 1, TILE, DEEP + 1);
-    blades(dark, 90, 0.02, () => [r() * TILE, FIELD - 0.05, 0.08 + r() * 0.12]);
-    blades(green, 130, 0.026, () => [r() * TILE, FIELD - 0.06, 0.06 + r() * 0.12]);
-    blades(tip, 60, 0.012, () => [r() * TILE, FIELD - 0.08, 0.06 + r() * 0.12]);
+    const grass = SCENE.ground === 'grass';
+    if (grass) blades(dark, 90, 0.02, () => [r() * TILE, FIELD - 0.05, 0.08 + r() * 0.12]);
+    if (grass) blades(green, 130, 0.026, () => [r() * TILE, FIELD - 0.06, 0.06 + r() * 0.12]);
+    if (grass) blades(tip, 60, 0.012, () => [r() * TILE, FIELD - 0.08, 0.06 + r() * 0.12]);
     c.globalAlpha = 0.3;
-    for (const color of [dark, tip]) blades(color, 120, 0.014, () => [r() * TILE, SOIL - 0.1 - r() * 2.4, 0.05 + r() * 0.05]);
+    if (grass) for (const color of [dark, tip]) blades(color, 120, 0.014, () => [r() * TILE, SOIL - 0.1 - r() * 2.4, 0.05 + r() * 0.05]);
     c.globalAlpha = 1;
+    if (!grass) texture(c, p, TILE, FIELD, DEEP, r, true);
     if (!floor) return;
     // Its shadow on the grass, then the coils that hold it up.
     c.globalAlpha = 0.6;
@@ -92,7 +96,7 @@ export class Track {
     c.fillRect(0, SOIL - 0.1, TILE, NEAR - SOIL + 0.1);
     c.globalAlpha = 1;
     const gap = TILE / COILS;
-    for (const [color, wide] of [[mixColor(BED.legFar, '#0b1826', 0.5), 0.05], [BED.spring, 0.026]] as const) {
+    for (const [color, wide] of [[mixColor(TRACK.coil, '#0b1826', 0.65), 0.05], [TRACK.coil, 0.026]] as const) {
       c.strokeStyle = color;
       c.lineWidth = wide;
       c.lineJoin = 'round';
@@ -104,38 +108,30 @@ export class Track {
       c.stroke();
     }
     // The carpet: darker far away, a coloured border down both sides, and a line to tumble along.
-    const carpet = mixColor(BED.mat, '#58b7cf', 0.5), top = mixColor(carpet, p.haze, 0.22), low = mixColor(carpet, BED.mat, 0.14);
-    c.fillStyle = BED.padFar;
+    const { carpet } = TRACK, top = mixColor(carpet, p.haze, 0.22), low = mixColor(carpet, '#10263a', 0.07);
+    c.fillStyle = TRACK.padFar;
     c.fillRect(0, NEAR, TILE, FAR - NEAR);
     const mat = c.createLinearGradient(0, FAR, 0, NEAR);
     mat.addColorStop(0, top);
     mat.addColorStop(1, low);
     c.fillStyle = mat;
     c.fillRect(0, NEAR + 0.1, TILE, FAR - NEAR - 0.16);
-    c.fillStyle = mixColor(BED.mark, BED.mat, 0.15);
+    laneArt(c, TRACK.art, TRACK.ink, TILE, NEAR + 0.1, FAR - 0.06);
+    c.fillStyle = TRACK.mark;
     c.fillRect(0, NEAR + 0.1, TILE, 0.022);
     c.fillRect(0, FAR - 0.075, TILE, 0.015);
-    // Laid in panels, every other one a shade darker, to judge the travel by.
-    for (let i = 0; i < 4; i++) {
-      const x = i * (TILE / 4);
-      c.fillStyle = BED.mat;
-      c.globalAlpha = 0.13;
-      if (i % 2) c.fillRect(x, NEAR + 0.122, TILE / 4, FAR - NEAR - 0.197);
-      c.globalAlpha = 0.4;
-      c.fillRect(x - 0.006, NEAR + 0.122, 0.012, FAR - NEAR - 0.197);
-      c.globalAlpha = 1;
-    }
     // The padded near edge, lit along its top.
-    c.fillStyle = BED.padDark;
+    c.fillStyle = TRACK.padDark;
     c.fillRect(0, NEAR - THICK, TILE, THICK);
-    c.fillStyle = BED.pad;
+    c.fillStyle = TRACK.pad;
     c.fillRect(0, NEAR - THICK + 0.03, TILE, THICK - 0.03);
-    c.fillStyle = mixColor(BED.pad, '#fff6e0', 0.42);
+    padArt(c, TRACK.padArt, TRACK.padInk, 0, TILE, NEAR - THICK / 2 + 0.004, THICK - 0.052, 0.24);
+    c.fillStyle = mixColor(TRACK.pad, '#fff6e0', 0.42);
     c.fillRect(0, NEAR - 0.022, TILE, 0.022);
   }
 
   private get blocks(): string[] {
-    return [BED.pad, BED.now, '#fff3d6', '#58b7cf', mixColor(BED.pad, '#fff3d6', 0.45), '#1f8f98'];
+    return TRACK.foam.length === 6 ? TRACK.foam : [TRACK.pad, BED.now, '#fff3d6', '#58b7cf', mixColor(TRACK.pad, '#fff3d6', 0.45), '#1f8f98'];
   }
 
   /** Heaped blocks of foam. The front ones lie against the near wall, which holds them in. */
@@ -164,7 +160,7 @@ export class Track {
       c.restore();
     };
     if (!near) {
-      c.fillStyle = mixColor(BED.pad, '#0b1a3a', 0.6);
+      c.fillStyle = mixColor(TRACK.pad, '#0b1a3a', 0.6);
       c.fillRect(0, RIM, PIT, FAR - RIM - 0.05);
       for (const [y, dim] of [[FAR - 0.02, 0.34], [FAR - 0.16, 0.22], [FAR - 0.32, 0.12]] as const) for (let x = 0.2; x < PIT - 0.2; x += CUBE * 0.8) block(x + (r() - 0.5) * 0.12, y + (r() - 0.5) * 0.1, CUBE * (0.85 + r() * 0.3), dim);
       return;
@@ -176,13 +172,13 @@ export class Track {
     c.fillRect(0, SOIL, PIT, 0.14);
     c.globalAlpha = 1;
     const low = SOIL + 0.07;
-    c.fillStyle = BED.padDark;
+    c.fillStyle = TRACK.padDark;
     c.fillRect(0, low, PIT, RIM - low - 0.03);
-    c.fillStyle = BED.pad;
+    c.fillStyle = TRACK.pad;
     c.fillRect(0, low + 0.06, PIT, RIM - low - 0.06);
-    c.fillStyle = mixColor(BED.pad, '#fff6e0', 0.42);
+    c.fillStyle = mixColor(TRACK.pad, '#fff6e0', 0.42);
     c.fillRect(0, RIM - 0.03, PIT, 0.03);
-    c.fillStyle = BED.padDark;
+    c.fillStyle = TRACK.padDark;
     for (let x = 1.2; x < PIT; x += 1.2) c.fillRect(x - 0.008, low + 0.06, 0.016, RIM - low - 0.09);
   }
 
@@ -254,7 +250,7 @@ export class Track {
     c.beginPath();
     for (let i = 0; i <= 40; i++) c.lineTo(0.06 + ((W - 0.12) * i) / 40, hang((W * i) / 40));
     c.stroke();
-    const colors = [BED.pad, '#fff3d6', '#1f8f98', '#ffb14a'];
+    const colors = [TRACK.pad, '#fff3d6', '#1f8f98', '#ffb14a'];
     for (let i = 0; i < 24; i++) {
       const x = ((i + 0.75) / 24.5) * W, y = hang(x);
       c.fillStyle = mixColor(colors[i % 4], p.haze, 0.22);

@@ -1,4 +1,5 @@
-import { makeLine, progress, type Line } from './daily';
+import { makeAsk, type Ask } from './asks';
+import { costOf, GIFTS, nextGift, owns } from './looks';
 import { el, Panel } from './dom';
 import { Figure } from './render/figure';
 import { BED } from './render/palette';
@@ -9,38 +10,47 @@ import type { Joints } from './sim/body';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
-import { fitTo, Wardrobe } from './wardrobe';
+import { fitTo, giftPicture, Places, Wardrobe } from './wardrobe';
 
-/** The trick book: every trick played out with the thumb that does it, the daily line, and looks to wear. */
+type Tab = 'tricks' | 'looks' | 'world';
+/** The trick book: every trick played out with the thumb that does it, the combo to land, and all there is to wear and play on. */
 export class Book extends Panel {
-  private tab: 'tricks' | 'looks' = 'tricks';
+  private tab: Tab = 'tricks';
   private shown = ''; // the trick playing
   private playing: HTMLElement | null = null;
   private pictures!: Pictures;
   private wardrobe: Wardrobe;
+  private places: Places;
 
-  constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Entry) => void) {
+  constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Entry) => void, dressUp: () => void) {
     super(root, () => this.sheet(), changed);
-    this.wardrobe = new Wardrobe(save);
+    this.wardrobe = new Wardrobe(save, dressUp);
+    this.places = new Places(save, dressUp);
   }
 
   /** Opens on a tab, such as looks when a new one was just earned. */
-  openAt(tab: 'tricks' | 'looks'): void {
+  openAt(tab: Tab): void {
     this.tab = tab;
     this.open();
   }
 
+  close(): void {
+    this.save.unseen = []; // seen now
+    store(this.save);
+    super.close();
+  }
+
   private sheet(): Node[] {
     const done = el('button', { textContent: 'Done', onclick: () => this.close() });
-    const tab = (id: 'tricks' | 'looks', label: string) => {
+    const tab = (id: Tab, label: string) => {
       const b = el('button', { textContent: label, onclick: () => { this.tab = id; this.shown = ''; this.redraw(); } });
       b.setAttribute('aria-pressed', String(this.tab === id));
       return b;
     };
     this.playing = null;
     return [
-      el('div', { className: 'bar' }, el('div', { className: 'tabs' }, tab('tricks', 'Tricks'), tab('looks', 'Character')), done),
-      ...(this.tab === 'tricks' ? this.tricks() : this.wardrobe.build()),
+      el('div', { className: 'bar' }, el('div', { className: 'tabs' }, tab('tricks', 'Tricks'), tab('looks', 'Character'), tab('world', 'World')), done),
+      ...(this.tab === 'tricks' ? this.tricks() : this.tab === 'looks' ? this.wardrobe.build() : this.places.build()),
     ];
   }
 
@@ -49,7 +59,7 @@ export class Book extends Panel {
     const got = ENTRIES.filter((e) => tricks[e.name]).length;
     const all = el('progress', { max: ENTRIES.length, value: got });
     all.setAttribute('aria-label', 'Tricks landed');
-    const out: Node[] = [this.line(), this.how(), el('div', { className: 'total' },
+    const out: Node[] = [this.line(), ...this.gift(), this.how(), el('div', { className: 'total' },
       el('p', {}, el('b', { textContent: `${got}` }), ` of ${ENTRIES.length} tricks landed`), all)];
     this.pictures = new Pictures(this.root);
     for (const g of BOOK) {
@@ -99,17 +109,26 @@ export class Book extends Panel {
   }
 
   private line(): Node {
-    const { save } = this, line = save.day!;
-    const card = el('div', { className: 'card' }, el('h3', { textContent: line.n ? 'Extra line' : "Today's line" }), lineText(line, 0));
-    card.append(el('p', { textContent: line.done
-      ? `Landed. That makes ${save.lines} line${save.lines === 1 ? '' : 's'} so far.`
-      : 'Land these three in a row. Bounce as high as you like first.' }));
-    card.append(el('button', { className: 'quiet', textContent: line.done ? 'Another line' : 'Swap this line', onclick: () => {
-      save.day = makeLine(line.day, line.n + 1, save.best, save.tricks, save.twoHands);
+    const { save } = this, place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed', ask = (save.asks[place] ??= makeAsk(place, 0, save));
+    const card = el('div', { className: 'card' }, el('h3', { textContent: place === 'cliff' ? 'Dive to do' : place === 'floor' ? 'Combo for the track' : 'Combo to land' }), lineText(ask, 0));
+    card.append(el('p', { textContent: `${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
+    card.append(el('button', { className: 'quiet', textContent: 'Swap it', onclick: () => {
+      save.asks[place] = makeAsk(place, ask.n + 1, save);
       store(save);
       this.redraw();
     } }));
     return card;
+  }
+
+  /** What the combos are going toward. */
+  private gift(): Node[] {
+    const { save } = this, g = nextGift(save), all = GIFTS.length, have = GIFTS.filter((q) => owns({ id: '', name: '', gift: q.key }, save)).length;
+    if (!g) return [el('div', { className: 'card' }, el('h3', { textContent: 'Everything is unlocked' }), el('p', { textContent: `All ${all} of them. That is a lot of combos.` }))];
+    const picture = el('canvas', {}), cost = costOf(g, save), bar = el('progress', { max: cost, value: save.toward });
+    bar.setAttribute('aria-label', `${save.toward} of ${cost}`);
+    requestAnimationFrame(() => { if (picture.isConnected) giftPicture(picture, g, save); });
+    return [el('div', { className: 'card gift' }, picture, el('div', {}, el('h3', { textContent: 'Next unlock' }), el('strong', { textContent: g.name }), bar,
+      el('p', { textContent: `${have} of ${all} unlocked. Longer combos count for more. Tap anything locked under Character or World to go for that instead.` })))];
   }
 
   private row(e: Entry): Node {
@@ -153,15 +172,14 @@ export class Book extends Panel {
 }
 
 /** Back tuck × Full × Back layout, with the part already done picked out. */
-export function lineText(line: Line, upTo: number): HTMLElement {
+export function lineText(line: Ask, upTo: number): HTMLElement {
   const p = el('p', { className: 'names' });
   line.tricks.forEach((name, i) => {
     if (i) p.append(el('i', { textContent: '×' }), el('wbr'));
-    p.append(el('span', { textContent: name, className: line.done || i < upTo ? 'got' : '' }));
+    p.append(el('span', { textContent: name, className: i < upTo ? 'got' : '' }));
   });
   return p;
 }
-export { progress };
 
 type Ctx = CanvasRenderingContext2D;
 /** Draws a small strobe picture of each trick as it scrolls into view, one per frame so scrolling stays smooth. */

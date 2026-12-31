@@ -131,7 +131,7 @@ body.floor #height b::after { content: none; }
 #rewatch.new { opacity: 1; animation: pop 0.3s ease-out; transition-duration: 0.15s; }
 #replay { position: fixed; inset: 0; animation: dip 0.25s ease-out; touch-action: none; }
 @keyframes dip { 0% { background: #0b1a3ab0; } 100% { background: transparent; } }
-body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad, #spot, #fan, #hint, #coach) { visibility: hidden; }
+body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #gift, #pad, #spot, #fan, #hint, #coach) { visibility: hidden; }
 .deck {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);
   display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: 26px; background: #0b1a3ad9;
@@ -259,6 +259,25 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #hint button::before, #hint button::after { content: ''; position: absolute; left: 17px; top: 24px; width: 16px; height: 2.5px; border-radius: 2px; background: currentColor; rotate: 45deg; }
 #hint button::after { rotate: -45deg; }
 #hint small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
+#hint .pips { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
+.pips i { width: 16px; height: 4px; border-radius: 2px; background: #ffffff3d; }
+.pips i.on { background: var(--amber); }
+#hint.line.slim { padding: 7px 18px 8px; font-size: 15px; background: #0b1a3a73; }
+#hint.line.slim.shuts { padding-right: 42px; }
+#hint.line.slim small { display: none; }
+#hint.line.slim .pips { margin-top: 5px; }
+/* Something new to use, off to the side of where the thumbs are. */
+#gift {
+  position: fixed; left: 14px; top: 22.5%; z-index: 3; display: flex; align-items: center; gap: 10px; max-width: min(calc(100% - 28px), 340px); padding: 8px 10px 8px 8px; border-radius: 24px;
+  background: #0b1a3ad9; color: var(--paper);
+}
+#gift[hidden] { display: none; }
+#gift.in { animation: pop 0.35s ease-out; }
+#gift canvas { width: 62px; height: 72px; flex: none; border-radius: 17px; background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); }
+#gift div { min-width: 0; }
+#gift small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
+#gift strong { display: block; font-size: 18px; font-weight: 800; line-height: 1.15; }
+#gift button { flex: none; min-height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: var(--amber); color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; }
 /* A thumb to copy: pressing, held, lifting off or sliding across. */
 #cue { position: fixed; left: 50%; translate: -50% 0; width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.18s; }
 #cue.on { opacity: 1; }
@@ -276,7 +295,7 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes cue-lift { from { scale: 0.86; background: var(--amber); } to { scale: 1.3; background: #fff5dc00; } }
 @keyframes cue-ring { from { scale: 0.9; opacity: 1; } to { scale: 1.9; opacity: 0; } }
 @keyframes cue-swipe { 0%, 15% { translate: -56px; } 70%, 100% { translate: 56px; } }
-body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #spot, #fan) { visibility: hidden; }
+body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #gift, #spot, #fan) { visibility: hidden; }
 .names span { white-space: nowrap; }
 .names i { font-style: normal; opacity: 0.55; margin: 0 0.35em; }
 .names .got { color: var(--amber); }
@@ -342,6 +361,11 @@ progress::-webkit-progress-value { background: var(--amber); }
 .panel .total b { font-size: 30px; font-weight: 900; color: var(--paper); }
 .total progress { display: block; width: 100%; height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
 /* Keep gradients to three colours: four or more crashed the graphics of Google's Android emulator. */
+.panel .card.gift { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: center; margin-top: 12px; background: var(--card); }
+.card.gift canvas { width: 92px; height: 112px; border-radius: 18px; background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); }
+.card.gift strong { font-size: 21px; font-weight: 800; }
+.panel .card.gift p { margin: 8px 0 0; color: #cdd7ee; }
+.card.gift progress { display: block; width: 100%; height: 10px; margin-top: 8px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
 /* Trick cards, two across. The one playing takes the whole width. */
 .panel ul.tricks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 10px; }
 .panel .tricks button {
@@ -385,6 +409,7 @@ progress::-webkit-progress-value { background: var(--amber); }
 .panel .chips button { flex: none; min-height: 44px; padding: 0 16px; font-size: 17px; background: #ffffff1c; color: #cdd7ee; box-shadow: none; }
 .panel .chips button[aria-pressed='true'] { background: var(--paper); color: var(--ink); }
 .parts { padding-top: 6px; }
+.tabs + .parts, .bar + .parts > h3:first-child { margin-top: 6px; }
 .panel .keep { margin: 14px 0 0; width: 100%; }
 .panel .keep:first-child { margin-top: 0; }
 .swatches { display: grid; grid-template-columns: repeat(7, 1fr); gap: 9px; }
@@ -396,12 +421,16 @@ progress::-webkit-progress-value { background: var(--amber); }
   background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); color: #fff; text-align: center;
 }
 .panel .looks button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--amber); }
-.panel .looks button:disabled { opacity: 1; background: var(--card); }
-.looks button:disabled canvas { opacity: 0.4; }
+.panel .looks button.shut { opacity: 1; background: var(--card); }
+.looks button.shut canvas { opacity: 0.6; }
+.panel .looks button.next { box-shadow: 0 0 0 3px #7fd0ff; }
+.looks button.next canvas { opacity: 0.85; }
+.panel .looks button.fresh::after { content: ''; position: absolute; top: 9px; right: 9px; width: 12px; height: 12px; border-radius: 6px; background: var(--amber); }
+.panel .looks button { position: relative; }
 .looks canvas { width: 100%; height: 122px; }
 .looks strong { font-size: 17px; font-weight: 800; }
 .looks span { font-size: 14px; font-weight: 600; line-height: 1.25; min-height: 1.25em; }
-.panel .looks button:disabled span { color: #cdd7ee; }
+.panel .looks button.shut span { color: #cdd7ee; }
 
 @media (prefers-reduced-motion: reduce) {
   #callout.show { animation-timing-function: steps(1, end); }

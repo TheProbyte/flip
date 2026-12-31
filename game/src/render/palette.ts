@@ -12,20 +12,21 @@ export interface Palette {
   bank: string[]; // pines and shore: in shade, lit
   lawn: string[]; // far edge, near edge
   cloud: string[]; // lit, middle, underneath
+  leaf: string[]; // crowns of the trees: in shade, lit
 }
 
 /** The climb passes from golden hour through sunset into the night. Blended by altitude in metres. */
 export const LAYERS: { at: number; p: Palette }[] = [
   { at: 3, p: { sky: ['#0f6a94', '#33a3b8', '#8fd6c4', '#fbe3a6', '#ffbf7a'], sun: ['#fffbe0', '#ffa347'], haze: '#ffdca0', rock: ['#8ec4c6', '#3f8fa3', '#1f6f7e'], lit: ['#ffd9a6', '#ffbd83'], snow: ['#fffaf0', '#b5dfe6'],
-    water: ['#ffd99b', '#6fc3bd', '#1f7c96'], bank: ['#0f4653', '#2f8a6e'], lawn: ['#8fc75e', '#1f6b54'], cloud: ['#ffffff', '#ffe9c4', '#a9d8d6'] } },
+    water: ['#ffd99b', '#6fc3bd', '#1f7c96'], bank: ['#0f4653', '#2f8a6e'], leaf: ['#0f4653', '#2f8a6e'], lawn: ['#8fc75e', '#1f6b54'], cloud: ['#ffffff', '#ffe9c4', '#a9d8d6'] } },
   { at: 7, p: { sky: ['#1b4f9a', '#4f94d4', '#a9c8e8', '#ffcfb0', '#ff9d76'], sun: ['#fff6c8', '#ff8a45'], haze: '#ffc6a0', rock: ['#a3a7d6', '#5c79bd', '#345a94'], lit: ['#ffc9ad', '#ffa886'], snow: ['#fffaf2', '#bccdf2'],
-    water: ['#ffc39c', '#b69ac4', '#3f6fae'], bank: ['#163a66', '#3a7a92'], lawn: ['#74ad78', '#1c5566'], cloud: ['#fffdf6', '#ffd9c0', '#a6b4e4'] } },
+    water: ['#ffc39c', '#b69ac4', '#3f6fae'], bank: ['#163a66', '#3a7a92'], leaf: ['#163a66', '#3a7a92'], lawn: ['#74ad78', '#1c5566'], cloud: ['#fffdf6', '#ffd9c0', '#a6b4e4'] } },
   { at: 12, p: { sky: ['#2a2a80', '#6a4bb8', '#cf6bb4', '#ff8d86', '#ffc27c'], sun: ['#fff0a8', '#ff6647'], haze: '#ff9f86', rock: ['#a76cb0', '#6a4ba0', '#43358a'], lit: ['#ff9f98', '#ff7f86'], snow: ['#ffe8dc', '#c39ae0'],
-    water: ['#ff9d7e', '#c565a6', '#54409c'], bank: ['#251f60', '#5a4a94'], lawn: ['#5a5f98', '#241f5c'], cloud: ['#fff0e2', '#ffb09c', '#a06cc4'] } },
+    water: ['#ff9d7e', '#c565a6', '#54409c'], bank: ['#251f60', '#5a4a94'], leaf: ['#251f60', '#5a4a94'], lawn: ['#5a5f98', '#241f5c'], cloud: ['#fff0e2', '#ffb09c', '#a06cc4'] } },
   { at: 17, p: { sky: ['#0d1048', '#2f2a8c', '#7a3fa6', '#d85a95', '#ff9478'], sun: ['#ffd08a', '#ff4d55'], haze: '#d0609c', rock: ['#7a4aa8', '#432f8e', '#2a2470'], lit: ['#e06a9c', '#c257a0'], snow: ['#f5bfe0', '#8a6ccc'],
-    water: ['#e0688f', '#7a419c', '#2f2678'], bank: ['#15164c', '#3b3486'], lawn: ['#2f3278', '#14144a'], cloud: ['#ffc6e0', '#b86cc0', '#4a3f9c'] } },
+    water: ['#e0688f', '#7a419c', '#2f2678'], bank: ['#15164c', '#3b3486'], leaf: ['#15164c', '#3b3486'], lawn: ['#2f3278', '#14144a'], cloud: ['#ffc6e0', '#b86cc0', '#4a3f9c'] } },
   { at: 23, p: { sky: ['#03061a', '#08124a', '#16287a', '#3a3f9c', '#7a5fb8'], sun: ['#ff9a7a', '#d8406e'], haze: '#4348a4', rock: ['#3a45a0', '#1f2a7c', '#141d5c'], lit: ['#6a7ae0', '#5a6cd8'], snow: ['#cad8ff', '#5f70cc'],
-    water: ['#5a5cc0', '#2c358c', '#10164c'], bank: ['#080e36', '#222f74'], lawn: ['#1a2464', '#080e36'], cloud: ['#b0bffc', '#5b68cc', '#232c80'] } },
+    water: ['#5a5cc0', '#2c358c', '#10164c'], bank: ['#080e36', '#222f74'], leaf: ['#080e36', '#222f74'], lawn: ['#1a2464', '#080e36'], cloud: ['#b0bffc', '#5b68cc', '#232c80'] } },
 ];
 
 /** Front and back are different colours, so a half twist is easy to see. */
@@ -34,12 +35,10 @@ export const BODY = {
   legs: '#1d4f63', legsFar: '#143a4c', stripe: '#ffb14a', shoe: '#fff3d6', shoeFar: '#c3b391',
   hair: '#12202f', hat: '#ffb14a', eye: '#12202f',
   hairStyle: 'tail' as HairStyle,
-  hatStyle: 'band' as 'none' | 'band' | 'ninja' | 'cap' | 'back' | 'beanie' | 'ears' | 'phones' | 'crown',
-  face: 'none' as 'none' | 'freckles' | 'glasses' | 'shades',
-  top: 'tank' as 'tank' | 'tee' | 'long' | 'hoodie' | 'gi',
-  bottoms: 'shorts' as 'shorts' | 'loose' | 'joggers' | 'tights',
-  feet: 'shoes' as 'shoes' | 'high' | 'socks' | 'bare',
-  hands: 'bands' as 'none' | 'bands' | 'wraps' | 'gloves',
+  // Which of each is worn. What there is to choose from is in `looks.ts`.
+  hatStyle: 'band', face: 'none', top: 'tank', bottoms: 'shorts', feet: 'shoes', hands: 'bands',
+  print: 'plain', legsPrint: 'plain', // laid over the cloth in the stripe's colour
+  extra: 'none', extraColor: '#ff5d4d', // on the back
   build: 1, // how thick the body is
   shape: 'even' as 'curvy' | 'even' | 'broad',
   beard: 'none' as 'none' | 'stubble' | 'full' | 'tache',
@@ -47,7 +46,14 @@ export const BODY = {
 export const BED = {
   mat: '#10263a', matLand: '#6fd3ae', under: '#21475e', gap: '#0b1826', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834',
   leg: '#4b929a', legFar: '#2c646e', spring: '#8fb9b4', mark: '#f4d9b8', light: '#fff3d6', now: '#ffc55c', word: '#a8f0d0',
+  art: 'none', padArt: 'none', padInk: ['#ffffff'], // what is on the mat, and along the edge
 };
+/** The tumble track. Left alone it goes with the trampoline. */
+export const TRACK = {
+  own: false, carpet: '#34747f', art: 'panels', ink: ['#10263a'], mark: '#f4d9b8', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834', padArt: 'none', padInk: ['#ffffff'], coil: '#8fb9b4', foam: [] as string[],
+};
+/** What follows the feet through the air. */
+export const TRAIL = { kind: 'ribbon' };
 /** The trail has two sides as well, so it turns over with each half twist. */
 export const RIBBON = ['#fff3d6', '#ff7a5c'];
 

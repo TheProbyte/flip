@@ -5,8 +5,11 @@ import { CLIFF, OUT, UP_AT } from '../sim/dive';
 import { Backdrop } from './backdrop';
 import { Cliff } from './cliff';
 import { Figure } from './figure';
-import { BED, hourAt, mixColor, paletteAt, RIBBON, type Palette } from './palette';
+import { glyph } from './brush';
+import { matArt, padArt } from './mats';
+import { BED, hourAt, mixColor, paletteAt, RIBBON, TRAIL, type Palette } from './palette';
 import { Plate } from './plates';
+import { SCENE, texture } from './scenery';
 import { Track } from './track';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
@@ -19,7 +22,6 @@ const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the h
 const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
 const TURF_W = 7.6;
 const TURF_H = 2.1;
-const PETALS = ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'];
 
 function seeded(seed: number) {
   let s = seed;
@@ -97,6 +99,14 @@ export class Scene {
     this.grass.sort((a, b) => b.y - a.y);
     for (let i = 0; i < 26; i++) this.motes.push({ x: (r() - 0.5) * 6, y: r() * 9, s: 0.008 + r() * 0.016, at: r() * 20, vy: 0 });
     this.resize();
+  }
+
+  /** The place has changed, so everything in it is painted again. */
+  repaint(): void {
+    const { scale } = this;
+    this.backdrop.forget();
+    this.resize();
+    this.scale = scale;
   }
 
   private sharp = 2;
@@ -331,13 +341,13 @@ export class Scene {
     if (this.open) this.cliff.overhang(c, hour, LAWN, paletteAt(this.camY), this.wind(this.cliff.edge));
     // Nothing grows right at the edge. What it reaches shrinks away instead of vanishing.
     const room = (q: { x: number; y: number }) => !this.open ? 1 : smooth((this.cliff.edge - 0.3 - q.x - Math.max(0, q.y - LAWN + 0.35)) / 0.35) * smooth((q.y - this.cliff.under) / 0.3);
-    for (const g of this.grass) {
+    if (SCENE.ground !== 'grid') for (const g of SCENE.ground === 'grass' ? this.grass : this.grass.filter((_, i) => i % 5 === 2)) {
       const k = Math.abs(g.x) < wide ? room(g) : 0;
-      if (k) put(this.tuft, g.x, g.y, g.s * 1.9 * k, g.s * 1.3 * k, this.wind(g.x) * 6);
+      if (k) put(this.tuft, g.x, g.y, g.s * 1.9 * k, g.s * 1.3 * k, SCENE.ground === 'grass' || SCENE.ground === 'seabed' ? this.wind(g.x) * 6 : 0);
     }
-    for (const f of this.flowers) {
+    if (SCENE.bloom !== 'none') for (const f of this.flowers) {
       const k = Math.abs(f.x) < wide ? room(f) : 0;
-      if (k) put(this.blooms[f.kind], f.x, f.y, f.s * 2 * k, f.s * 3.6 * k, this.wind(f.x) * 7);
+      if (k) put(this.blooms[f.kind], f.x, f.y, f.s * 2 * k, f.s * 3.6 * k, SCENE.bloom === 'flower' ? this.wind(f.x) * 7 : 0);
     }
   }
 
@@ -354,7 +364,8 @@ export class Scene {
       green.addColorStop(0.5, mixColor(p.lawn[0], p.lawn[1], 0.62));
       green.addColorStop(1, p.lawn[1]);
       c.lineCap = 'round';
-      for (const [color, off] of [[dark, 0.03], [tip, 0]] as const) {
+      const grass = SCENE.ground === 'grass';
+      if (grass) for (const [color, off] of [[dark, 0.03], [tip, 0]] as const) {
         c.strokeStyle = color;
         c.lineWidth = 0.018;
         c.beginPath();
@@ -384,7 +395,9 @@ export class Scene {
       c.fill();
       // Short grass all over, a little lighter or darker than what it grows on.
       const r = seeded(9);
-      for (const color of [dark, tip]) {
+      c.globalAlpha = 1;
+      if (!grass) texture(c, p, wide, LAWN, TURF_H - 0.1, r);
+      else for (const color of [dark, tip]) {
         c.strokeStyle = color;
         c.globalAlpha = 0.28;
         c.lineWidth = 0.014;
@@ -402,6 +415,23 @@ export class Scene {
       const { blade, dark, tip } = parts(p);
       c.setTransform(T, 0, 0, -T, T * 0.95, T * 1.3);
       c.lineCap = 'round';
+      const { ground } = SCENE;
+      if (ground !== 'grass' && ground !== 'sand') { // a mound, a gumdrop, a rock or some weed
+        if (ground === 'seabed') {
+          for (const [color, wide] of [[p.leaf[0], 0.15], [p.leaf[1], 0.06]] as const) for (const k of [-1, 0, 1]) { c.strokeStyle = color; c.lineWidth = wide; c.beginPath(); c.moveTo(k * 0.2, 0.05); c.bezierCurveTo(k * 0.3 - 0.2, 0.4, k * 0.3 + 0.25, 0.7, k * 0.45, 1.05 - Math.abs(k) * 0.25); c.stroke(); }
+          return;
+        }
+        const main = ground === 'icing' ? SCENE.blooms[0] : ground === 'snow' ? '#ffffff' : mixColor(p.bank[1], p.lawn[0], 0.35), low = ground === 'snow' ? 0.4 : ground === 'icing' ? 0.72 : 0.5;
+        for (const [color, k] of [[mixColor(main, p.lawn[1], 0.45), 1], [main, 0.82]] as const) {
+          c.fillStyle = color;
+          c.beginPath();
+          c.moveTo(-0.6 * k, 0.03);
+          if (ground === 'dust' || ground === 'ash') for (const [x, y] of [[-0.5, 0.6], [-0.1, 1], [0.35, 0.8], [0.62, 0.03]]) c.lineTo(x * k + (1 - k) * 0.3, y * low * 1.1);
+          else c.bezierCurveTo(-0.5 * k, low * 1.35, 0.5 * k + 0.05, low * 1.35, 0.62 * k, 0.03);
+          c.fill();
+        }
+        return;
+      }
       for (const [color, shift, tall] of [[dark, 0.1, 0.85], [blade, 0, 1], [tip, -0.05, 0.8]] as const) {
         c.strokeStyle = color;
         c.lineWidth = 0.12;
@@ -414,8 +444,21 @@ export class Scene {
       }
     });
     const F = 0.1 * m;
-    this.blooms = PETALS.map((color, kind) => new Plate(F * 2, F * 3.6, (c, p) => {
+    this.blooms = SCENE.blooms.map((color, kind) => new Plate(F * 2, F * 3.6, (c, p) => {
       c.setTransform(F, 0, 0, -F, F, F * 3.6);
+      if (SCENE.bloom !== 'flower') { // lying on the ground instead of growing
+        const low = mixColor(color, p.lawn[1], 0.42), high = mixColor(color, p.lawn[1], 0.06);
+        for (const [q, k] of [[low, 1], [high, 0.8]] as const) {
+          c.fillStyle = q;
+          c.beginPath();
+          if (SCENE.bloom === 'shell') { c.moveTo(0, 0); for (let i = 0; i <= 5; i++) { const a = Math.PI * (0.12 + (0.76 * i) / 5); c.quadraticCurveTo(Math.cos(a + 0.24) * 1.02 * k, 0.05 + Math.sin(a + 0.24) * 1.02 * k, Math.cos(a) * 0.88 * k, 0.05 + Math.sin(a) * 0.88 * k); } }
+          else if (SCENE.bloom === 'gum') { c.moveTo(-0.6 * k, 0); c.bezierCurveTo(-0.55 * k, 1.5 * k, 0.6 * k, 1.5 * k, 0.6 * k, 0); }
+          else for (const [x, y] of [[-0.7, 0], [-0.5, 0.45], [-0.05, 0.68], [0.45, 0.5], [0.7, 0]]) c.lineTo(x * k + (1 - k) * 0.3, y * k);
+          c.fill();
+        }
+        if (SCENE.bloom === 'shell') { c.strokeStyle = low; c.lineWidth = 0.07; c.beginPath(); for (const a of [0.9, 1.35, 1.8, 2.25]) { c.moveTo(0, 0.08); c.lineTo(Math.cos(a) * 0.62, 0.05 + Math.sin(a) * 0.62); } c.stroke(); }
+        return;
+      }
       c.strokeStyle = c.fillStyle = parts(p).dark;
       c.lineWidth = 0.26;
       c.lineCap = 'round';
@@ -451,21 +494,35 @@ export class Scene {
   /** Pollen in the evening light. It floats on its own and is stirred by the jumper going past. */
   private drawMotes(p: Palette, y: number, vy: number, dt: number): void {
     const { c } = this, half = this.h / this.scale / 2, wide = this.w / this.scale / 2;
+    const d = SCENE.drift, fall = d?.fall ?? 0;
     c.fillStyle = p.sun[0];
-    for (const m of this.motes) {
+    this.motes.forEach((m, i) => {
       const near = Math.exp(-((m.x * m.x + (m.y - y) ** 2) * 1.6));
       m.vy += (vy * near * 0.35 - m.vy) * ease(dt, near > 0.05 ? 6 : 1.4);
       m.x += (0.07 + 0.09 * Math.sin(this.time * 0.6 + m.at) + Math.sign(m.x || 1) * near * 0.8) * dt;
-      m.y += (m.vy + 0.05 * Math.cos(this.time * 0.8 + m.at * 2)) * dt;
+      m.y += (m.vy - fall * (0.6 + m.s * 28) + 0.05 * Math.cos(this.time * 0.8 + m.at * 2)) * dt;
       // Keep them around the view, coming back in on the other side.
       const w2 = wide + 0.3, h2 = half + 0.3;
       m.x = ((((m.x - this.camX + w2) % (2 * w2)) + 2 * w2) % (2 * w2)) - w2 + this.camX;
       m.y = ((((m.y - this.camY + h2) % (2 * h2)) + 2 * h2) % (2 * h2)) - h2 + this.camY;
       c.globalAlpha = 0.75 * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 0.9 + m.at)));
+      if (!d) {
+        c.beginPath();
+        c.arc(m.x, m.y, m.s, 0, 7);
+        c.fill();
+        return;
+      }
+      const s = d.size * (0.6 + m.s * 28), t = this.time * 1.6 + m.at;
+      c.fillStyle = c.strokeStyle = d.colors[i % d.colors.length];
+      if (d.shape !== 'dot' && d.shape !== 'star') c.globalAlpha = 0.9;
       c.beginPath();
-      c.arc(m.x, m.y, m.s, 0, 7);
-      c.fill();
-    }
+      if (d.shape === 'petal') { c.ellipse(m.x, m.y, s, s * (0.25 + 0.35 * Math.abs(Math.cos(t))), t * 0.6, 0, 7); c.fill(); }
+      else if (d.shape === 'leaf') glyph(c, 'leaf', m.x, m.y, s, t * 0.7);
+      else if (d.shape === 'star') glyph(c, 'star', m.x, m.y, s);
+      else if (d.shape === 'ring') { c.lineWidth = s * 0.22; c.arc(m.x, m.y, s, 0, 7); c.stroke(); }
+      else if (d.shape === 'bar') { c.lineWidth = s * 0.5; c.lineCap = 'round'; c.moveTo(m.x - Math.cos(t) * s, m.y - Math.sin(t) * s); c.lineTo(m.x + Math.cos(t) * s, m.y + Math.sin(t) * s); c.stroke(); }
+      else { c.arc(m.x, m.y, s, 0, 7); c.fill(); }
+    });
     c.globalAlpha = 1;
   }
 
@@ -476,7 +533,7 @@ export class Scene {
       const s = i % 2 ? 1 : -1, r = Math.random();
       this.petals.push({
         x: at === undefined ? s * (0.5 + r * 1.5) : at + s * (0.2 + r * 0.5), y: (at === undefined ? GROUND : -0.05) + 0.05 + Math.random() * 0.2, vx: s * (0.3 + Math.random() * 0.9), vy: (1.2 + Math.random() * 2.2) * (0.5 + power * 0.7),
-        a: Math.random() * 6, age: 0, kind: i % PETALS.length, low: at === undefined ? GROUND - 0.3 : -0.3 * Math.random(),
+        a: Math.random() * 6, age: 0, kind: i % SCENE.blooms.length, low: at === undefined ? GROUND - 0.3 : -0.3 * Math.random(),
       });
     }
     if (this.petals.length > 90) this.petals.splice(0, this.petals.length - 90);
@@ -493,7 +550,7 @@ export class Scene {
       q.y = Math.max(q.low, q.y + q.vy * dt);
       const t = this.time * 3 + q.a;
       c.globalAlpha = Math.min(1, (2.6 - q.age) * 1.4);
-      c.fillStyle = PETALS[q.kind];
+      c.fillStyle = SCENE.blooms[q.kind] ?? SCENE.blooms[0];
       c.beginPath();
       c.ellipse(q.x, q.y, 0.036, 0.008 + 0.017 * Math.abs(Math.cos(t)), t * 0.7, 0, 7);
       c.fill();
@@ -651,6 +708,18 @@ export class Scene {
     }
     c.fill();
 
+    const art = matArt(BED.art);
+    if (art) { // painted on, and it stretches too
+      c.globalAlpha = 1 - this.glow * 0.45;
+      for (const { color, at } of art) {
+        c.fillStyle = color;
+        c.beginPath();
+        for (const [u, v] of at) c.lineTo(this.matX(u, v), this.matY(u, v));
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+
     // The lines stretch with it, which is what makes the dip read as depth.
     c.strokeStyle = mixColor(BED.mark, BED.mat, this.glow * 0.6);
     c.lineWidth = 0.026;
@@ -782,6 +851,7 @@ export class Scene {
     bar(BED.padDark, -half, half, 0.2);
     c.translate(0, 0.02);
     bar(mixColor(BED.pad, BED.now, hit), -half, half, 0.165);
+    if (BED.padArt !== 'none') { c.globalAlpha = 1 - hit; padArt(c, BED.padArt, BED.padInk, -half, half, y, 0.15); c.globalAlpha = 1; }
     // Light along its top, and the seams between the cushions.
     c.translate(0, 0.055);
     bar(mixColor(mixColor(BED.pad, BED.now, hit), '#fff6e0', 0.42), -half * 0.99, half * 0.99, 0.022);
@@ -954,6 +1024,7 @@ export class Scene {
     const LIFE = 1.05;
     const { c, ribbon } = this;
     while (ribbon.length && this.clock - ribbon[0].at > LIFE) ribbon.shift();
+    if (TRAIL.kind !== 'ribbon') return this.fancy(LIFE);
     // Average each point with its neighbours in the same stroke, so quick kicks curve instead of kinking.
     const soft = ribbon.map((p, i) => {
       let x = p.x, y = p.y, n = 1;
@@ -989,8 +1060,87 @@ export class Scene {
     }
     c.globalAlpha = 1;
   }
+
+  /** The other things that can follow the feet. Each bit is worked out from where the feet were, so it stays put as it fades. */
+  private fancy(LIFE: number): void {
+    const { c, ribbon } = this, { kind } = TRAIL;
+    if (kind === 'none') return;
+    const bits = BITS[kind];
+    if (bits) {
+      for (const p of ribbon) {
+        const id = Math.round(p.at / STEP / 3);
+        if (id % bits.every) continue;
+        const t = (this.clock - p.at) / LIFE, h = (id * 0.618) % 1, x = p.x + (h - 0.5) * 0.16 + Math.sin(t * 5 + id) * 0.05, y = p.y + ((id * 0.381) % 1 - 0.5) * 0.12 + bits.up * t * t;
+        const s = bits.size * (0.7 + 0.6 * h) * (1 - t * t * 0.6), a = t * 3 + id;
+        c.globalAlpha = Math.min(1, (1 - t) * 2.2) * 0.92;
+        c.fillStyle = c.strokeStyle = bits.colors[Math.floor(h * 97) % bits.colors.length];
+        if (bits.shape === 'ring') { c.lineWidth = s * 0.2; c.beginPath(); c.arc(x, y, s, 0, 7); c.stroke(); }
+        else if (bits.shape === 'bar') { c.lineWidth = s * 0.55; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s); c.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s); c.stroke(); }
+        else glyph(c, bits.shape, x, y, s, bits.shape === 'heart' || bits.shape === 'bolt' ? Math.PI + Math.sin(a) * 0.3 : a);
+      }
+      c.globalAlpha = 1;
+      return;
+    }
+    if (kind === 'fire' || kind === 'comet') {
+      const [out, mid, hot] = kind === 'fire' ? ['#ff4a1f', '#ff9a2e', '#ffe98a'] : ['#3f6bff', '#7ac8ff', '#ffffff'];
+      const at = ribbon.map((p) => {
+        const id = Math.round(p.at / STEP / 3), t = (this.clock - p.at) / LIFE;
+        return { x: p.x + Math.sin(id * 0.9 + t * 7) * 0.07 * t, y: p.y + (kind === 'fire' ? 0.5 * t * t : 0), t };
+      });
+      c.lineCap = c.lineJoin = 'round';
+      for (const [color, k] of [[out, 1], [mid, 0.62], [hot, 0.28]] as const) {
+        c.strokeStyle = color;
+        // In short lengths, each a little thicker than the one behind it.
+        for (let i = 0; i < at.length - 1; i += 5) {
+          const wide = 0.15 * k * (1 - at[i].t) ** 1.7 * (1 + 0.16 * Math.sin(at[i].t * 30 + this.clock * 9)) - (1 - k) * 0.012;
+          if (wide < 0.005) continue;
+          c.lineWidth = wide;
+          c.beginPath();
+          c.moveTo(at[i].x, at[i].y);
+          for (let n = i + 1; n <= Math.min(i + 5, at.length - 1); n++) c[Math.abs(at[n].t - at[n - 1].t) > 0.05 ? 'moveTo' : 'lineTo'](at[n].x, at[n].y);
+          c.stroke();
+        }
+      }
+      return;
+    }
+    // Bands side by side: a rainbow, or two lines of light.
+    const colors = kind === 'rainbow' ? RAINBOW : ['#ff3fc8', '#3ff0ff'], wide = kind === 'rainbow' ? 0.026 : 0.07;
+    c.lineCap = c.lineJoin = 'round';
+    colors.forEach((color, n) => {
+      const across = (n - (colors.length - 1) / 2) * wide;
+      c.strokeStyle = color;
+      for (let part = 0; part < 4; part++) { // thinner and fainter toward the tail
+        c.globalAlpha = 0.24 + part * 0.2;
+        c.lineWidth = (kind === 'rainbow' ? 0.028 : 0.022) * (0.4 + 0.2 * part);
+        c.beginPath();
+        let on = false;
+        const from = Math.floor((ribbon.length * part) / 4), to = Math.min(ribbon.length - 1, Math.floor((ribbon.length * (part + 1)) / 4));
+        for (let i = from; i <= to; i++) {
+          const a = ribbon[Math.max(0, i - 2)], b = ribbon[Math.min(ribbon.length - 1, i + 2)], p = ribbon[i];
+          if (!p || (i > from && p.at - ribbon[i - 1].at > 0.05)) { on = false; if (!p) continue; }
+          const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+          c[on ? 'lineTo' : 'moveTo'](p.x - (dy / d) * across, p.y + (dx / d) * across);
+          on = true;
+        }
+        c.stroke();
+      }
+    });
+    c.globalAlpha = 1;
+  }
 }
 
+const RAINBOW = ['#ff5d5d', '#ffa24a', '#ffe15c', '#5ecf7a', '#4a9bff', '#a56bff'];
+/** Trails made of small things left behind: what they are, their colours, how fast they rise or sink, and size. */
+const BITS: Record<string, { shape: string; colors: string[]; up: number; size: number; every: number }> = {
+  stars: { shape: 'star', colors: ['#ffe15c', '#fff6cf', '#ffb93a'], up: -0.5, size: 0.095, every: 3 },
+  hearts: { shape: 'heart', colors: ['#ff5d8a', '#ff9fc0', '#ff3f6a'], up: 0.45, size: 0.095, every: 3 },
+  petals: { shape: 'leaf', colors: ['#ffc4d8', '#ff9fc0', '#fff0f5'], up: -0.45, size: 0.085, every: 2 },
+  leaves: { shape: 'leaf', colors: ['#e2571f', '#ffb52e', '#c43a2a'], up: -0.55, size: 0.095, every: 2 },
+  bubbles: { shape: 'ring', colors: ['#dffaff', '#a8ecff'], up: 0.6, size: 0.075, every: 3 },
+  snow: { shape: 'dot', colors: ['#ffffff', '#dcefff'], up: -0.4, size: 0.042, every: 1 },
+  bolts: { shape: 'bolt', colors: ['#fff27a', '#8ae8ff'], up: 0, size: 0.11, every: 3 },
+  confetti: { shape: 'bar', colors: ['#ff5d7a', '#ffd34f', '#4fcf9f', '#3f9bff', '#b06bff'], up: -0.6, size: 0.055, every: 1 },
+};
 const RISE = 1.6; // s back up the cliff
 const smooth = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * u * (u * (6 * u - 15) + 10); };
 /** Share of the way to go this frame, the same at any frame rate. */

@@ -1,0 +1,75 @@
+import { ENTRIES, type Entry } from './sim/book';
+import { DEMOS } from './sim/demos';
+import type { Surface } from './sim/tricks';
+
+export type Place = 'bed' | 'floor' | 'cliff';
+/** A combo to land: tricks in a row. There is always one, and the next comes as soon as this one is landed. */
+export interface Ask {
+  n: number; // how many there have been here, landed or swapped
+  tricks: string[];
+  away?: boolean; // off the screen until the next one
+}
+/** What makes a combo fit the player. */
+export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number }
+
+function random(seed: string): () => number {
+  let s = 7;
+  for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) % 2147483647;
+  for (let i = 0; i < 5; i++) s = (s * 48271) % 2147483647;
+  return () => ((s = (s * 48271) % 2147483647) / 2147483647);
+}
+
+/** Passes down the floor, easy ones first, as `points` of the best pass so far unlock them. */
+export const PASSES: [from: number, ...moves: string[]][] = [
+  [0, 'Roundoff', 'Back tuck'], [0, 'Roundoff', 'Handspring'], [0, 'Roundoff', 'Back layout'], [0, 'Front tuck', 'Roundoff'],
+  [150, 'Roundoff', 'Handspring', 'Back tuck'], [150, 'Roundoff', 'Handspring', 'Back layout'], [250, 'Roundoff', 'Handspring', 'Handspring', 'Back layout'], [250, 'Webster', 'Roundoff'],
+  [400, 'Roundoff', 'Full'], [400, 'Webster', 'B-twist'], [400, 'Gainer', 'Cork'], [400, 'B-twist', 'Roundoff'], [400, 'Front tuck', 'Roundoff', 'Back tuck'],
+  [600, 'Roundoff', 'Handspring', 'Full'], [600, 'Webster', 'Roundoff', 'Back layout'], [600, 'Gainer', 'Roundoff', 'Back tuck'], [600, 'Roundoff', 'Back tuck', 'Back tuck'],
+  [900, 'B-twist', 'Roundoff', 'Handspring', 'Back layout'], [900, 'Roundoff', 'Back layout', 'Full'],
+];
+/** Dives, easy ones first. The next few come once the ones before have been done. */
+export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Full twist classic', 'Gainer layout', 'Double front', 'Gainer double back'];
+
+export function makeAsk(place: Place, n: number, you: Level): Ask {
+  const r = random(`${place}#${n}`), pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
+  if (place === 'cliff') {
+    const done = DIVES.filter((d) => you.dives[d]).length;
+    return { n, tricks: [DIVES[n < 2 && !done ? n : Math.floor(r() * Math.min(DIVES.length, 3 + done))]] };
+  }
+  if (place === 'floor') {
+    const some = PASSES.filter(([from]) => you.passBest >= from);
+    return { n, tricks: (n < 2 && you.passBest < 150 ? PASSES[n] : pick(some)).slice(1) as string[] };
+  }
+  // Tricks within reach, joined up so each starts where the last one landed. Now and then one is new to them.
+  const long = n < 4 ? 2 : pick([2, 3, 3, 3, 4]), reach = Math.max(3, you.best * 0.7);
+  const pool = ENTRIES.filter((e) => DEMOS[e.name].h <= reach && (you.twoHands || !(DEMOS[e.name].second || DEMOS[e.name].taps)) && e.t.to !== 'seat' && e.t.from !== 'seat');
+  const known = (e: Entry) => you.tricks[e.name] > 0 || e.name === 'Back tuck' || e.name === 'Front tuck' || e.name === 'Back layout';
+  const fresh = n > 1 && r() < 0.6 ? Math.floor(r() * long) : -1; // the place in it for something new
+  const tricks: Entry[] = [];
+  let at: Surface = 'feet';
+  for (let i = 0; i < long; i++) {
+    const fits = pool.filter((e) => e.t.from === at && !tricks.includes(e) && (i < long - 1 || e.t.to === 'feet')
+      && (e.t.quarters > 0 || !tricks.some((t) => !t.t.quarters)) // one plain jump at most
+      && (long > 2 || e.t.quarters > 1));
+    const wanted = fits.filter((e) => known(e) !== (i === fresh)), sure = fits.filter(known);
+    const next = pick(wanted.length ? wanted : sure.length ? sure : fits);
+    tricks.push(next);
+    at = next.t.to;
+  }
+  return { n, tricks: tricks.map((e) => e.name) };
+}
+
+/** How much of the ask the latest tricks have covered. */
+export function progress(ask: string[], combo: string[]): number {
+  for (let n = Math.min(ask.length, combo.length); n > 0; n--) {
+    if (ask.slice(0, n).every((name, i) => combo[combo.length - n + i] === name)) return n;
+  }
+  return 0;
+}
+
+export const MIXED = 5;
+/** Points for the tricks since the last reward: the ask, worth more the longer it is, or simply enough different ones. */
+export function reward(ask: Ask, run: string[]): { points: number; asked: boolean } | null {
+  if (progress(ask.tricks, run) === ask.tricks.length) return { points: Math.max(1, ask.tricks.length - 1) + (ask.tricks.length > 3 ? 1 : 0), asked: true };
+  return new Set(run).size >= MIXED ? { points: 2, asked: false } : null;
+}

@@ -2,14 +2,14 @@ import { hourAt } from '../src/render/palette';
 import { dive } from './dives';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
-import { freshFit, newLooks, owns, PARTS, surprise } from '../src/looks';
-import { makeLine, progress } from '../src/daily';
+import { BEDS, costOf, earn, freshFit, GIFTS, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
+import { DIVES, makeAsk, PASSES, progress, reward } from '../src/asks';
 import { BOOK, ENTRIES } from '../src/sim/book';
 import { Demo, type Script } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
 import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest, placeJoints, seenTwist, POSES, relativeInertia, shapeOf, type Joints } from '../src/sim/body';
-import { upgrade, type Save } from '../src/save';
+import { fresh, upgrade, type Save } from '../src/save';
 import { nameTrick, type AirShape, type Surface, type TrickInput } from '../src/sim/tricks';
 import { offUpright, STEP, Trampoline, type Controls, type GameEvent } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
@@ -557,13 +557,12 @@ describe('saves from 0.2', () => {
 
 describe('saves from 0.17', () => {
   const from = (tricks: Record<string, number>) => upgrade({
-    version: 6, tricks, combo: ['Cork', 'Cork-in back-out'], day: { tricks: ['Cork-in back-out', 'Full', 'Cork'] }, used: {},
+    version: 6, tricks, combo: ['Cork', 'Cork-in back-out'], used: {},
   } as unknown as Save);
   it('calls a snatch cannon by its name everywhere', () => {
     const now = from({ 'Cork-in back-out': 3, Cork: 2 });
     expect(now.tricks).toEqual({ 'Snatch cannon': 3, Cork: 2 });
     expect(now.combo).toEqual(['Cork', 'Snatch cannon']);
-    expect(now.day!.tricks).toEqual(['Snatch cannon', 'Full', 'Cork']);
     expect(ENTRIES.map((e) => e.name)).toContain('Snatch cannon');
   });
   it('stops spelling out the basics for someone who has played a while, not for someone new', () => {
@@ -631,15 +630,21 @@ describe('book', () => {
     });
     expect(wrong.map((e) => e.name)).toEqual([]);
   });
-  it('draws up a line that can be done in a row, the same all day', () => {
-    for (const best of [0, 6, 14, 26]) for (let d = 0; d < 200; d++) {
-      const line = makeLine(`2027-01-${d}`, d % 3, best, { 'Back tuck': 3, Full: 2, 'Back drop': 1 });
-      expect(line).toEqual(makeLine(`2027-01-${d}`, d % 3, best, { 'Back tuck': 3, Full: 2, 'Back drop': 1 }));
-      const t = line.tricks.map((n) => ENTRIES.find((e) => e.name === n)!);
-      expect(t).toHaveLength(3);
-      expect([t[0].t.from, t[1].t.from, t[2].t.from]).toEqual(['feet', t[0].t.to, t[1].t.to]);
-      expect(t[2].t.to).toBe('feet');
-      for (const e of t) expect(DEMOS[e.name].h).toBeLessThanOrEqual(Math.max(3, best * 0.7));
+  it('draws up combos that can be done in a row, one after another without end', () => {
+    for (const best of [0, 6, 14, 26]) for (let n = 0; n < 400; n++) {
+      const you = { best, tricks: { 'Back tuck': 3, Full: 2, 'Back drop': 1 }, twoHands: false, dives: {}, passBest: 0 }, ask = makeAsk('bed', n, you);
+      expect(ask).toEqual(makeAsk('bed', n, you));
+      const t = ask.tricks.map((name) => ENTRIES.find((e) => e.name === name)!);
+      expect(t.length).toBeGreaterThanOrEqual(2);
+      expect(t.length).toBeLessThanOrEqual(n < 4 ? 2 : 4);
+      let at: Surface = 'feet';
+      for (const e of t) {
+        expect(e.t.from).toBe(at);
+        at = e.t.to;
+        expect(DEMOS[e.name].h).toBeLessThanOrEqual(Math.max(3, best * 0.7));
+      }
+      expect(at).toBe('feet');
+      expect(new Set(ask.tricks).size).toBe(t.length);
     }
   });
   it('follows a line through a longer combo', () => {
@@ -888,7 +893,7 @@ describe('second finger', () => {
   it('is never needed: every other trick in the book is done with one thumb, and lines wait until it has been used', () => {
     const needs = (n: string) => !!(DEMOS[n].second || DEMOS[n].taps);
     for (const g of BOOK) expect(g.entries.some((e) => needs(e.name))).toBe(/Two thumbs/.test(g.title));
-    for (let n = 0; n < 60; n++) expect(makeLine('2027-02-01', n, 20, {}).tricks.some(needs)).toBe(false);
+    for (let n = 0; n < 60; n++) expect(makeAsk('bed', n, { best: 20, tricks: {}, twoHands: false, dives: {}, passBest: 0 }).tricks.some(needs)).toBe(false);
   });
 });
 
@@ -927,8 +932,66 @@ describe('looks', () => {
     expect(now.fit).toMatchObject({ top: 'hoodie', legs: 'joggers', back: '#4c6a80', skin: freshFit().skin });
     expect(now.bed).toBe('plum');
     expect('outfit' in now).toBe(false);
-    expect(newLooks(now)).toEqual(expect.arrayContaining(['Cat ears', 'Shades', 'Tied band']));
+    expect(now.gifts).toContain('hat:ears');
+    expect(now.unseen).toContain('hat:ears');
+    expect(newLooks(now)).toEqual(expect.arrayContaining(['Shades', 'Tied band']));
     expect(newLooks(now)).toEqual([]);
+  });
+  const blank = (more = {}) => upgrade({ ...fresh(), version: 11, tricks: {}, best: 0, lines: 0, looks: [], combo: [], closet: [], ...more } as never);
+  it('keeps what the daily lines earned, and counts them toward new things', () => {
+    const now = blank({ lines: 8, looks: ['ears', 'cream'], day: { tricks: [] }, closet: [{ ...freshFit(), top: 'tee' }] });
+    expect(now.gifts).toEqual(expect.arrayContaining(['hat:ears', 'bed:cream']));
+    expect(now.gifts.length).toBeGreaterThan(4);
+    expect(now.unseen).toEqual(now.gifts.slice(2));
+    expect('day' in now).toBe(false);
+    const { print: _, extra: __, ...older } = freshFit();
+    expect(blank({ fit: older }).fit).toEqual(freshFit());
+    expect(now.closet[0]).toMatchObject({ top: 'tee', print: 'plain', extra: 'none' });
+  });
+  it('unlocks every single thing in time, and none of it twice', () => {
+    const s = blank();
+    expect(new Set(GIFTS.map((g) => g.key)).size).toBe(GIFTS.length);
+    expect(GIFTS.length).toBeGreaterThan(150);
+    let first = 0;
+    for (let n = 0; n < 2000 && nextGift(s); n++) { if (earn(s, 1).length && !first) first = n + 1; }
+    expect(first).toBe(1);
+    expect(nextGift(s)).toBeUndefined();
+    expect(new Set(s.gifts).size).toBe(s.gifts.length);
+    const feats = Object.fromEntries(ENTRIES.map((e) => [e.name, 1]));
+    Object.assign(s, { best: 20, combo: ['a', 'b', 'c', 'd', 'e', 'f'], tricks: { ...feats, Frydolph: 1, 'Coca-Cola': 1 } });
+    for (const l of [...PARTS.flatMap((p) => p.options), ...SETS, ...BEDS, ...TRACKS, ...SCENES, ...TRAILS]) expect([l.name, owns(l, s)]).toEqual([l.name, true]);
+  });
+  it('goes for whatever the player picked, and carries the rest over', () => {
+    const s = blank({ gifts: [] });
+    s.gifts = GIFTS.filter((g) => g.what === 'Trail').map((g) => g.key); // some behind them, so nothing is cheap
+    s.want = 'scene:moon';
+    const g = nextGift(s)!;
+    expect([g.name, costOf(g, s)]).toEqual(['Moon base', 5]);
+    expect(earn(s, 4)).toEqual([]);
+    expect(earn(s, 2).map((x) => x.key)).toEqual(['scene:moon']);
+    expect([s.want, s.toward]).toEqual(['', 1]);
+  });
+  it('a costume brings every piece of it, and every costume is made of real pieces', () => {
+    for (const set of SETS) {
+      for (const p of PARTS) if (p.style && (set.clothes as Record<string, string>)[p.style] !== undefined) expect([set.name, p.options.some((o) => o.id === (set.clothes as Record<string, string>)[p.style!])]).toEqual([set.name, true]);
+      if (!set.gift) expect([set.name, wearable(set.clothes, blank({ gifts: [] }))]).toEqual([set.name, true]);
+      const s = blank(), hat = PARTS.find((p) => p.style === 'hat')!.options.find((o) => o.id === set.clothes.hat)!;
+      if (!set.gift || !hat.gift) continue;
+      s.gifts = [set.gift];
+      expect(owns(hat, s)).toBe(true);
+    }
+  });
+  it('pays for the combo asked for, or for enough different tricks', () => {
+    const ask = { n: 0, tricks: ['Full', 'Back tuck'] };
+    expect(reward(ask, ['Full'])).toBeNull();
+    expect(reward(ask, ['Barani', 'Full', 'Back tuck'])).toEqual({ points: 1, asked: true });
+    expect(reward(ask, ['A', 'B', 'C', 'D'])).toBeNull();
+    expect(reward(ask, ['A', 'B', 'A', 'C', 'D', 'E'])).toEqual({ points: 2, asked: false });
+    expect(reward({ n: 0, tricks: ['A', 'B', 'C', 'D'] }, ['A', 'B', 'C', 'D'])!.points).toBeGreaterThan(reward({ n: 0, tricks: ['A', 'B', 'C'] }, ['A', 'B', 'C'])!.points);
+    for (let n = 0; n < 50; n++) {
+      expect(PASSES.map((p) => p.slice(1))).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);
+      expect(DIVES).toContain(makeAsk('cliff', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 0 }).tricks[0]);
+    }
   });
   it('a surprise only uses what the player owns', () => {
     const s = upgrade({ version: 6, tricks: {}, best: 0, lines: 0, looks: [], combo: [], closet: [] } as never);

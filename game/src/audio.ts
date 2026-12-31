@@ -88,25 +88,25 @@ export class Sound {
   /** Down on it, 0..1 hard. */
   touch(strength: number): void {
     const s = this.slow;
-    this.mix?.play(this.hard ? 'floorIn' : 'bedIn', { gain: 0.35 + 0.65 * strength, rate: about((1.12 - 0.2 * strength) * s), wet: 0.12 });
-    if (!this.hard && strength > 0.25) this.mix?.play('bedDown', { gain: 0.3 + 0.7 * strength, rate: about((1.08 - 0.15 * strength) * s), after: 0.02, wet: 0.05 });
+    this.mix?.play(this.hard ? 'floorIn' : 'bedIn', { gain: 0.24 + 0.4 * strength, rate: about((1.02 - 0.16 * strength) * s), wet: 0.12 });
+    if (!this.hard && strength > 0.25) this.mix?.play('bedDown', { gain: 0.2 + 0.35 * strength, rate: about((1.0 - 0.15 * strength) * s), after: 0.02, wet: 0.05 });
   }
 
   /** Off it again. `drive`: 0..1 how well the moment was met. */
   launch(height: number, drive: number): void {
     const v = Math.min(1, height / 8);
-    this.mix?.play(this.hard ? 'floorOut' : 'bedOut', { gain: 0.35 + 0.55 * v + 0.3 * drive, rate: about((0.86 + 0.26 * v) * this.slow, 0.03), wet: 0.12 });
+    this.mix?.play(this.hard ? 'floorOut' : 'bedOut', { gain: 0.2 + 0.32 * v + 0.16 * drive, rate: about((0.82 + 0.16 * v) * this.slow, 0.03), wet: 0.12 });
   }
 
   /** `when` s from now is the moment to let go: a breath in that ends just there. */
   swell(when: number): void {
     const from = 0.55 - when;
-    if (from < 0.4) this.mix?.play('breath', { from: Math.max(0, from), after: Math.max(0, -from), wet: 0.05 });
+    if (from < 0.4) this.mix?.play('breath', { gain: 0.6, from: Math.max(0, from), after: Math.max(0, -from), wet: 0.05 });
   }
 
   /** Let go at just the right moment: everything opens up for a second. The first is the biggest, so it never wears out. */
   perfect(row: number): void {
-    this.mix?.play('bloom', { gain: row > 1 ? 0.5 : 0.85, rate: about(1, 0.004), bus: 'near', wet: 0.35 });
+    this.mix?.play('bloom', { gain: row > 1 ? 0.34 : 0.65, rate: about(1, 0.004), bus: 'near', wet: 0.35 });
   }
 
   /** Landed. `size`: how much of a trick it was, in flips. `grade`: 0..1. */
@@ -116,15 +116,15 @@ export class Sound {
     this.music.trick(run);
     if (grade < 0.5) return;
     this.mix.play('leaves', { gain: (0.35 + 0.12 * Math.min(5, size)) * (grade === 1 ? 1 : 0.6), rate: about(1, 0.08), after: 0.03, wet: 0.25 });
-    if (grade === 1) this.mix.play('slam', { gain: 0.45 + 0.12 * Math.min(4, size), rate: 0.8, wet: 0.2 }); // stomped
+    if (grade === 1) this.mix.play('slam', { gain: 0.32 + 0.09 * Math.min(4, size), rate: 0.8, wet: 0.2 }); // stomped
   }
   /** Something to be proud of: the whole wood joins in. */
   cheer(): void {
     if (!this.mix) return;
     this.music.cheer();
-    this.mix.play('bloom', { gain: 1, bus: 'near', wet: 0.4 });
-    this.mix.play('leaves', { gain: 0.9, after: 0.1, wet: 0.3 });
-    for (const after of [0.35, 1.1, 1.7]) this.foley?.sing(0.9, after);
+    this.mix.play('bloom', { gain: 0.7, bus: 'near', wet: 0.4 });
+    this.mix.play('leaves', { gain: 0.65, after: 0.1, wet: 0.3 });
+    for (const after of [0.35, 1.3]) this.foley?.sing(0.7, after);
   }
   ended(): void {
     this.run = 0;
@@ -132,7 +132,7 @@ export class Sound {
 
   /** A hand or a body on the floor again. */
   slam(force: number): void {
-    if (this.hard && force <= 0.1) this.mix?.play('hand', { rate: about(this.slow), pan: Math.random() * 0.3 - 0.15 });
+    if (this.hard && force <= 0.1) this.mix?.play('hand', { gain: 0.65, rate: about(this.slow), pan: Math.random() * 0.3 - 0.15 });
     else this.mix?.play('slam', { gain: 0.35 + 0.85 * force, rate: about(this.slow) });
   }
 

@@ -216,10 +216,14 @@ export class Scene {
   /** The view starts afresh, rather than flying across from where it was. */
   cut(): void {
     this.fresh = true;
+    this.roomNow = this.room;
     this.scale = 0;
     this.ribbon = [];
     this.petals = [];
-    this.cap = null;
+    this.cap = this.called = null;
+    this.sparks = [];
+    this.punch = this.kick = 0;
+    this.riseAt = 9;
     this.cliff.clear();
   }
 
@@ -259,10 +263,10 @@ export class Scene {
     // Round the corner where it starts to follow, so the camera never starts or stops dead.
     const over = y - half * 0.1 - rest;
     const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
-    if (this.fresh) this.down = 0;
+    if (this.fresh) this.down = diving ? 1 - Math.exp(-2.2 * sim.airTime) : 0; // as far over as it would be by now
     this.down += ((diving ? 1 : 0) - this.down) * ease(dt, 2.2);
     // Look ahead, down to where the water is, and stop above it.
-    const dive = Math.max(-CLIFF + half * 0.46, y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
+    const dive = Math.max(-CLIFF + Math.min(half * 0.46, half - ((this.roomNow + 57) * this.css) / this.scale), y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
     this.camY = this.fresh ? to : this.camY + (to - this.camY) * ease(dt, 13);
     if (!diving) this.camY = Math.max(rest, this.camY);
     const across = !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);

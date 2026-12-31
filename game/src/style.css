@@ -110,6 +110,35 @@ body {
 #jump:active { transform: scale(0.94); }
 #jump.armed { background: var(--amber); color: var(--ink); animation: go 0.7s ease-in-out infinite alternate; }
 @keyframes go { to { transform: translateX(6px); } }
+/* Watch the last one again. */
+#rewatch {
+  position: fixed; left: 14px; top: 34%; display: grid; justify-items: center; gap: 1px; min-width: 76px; padding: 9px 14px 11px; border: 0; border-radius: 26px;
+  background: #0b1a3aa6; color: var(--paper); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; opacity: 0.6; transition: transform 0.15s, opacity 0.6s;
+}
+#rewatch svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#rewatch:active { transform: scale(0.94); }
+#rewatch.new { opacity: 1; animation: pop 0.3s ease-out; transition-duration: 0.15s; }
+#replay { position: fixed; inset: 0; animation: dip 0.25s ease-out; touch-action: none; }
+@keyframes dip { 0% { background: #0b1a3ab0; } 100% { background: transparent; } }
+body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad, #spot, #hint, #coach) { visibility: hidden; }
+.deck {
+  position: absolute; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);
+  display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: 26px; background: #0b1a3ad9;
+}
+.deck .top, .deck .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.deck strong { padding-left: 4px; font-size: 20px; font-weight: 800; line-height: 1.15; text-wrap: balance; }
+.deck button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: #ffffff1f; color: var(--paper); font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.deck button[aria-pressed='true'] { background: var(--amber); color: var(--ink); }
+.deck .pick { flex: 1; display: flex; border-radius: 22px; background: #ffffff1f; }
+.deck .pick button { flex: 1; padding: 0 6px; }
+.deck .pick button:not([aria-pressed='true']) { background: none; }
+.deck .go { flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
+.deck .go::before { content: ''; width: 16px; height: 18px; background: currentColor; clip-path: polygon(0 0, 34% 0, 34% 100%, 66% 100%, 66% 0, 100% 0, 100% 100%, 0 100%); }
+.deck .go.still::before { translate: 2px 0; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.deck input { flex: 1; min-width: 0; height: 44px; margin: 0; appearance: none; background: none; touch-action: none; }
+.deck input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--amber) var(--done, 0%), #ffffff40 var(--done, 0%)); }
+.deck input::-webkit-slider-thumb { appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 0; border-radius: 50%; background: var(--paper); }
+
 #hud button[aria-pressed='true'] { background: var(--amber); color: var(--ink); }
 
 /* What the last swipe was taken as. */

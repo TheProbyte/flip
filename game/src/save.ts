@@ -28,6 +28,9 @@ export interface Save {
   glow: boolean;
   guides: boolean; // say what each swipe was, and mark the other thumb's place
   calm: boolean;
+  replays: boolean; // offer to watch things again
+  replaySpeed: number;
+  replayLoop: boolean;
   smooth: boolean; // as many frames as the screen can show
   cliff: boolean; // the trampoline stands on the cliff
   cliffSeen: boolean; // has been there
@@ -41,7 +44,7 @@ export interface Save {
 const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   day: null, lines: 0, showLine: true, fit: freshFit(), closet: [], bed: 'coral', looks: [],
-  sound: true, vibration: true, glow: true, guides: true, smooth: false, cliff: false, cliffSeen: false, dives: {},
+  sound: true, vibration: true, glow: true, guides: true, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });

@@ -15,6 +15,7 @@ const SHAPES = {
 };
 const SUN: Vec = { x: 0.74, y: 0.67 }; // where the light comes from, as the backdrop has it
 const SHADE = '#3b2355'; // what shadows lean toward
+const ease01 = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 
 /**
  * Draws the jumper. The body is a rounded solid with a light front and a red back, so its colours
@@ -79,24 +80,42 @@ export class Figure {
     const len = Math.hypot(j.neck.x - j.pelvis.x, j.neck.y - j.pelvis.y) || 1;
     const up = { x: (j.neck.x - j.pelvis.x) / len, y: (j.neck.y - j.pelvis.y) / len };
     const across = { x: up.y, y: -up.x }; // to the right of the screen when upright
-    // The right side is nearer when facing right. Shade by depth so the two sides cross over softly.
-    const near = ct >= 0 ? 'R' : 'L', far = ct >= 0 ? 'L' : 'R';
-    const shade = 0.5 + 0.5 * Math.abs(ct);
-    const chestToUs = -st;
+    const chestToUs = -st, trunk = ((j.neck.z ?? 0) + (j.pelvis.z ?? 0)) / 2;
     const side = (s: 'L' | 'R') => (s === 'R' ? 1 : -1) * st;
     const hip = (s: 'L' | 'R') => off(j.pelvis, across, side(s) * 0.075 * SHAPES[BODY.shape].hips);
     const shoulder = (s: 'L' | 'R') => off(lerp(j.pelvis, j.neck, 0.93), across, side(s) * 0.15 * SHAPES[BODY.shape].shoulders);
+    /** How far a limb is in front of the trunk, in m. */
+    const depth = (s: 'L' | 'R', half: number, mid: Vec, end: Vec) => {
+      const root = (s === 'R' ? 1 : -1) * ct * half;
+      return mid.z === undefined || end.z === undefined ? root : root * 0.3 + (mid.z - trunk) * 0.4 + (end.z - trunk) * 0.3;
+    };
+    const limbs = (['L', 'R'] as const).flatMap((s) => {
+      const arm = depth(s, 0.17, j[`elbow${s}`], j[`hand${s}`]), leg = depth(s, 0.085, j[`knee${s}`], j[`ankle${s}`]);
+      return [
+        { arm: true, z: arm, front: ease01((arm + 0.08) / 0.07), draw: () => this.arm(c, j, s, shoulder(s), ease01(-arm / 0.17)) },
+        { arm: false, z: leg, front: ease01((leg + 0.125) / 0.03), draw: () => this.leg(c, j, s, hip(s), ease01((-leg - 0.01) / 0.1)) },
+      ];
+    }).sort((a, b) => a.z - b.z);
+    // A limb moving from behind the body to in front of it fades across, so nothing swaps places from one frame to the next.
+    const show = (arm: boolean, front: boolean) => {
+      for (const l of limbs) {
+        if (l.arm !== arm || (front ? l.front <= 0 : l.front >= 1)) continue;
+        c.globalAlpha = front ? l.front : 1;
+        l.draw();
+      }
+      c.globalAlpha = 1;
+    };
 
     this.strands(c, false);
     if (BODY.top === 'hoodie' && chestToUs > 0) this.hood(c, j, up, across, ct, st);
-    this.arm(c, j, far, shoulder(far), shade);
-    this.leg(c, j, far, hip(far), shade);
+    show(true, false);
+    show(false, false);
     this.torso(c, j, up, across, ct, st);
     if (BODY.top === 'hoodie' && chestToUs <= 0) this.hood(c, j, up, across, ct, st);
-    this.leg(c, j, near, hip(near), 0);
+    show(false, true);
     this.head(c, j, ct, st);
     this.strands(c, true);
-    this.arm(c, j, near, shoulder(near), 0);
+    show(true, true);
   }
 
   /** A run of tapered pieces as one rounded form: all of it in shade first, then all of it lit from the sun's side. */
@@ -118,11 +137,13 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const { feet, bottoms } = BODY, bare = feet === 'bare';
     const skin = mixColor(BODY.skin, BODY.skinFar, far), shoe = bare ? skin : mixColor(BODY.shoe, BODY.shoeFar, far);
     const trim = mixColor(BODY.stripe, SHADE, far * 0.4), covered = bottoms !== 'shorts';
-    this.form(c, skin, [[hip, 0.094], [lerp(hip, knee, 0.55), 0.078], [knee, 0.056], [lerp(knee, ankle, 0.32), 0.065], [ankle, 0.037]]);
+    this.form(c, skin, [[lerp(hip, knee, 0.13), 0.09], [lerp(hip, knee, 0.55), 0.078], [knee, 0.056], [lerp(knee, ankle, 0.32), 0.065], [ankle, 0.037]]);
     // Sock, shoe and a coloured sole on the side away from the shin.
     const foot = { x: toe.x - ankle.x, y: toe.y - ankle.y }, d = Math.hypot(foot.x, foot.y) || 1;
     let sole = { x: -foot.y / d, y: foot.x / d };
     if (sole.x * (knee.x - ankle.x) + sole.y * (knee.y - ankle.y) > 0) sole = { x: -sole.x, y: -sole.y };
+    const seen = Math.min(1, d / 0.12); // pointing at us there is no sole to see, so it can change sides unnoticed
+    sole = { x: sole.x * seen, y: sole.y * seen };
     const heel = off(off(ankle, foot, -0.22), sole, 0.012), tip = off(toe, sole, -0.004);
     if (!bare && !this.flat) {
       limb(c, trim, off(heel, sole, 0.018), off(tip, sole, 0.014), 0.044, 0.036);
@@ -135,18 +156,18 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     }
     this.form(c, shoe, [[off(ankle, foot, -0.05), 0.05], [heel, 0.046]], 0.16);
     this.form(c, shoe, [[off(ankle, foot, 0.05), 0.054], [lerp(ankle, toe, 0.6), 0.046], [tip, 0.036]], 0.16);
-    const cloth = mixColor(BODY.legs, BODY.legsFar, far);
-    if (bottoms === 'loose') this.form(c, cloth, [[hip, 0.11], [knee, 0.092], [lerp(knee, ankle, 0.82), 0.1]]); // wide at the ankle
+    const cloth = mixColor(BODY.legs, BODY.legsFar, far), waist = lerp(hip, knee, 0.13); // under the belt while the leg hangs
+    if (bottoms === 'loose') this.form(c, cloth, [[waist, 0.108], [knee, 0.092], [lerp(knee, ankle, 0.82), 0.1]]); // wide at the ankle
     else if (bottoms === 'joggers') {
-      this.form(c, cloth, [[hip, 0.11], [lerp(hip, knee, 0.6), 0.1], [knee, 0.084], [lerp(knee, ankle, 0.35), 0.082], [lerp(knee, ankle, 0.8), 0.058]]);
+      this.form(c, cloth, [[waist, 0.108], [lerp(hip, knee, 0.6), 0.1], [knee, 0.084], [lerp(knee, ankle, 0.35), 0.082], [lerp(knee, ankle, 0.8), 0.058]]);
       if (!this.flat) {
         this.ring(c, mixColor(cloth, SHADE, 0.35), knee, ankle, 0.84, 0.052, 0.034);
         this.seam(c, trim, hip, knee, ankle);
       }
-    } else if (bottoms === 'tights') this.form(c, cloth, [[hip, 0.1], [lerp(hip, knee, 0.55), 0.083], [knee, 0.061], [lerp(knee, ankle, 0.32), 0.07], [lerp(knee, ankle, 0.86), 0.044]]);
+    } else if (bottoms === 'tights') this.form(c, cloth, [[waist, 0.1], [lerp(hip, knee, 0.55), 0.083], [knee, 0.061], [lerp(knee, ankle, 0.32), 0.07], [lerp(knee, ankle, 0.86), 0.044]]);
     else {
       const hem = lerp(hip, knee, 0.5);
-      this.form(c, cloth, [[hip, 0.108], [hem, 0.102]]);
+      this.form(c, cloth, [[waist, 0.107], [hem, 0.102]]);
       if (!this.flat) this.ring(c, mixColor(BODY.stripe, BODY.legsFar, 0.15 + far * 0.6), hip, knee, 0.67, 0.068, 0.018);
     }
     // The collar of a high-top goes over whatever is on the leg.
@@ -228,7 +249,8 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const n = rows.length;
     const edge = (i: number, d: number) => off(rows[i].at, across, d * rows[i].half);
     // Where the side seam shows: the middle when side-on, sliding to an edge as the body turns.
-    const seam = (i: number) => off(rows[i].at, across, st * Math.sign(ct || 1) * Math.min(rows[i].wide, rows[i].half));
+    // Square on it goes just past the edge, so no sliver of the other side is left to jump across.
+    const seam = (i: number) => off(rows[i].at, across, st * Math.sign(ct || 1) * Math.min(rows[i].wide, rows[i].half) * (1 + 0.14 * st ** 8));
     const outline = [...rows.map((_, k) => edge(k, 1)), ...rows.map((_, k) => edge(n - 1 - k, -1))];
     smooth(c, outline);
     if (this.flat) {
@@ -293,7 +315,8 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     belt(0.07, BODY.legs);
     if (top === 'gi' && on(0.2, 0).z > 0.1) for (const t of [0, 0.45]) limb(c, mixColor(BODY.stripe, SHADE, 0.15), on(0.2, 0.09), on(t, -0.03), 0.02, 0.017);
     // Roundness: the side away from the sun falls into shade.
-    const lean = across.x * SUN.x + across.y * SUN.y, dark = edge(2, lean > 0 ? -1.25 : 1.25), light = edge(2, lean > 0 ? 0.5 : -0.5);
+    const mid = off(j.pelvis, up, 0.22 * k), reach = Math.abs(across.x * SUN.x + across.y * SUN.y) * rows[2].half + Math.abs(up.x * SUN.x + up.y * SUN.y) * 0.3 * k;
+    const dark = off(mid, SUN, -reach * 1.15), light = off(mid, SUN, reach * 0.5);
     const g = c.createLinearGradient(dark.x, dark.y, light.x, light.y);
     g.addColorStop(0, `${SHADE}7a`);
     g.addColorStop(0.45, `${SHADE}2c`);
@@ -322,12 +345,14 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const lumps = (front: boolean) => {
       for (const [p, out, size] of hair.puffs ?? []) {
         const q = place(p, out), s = jig(out + size * 0.4);
-        if (q.z > 0.02 !== front || (roof && p[1] > 0.6 && out > 0.9)) continue;
+        // It swells over the head as it comes round, so a big one never jumps in front of the face.
+        const grown = front ? ease01(q.z / 0.45) : 1;
+        if (!grown || (roof && p[1] > 0.6 && out > 0.9)) continue;
         q.x += s.x; q.y += s.y;
-        dot(c, dim(q.z), q, size * R);
-        if (!this.flat && size < 1 && q.z > 0) {
-          c.globalAlpha = Math.min(1, q.z * 2.5);
-          dot(c, strand, off(q, SUN, size * R * 0.3), size * R * 0.5);
+        dot(c, dim(q.z), q, size * R * grown);
+        if (!this.flat && front && size < 1) {
+          c.globalAlpha = grown;
+          dot(c, strand, off(q, SUN, size * R * 0.3 * grown), size * R * 0.5 * grown);
           c.globalAlpha = 1;
         }
       }
@@ -504,6 +529,7 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
     const { wearing: hat } = this, dim = this.flat || mixColor(BODY.hat, SHADE, 0.4);
     if (hat === 'cap' || hat === 'back') this.bill(c, at, spot, R, false);
     if (hat === 'ears') this.ears(c, at, spot, false);
+    if (hat === 'phones') this.phones(c, at, spot, false);
     if (hat === 'crown') this.points(c, dim, at, spot, false);
   }
 
@@ -552,31 +578,36 @@ private leg(c: Ctx, j: Joints, s: 'L' | 'R', hip: Vec, far: number): void {
       line(color, 0.62, -0.7, 0.8, 0.02);
       this.ears(c, at, spot, true);
     }
-    if (hat === 'phones') {
-      const r = spot(Math.PI / 2).x;
-      c.strokeStyle = color;
-      c.lineWidth = 0.028;
-      c.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const a = (i / 14) * Math.PI, p = at(Math.cos(a) * r * 1.08, Math.sin(a) * 1.16);
-        c.lineTo(p.x, p.y);
-      }
-      c.stroke();
-      for (const turn of [-Math.PI / 2, Math.PI / 2]) {
-        const s = spot(turn);
-        if (s.z < -0.25) continue;
-        const p = at(s.x * 1.02, -0.06), q = at(s.x * 1.02, 0.94), tilt = Math.atan2(q.y - p.y, q.x - p.x);
-        for (const [tone, size] of this.flat ? [[this.flat, 1]] as const : [[dark, 1], [mixColor(BODY.hat, '#ffffff', 0.25), 0.55]] as const) {
-          c.fillStyle = tone;
-          c.beginPath();
-          c.ellipse(p.x, p.y, 0.056 * size, (0.026 + 0.028 * Math.max(0, s.z)) * size, tilt, 0, 7);
-          c.fill();
-        }
-      }
-    }
+    if (hat === 'phones') this.phones(c, at, spot, true);
     if (hat === 'crown') {
       this.points(c, color, at, spot, true);
       line(this.flat || mixColor(BODY.hat, '#ffffff', 0.35), 0.62, 0.07, 0.8, 0.03);
+    }
+  }
+
+  /** Headphones: the half of the band and the cup on the far side of the head go behind it. */
+  private phones(c: Ctx, at: (x: number, y: number) => Vec, spot: (t: number) => { x: number; z: number }, front: boolean): void {
+    const color = this.flat || BODY.hat, dark = this.flat || mixColor(BODY.hat, SHADE, 0.28);
+    for (const turn of [-Math.PI / 2, Math.PI / 2]) {
+      const s = spot(turn), seen = front ? ease01((s.z + 0.12) / 0.3) : 1;
+      if (!seen) continue;
+      c.globalAlpha = seen;
+      c.strokeStyle = front ? color : dark;
+      c.lineWidth = 0.028;
+      c.beginPath();
+      for (let i = 0; i <= 8; i++) { // from the ear up to the crown
+        const a = (i / 8) * (Math.PI / 2), p = at(Math.cos(a) * s.x * 1.1, Math.sin(a) * 1.15);
+        c.lineTo(p.x, p.y);
+      }
+      c.stroke();
+      const out = 1.02 + 0.08 * (1 - Math.abs(s.z)), p = at(s.x * out, -0.06), q = at(s.x * out, 0.94), tilt = Math.atan2(q.y - p.y, q.x - p.x);
+      for (const [tone, size] of this.flat || !front ? [[dark, 1]] as const : [[dark, 1], [mixColor(BODY.hat, '#ffffff', 0.25), 0.55]] as const) {
+        c.fillStyle = tone;
+        c.beginPath();
+        c.ellipse(p.x, p.y, 0.058 * size, (0.028 + 0.028 * Math.abs(s.z)) * size, tilt, 0, 7);
+        c.fill();
+      }
+      c.globalAlpha = 1;
     }
   }
 

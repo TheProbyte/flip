@@ -99,6 +99,7 @@ export function springPose(a: Pose, vel: Pose, b: Pose, speed: number, dt: numbe
 export interface Vec {
   x: number;
   y: number;
+  z?: number; // toward us, where it is known
 }
 
 /** Joint order used everywhere: spine first, then left (l) and right (r) limbs. */
@@ -209,7 +210,7 @@ export function placeJoints(s: Shape, x: number, y: number, angle: number, twist
   const put = (p: P, side: number): Vec => {
     const fwd = p[1] - s.comFwd;
     const v = tumble([fwd * ct + side * st, p[0] - s.comUp, side * ct - fwd * st], angle, axis);
-    return { x: x + v[0], y: y + v[1] };
+    return { x: x + v[0], y: y + v[1], z: v[2] };
   };
   const h = HIP_HALF, sh = SHOULDER_HALF;
   // Opening the arms sideways shortens them from the side and spreads them toward and away from us.
@@ -238,6 +239,8 @@ export function mixJoints(a: Joints, b: Joints, t: number): Joints {
   const out = {} as Joints;
   for (const k of JOINTS) {
     out[k] = { x: a[k].x + (b[k].x - a[k].x) * t, y: a[k].y + (b[k].y - a[k].y) * t };
+    const from = a[k].z ?? b[k].z, to = b[k].z ?? a[k].z;
+    if (from !== undefined) out[k].z = from + (to! - from) * t;
   }
   return out;
 }

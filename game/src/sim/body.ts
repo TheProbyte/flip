@@ -216,7 +216,7 @@ const PATHS = {
   // comes up out of it chest first.
   cork: [[0, 0, 182], [0.12, 42, 182], [0.26, 84, 174], [0.38, 112, 152], [0.5, 124, 92], [0.62, 112, 34], [0.75, 84, 8], [0.88, 40, 0], [1, 0, 0]],
   // The chest dives to level, stays there for the whole twist while the body swings round, and comes up last.
-  btwist: [[0, 14, -34], [0.1, 58, -30], [0.2, 90, -22], [0.32, 99, -12], [0.5, 99, 2], [0.66, 95, 18], [0.79, 74, 36], [0.91, 28, 52], [1, 0, 58]],
+  btwist: [[0, 14, 16], [0.1, 58, 14], [0.2, 90, 10], [0.32, 99, 8], [0.5, 99, 10], [0.66, 95, 20], [0.79, 74, 36], [0.91, 28, 52], [1, 0, 58]],
   // The same dive with no twist: the chest stays to the floor while the body swings right round to face the other way.
   bkick: [[0, 12, 32], [0.1, 56, 28], [0.2, 86, 22], [0.35, 97, 12], [0.5, 98, -4], [0.66, 88, -34], [0.8, 58, -82], [0.92, 20, -135], [1, 0, -180]],
 } satisfies Record<string, Path>;

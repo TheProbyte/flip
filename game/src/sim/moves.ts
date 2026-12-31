@@ -39,8 +39,8 @@ const CORK: Frames = [
 // The chest dips and throws, one straight leg whips up behind and the other chases it until the hips are the highest
 // part. Then everything snaps into one line, arms in, and it rolls like a log. The first leg up is the first one down.
 const BTWIST: Frames = [
-  [0.02, pose({ hip: 0.95, knee: 0.2, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.7, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
-  [0.13, pose({ hip: 0.5, knee: 0.08, shoulder: 1.5, elbow: 0.08, spine: 0.12, split: -1.15, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
+  [0.02, pose({ hip: 0, knee: 0.14, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.9, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
+  [0.13, pose({ hip: 0.16, knee: 0.1, shoulder: 1.5, elbow: 0.08, spine: 0.12, split: -1.2, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
   [0.24, pose({ hip: -0.05, knee: 0.08, shoulder: 1.45, elbow: 0.2, spine: -0.24, split: -0.6, look: -0.5, point: 1, swing: 0.35, wide: 0.95 })],
   [0.35, pose({ hip: -0.12, knee: 0.03, shoulder: 1, elbow: 1.7, spine: -0.14, split: -0.1, look: -0.15, point: 1, swing: 0.15, wide: 0.2 })],
   [0.44, pose({ hip: -0.04, knee: 0.02, shoulder: 0.82, elbow: 2.2, spine: -0.05, split: 0.02, look: -0.05, point: 1 })],
@@ -50,8 +50,8 @@ const BTWIST: Frames = [
 ];
 // A B-twist with no twist: chest to the floor the whole way, legs slicing over one after the other.
 const BKICK: Frames = [
-  [0.02, pose({ hip: 0.95, knee: 0.2, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.7, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
-  [0.14, pose({ hip: 0.5, knee: 0.08, shoulder: 1.5, elbow: 0.08, spine: 0.1, split: -1.15, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
+  [0.02, pose({ hip: 0, knee: 0.14, shoulder: 1.45, elbow: 0.1, spine: 0.45, split: -0.9, look: -0.1, point: 0.8, swing: -0.5, wide: 1 })],
+  [0.14, pose({ hip: 0.16, knee: 0.1, shoulder: 1.5, elbow: 0.08, spine: 0.1, split: -1.2, look: -0.4, point: 1, swing: 0.3, wide: 1 })],
   [0.32, pose({ hip: -0.06, knee: 0.06, shoulder: 1.55, elbow: 0.08, spine: -0.3, split: -0.75, look: -0.5, point: 1, wide: 1, apart: 0.4 })],
   [0.52, pose({ hip: -0.04, knee: 0.05, shoulder: 1.55, elbow: 0.08, spine: -0.3, split: 0.05, look: -0.5, point: 1, wide: 1, apart: 0.6 })],
   [0.7, pose({ hip: 0.3, knee: 0.1, shoulder: 1.5, elbow: 0.1, spine: -0.2, split: 0.7, look: -0.4, point: 1, wide: 1, apart: 0.25 })],
@@ -87,7 +87,7 @@ const GAINER: Frames = [
 // Push up off the front leg with the chest going down, the back leg whips over straight in a near split, and
 // it is the first to land, already stepping out.
 const WEBSTER: Frames = [
-  [0.02, pose({ hip: 0.36, knee: 0.1, shoulder: 2.3, elbow: 0.15, spine: 0.42, split: 1.1, look: 0.15, point: 0.9, swing: 0.3, kick: -0.06 })],
+  [0.02, pose({ hip: 0.06, knee: 0.12, shoulder: 2.3, elbow: 0.15, spine: 0.42, split: 0.86, look: 0.15, point: 0.9, swing: 0.3, kick: -0.06 })],
   [0.14, pose({ hip: 0.42, knee: 0.16, shoulder: 0.9, elbow: 0.2, spine: 0.52, split: 1.72, look: 0.3, point: 1, swing: -0.35, kick: -0.16 })],
   [0.26, pose({ hip: 0.36, knee: 0.4, shoulder: 0.4, elbow: 0.35, spine: 0.4, split: 1.5, look: 0.3, point: 1, swing: 0, wide: 0.15, kick: -0.4 })],
   [0.36, pose({ hip: 0.32, knee: 0.55, shoulder: 0.3, elbow: 0.45, spine: 0.28, split: 1.1, look: 0.3, point: 1, swing: 0.35, wide: 0.3, kick: -0.55 })],
@@ -105,29 +105,67 @@ const JUMP: Frames = [
   [0.85, pose({ hip: 0.14, knee: 0.16, shoulder: 0.6, elbow: 0.25, spine: 0.05, split: 0.03, look: 0.4, point: 0.2, wide: 0.5 })],
 ];
 
-// The swing before a throw, as the bed pushes back: 0 at the bottom, 1 leaving it. One foot stays planted.
-// The leg that will kick goes back first, then sweeps through straight with the arms.
-const SWING_UP: Frames = [
-  [0, pose({ hip: 0.75, knee: 0.95, shoulder: -0.7, elbow: 0.3, spine: 0.34, split: -0.35, look: 0.1, kick: -0.25 })],
-  [0.34, pose({ hip: 0.42, knee: 0.6, shoulder: -0.55, elbow: 0.25, spine: 0.3, split: -0.85, look: 0.05, kick: -0.4, point: 0.6, swing: -0.2 })],
-  [0.68, pose({ hip: 0.36, knee: 0.34, shoulder: 0.9, elbow: 0.2, spine: 0.08, split: 0.1, look: -0.05, kick: 0.05, point: 0.8, swing: -0.35 })],
-];
-// Tall on the front leg with the back knee lifted ahead, then it whips down and back as the chest drops.
-const SWING_BACK: Frames = [
-  [0, pose({ hip: 0.75, knee: 0.9, shoulder: 0.6, elbow: 0.3, spine: 0.15, split: -0.3, look: 0.1, kick: 0.2 })],
-  [0.34, pose({ hip: 0.5, knee: 0.55, shoulder: 2.3, elbow: 0.25, spine: -0.06, split: -0.6, look: 0, kick: 0.4, point: 0.6, swing: 0.2 })],
-  [0.68, pose({ hip: 0.3, knee: 0.26, shoulder: 2.95, elbow: 0.12, spine: 0.08, split: 0.3, look: 0.1, kick: -0.05, point: 0.8, swing: 0.3 })],
-];
-// Down into the dip, arms out like wings, the chest swinging low across the knees.
-const DIP: Frames = [
-  [0, pose({ hip: 0.95, knee: 0.95, shoulder: 0.9, elbow: 0.2, spine: 0.4, split: 0.35, look: 0, swing: 0.6, wide: 0.9 })],
-  [0.4, pose({ hip: 1.25, knee: 0.7, shoulder: 1.3, elbow: 0.12, spine: 0.72, split: 0.2, look: -0.1, swing: 0.5, wide: 1, point: 0.4 })],
-  [0.74, pose({ hip: 1.2, knee: 0.4, shoulder: 1.4, elbow: 0.1, spine: 0.66, split: -0.25, look: -0.15, swing: -0.1, wide: 1, point: 0.7 })],
-];
-/** The body on the bed on its way into a kicked throw. */
-export function windUp(style: Style, back: boolean, up: number): Pose {
-  const into = style === 'side' ? [[0, POSES.sweep]] as Frames : style === 'gainer' && !back ? SWING_BACK : back ? SWING_UP : DIP;
-  return along([...into, [1, flipMove(style, back, 0)]], up);
+// Taking off from one leg, for a throw chosen on the way down: how the body comes down (`meet`), sinks (`deep`) and
+// swings up as the bed pushes back (`swing`, 0 at the bottom, 1 leaving it). The same foot is under it all the way.
+interface OneLeg { meet: Pose; deep: Pose; swing: Frames }
+// On the right leg. The left hangs back, then swings up through the front with the arms.
+const SWING_UP: OneLeg = {
+  meet: pose({ hip: -0.14, knee: 0.72, shoulder: -0.55, elbow: 0.25, spine: 0.16, split: -0.36, look: 0.25, kick: -0.32, point: 0.3, swing: -0.15 }),
+  deep: pose({ hip: 0.2, knee: 1.12, shoulder: -0.85, elbow: 0.3, spine: 0.32, split: -0.56, look: 0.15, kick: 0, point: 0.4, swing: -0.2 }),
+  swing: [
+    [0.36, pose({ hip: 0.02, knee: 0.76, shoulder: -0.5, elbow: 0.25, spine: 0.24, split: -0.46, look: 0.05, kick: -0.1, point: 0.7, swing: -0.25 })],
+    [0.7, pose({ hip: 0.36, knee: 0.52, shoulder: 1.0, elbow: 0.2, spine: 0.06, split: 0.28, look: -0.05, kick: -0.42, point: 0.85, swing: -0.3 })],
+  ],
+};
+// Tall on the left leg with the right knee lifted ahead. It whips down past and up behind as the chest drops.
+const SWING_BACK: OneLeg = {
+  meet: pose({ hip: 0.5, knee: 0.78, shoulder: 2.3, elbow: 0.25, spine: 0.02, split: -0.42, look: 0.25, kick: 0.44, point: 0.3, swing: 0.15 }),
+  deep: pose({ hip: 1.02, knee: 1.3, shoulder: 2.0, elbow: 0.35, spine: 0.16, split: -0.4, look: 0.2, kick: 0.26, point: 0.4, swing: 0.2 }),
+  swing: [
+    [0.36, pose({ hip: 0.42, knee: 0.78, shoulder: 2.6, elbow: 0.25, spine: 0.06, split: -0.02, look: 0.1, kick: 0.16, point: 0.7, swing: 0.2 })],
+    [0.7, pose({ hip: -0.12, knee: 0.46, shoulder: 2.9, elbow: 0.12, spine: 0.18, split: 0.36, look: 0.1, kick: 0.26, point: 0.85, swing: 0.3 })],
+  ],
+};
+// Down onto the right leg already leaning into the dip, arms out like wings, the left leg light behind.
+const DIP: OneLeg = {
+  meet: pose({ hip: -0.08, knee: 0.7, shoulder: 1.1, elbow: 0.2, spine: 0.26, split: -0.36, look: 0.2, kick: -0.3, swing: 0.35, wide: 0.85, point: 0.3 }),
+  deep: pose({ hip: 0.2, knee: 1.1, shoulder: 1.2, elbow: 0.15, spine: 0.6, split: -0.56, look: 0, kick: 0.02, swing: 0.45, wide: 0.95, point: 0.4 }),
+  swing: [
+    [0.38, pose({ hip: 0, knee: 0.64, shoulder: 1.35, elbow: 0.12, spine: 0.74, split: -0.62, look: -0.1, kick: 0.06, swing: 0.35, wide: 1, point: 0.7 })],
+    [0.74, pose({ hip: -0.2, knee: 0.24, shoulder: 1.45, elbow: 0.1, spine: 0.62, split: -0.62, look: -0.15, kick: 0.04, swing: -0.1, wide: 1, point: 0.85 })],
+  ],
+};
+// Sideways, a lunge: down on the leg nearest where it is going, the other one kicking up and over.
+const LUNGE: OneLeg = { // forwards, on the left leg
+  meet: pose({ hip: -0.06, knee: 0.62, shoulder: 2.75, elbow: 0.2, spine: 0.12, split: 0.34, look: 0.2, kick: 0.24, point: 0.3, wide: 0.3 }),
+  deep: pose({ hip: 0.24, knee: 1.05, shoulder: 1.7, elbow: 0.25, spine: 0.42, split: 0.5, look: 0.05, kick: 0, point: 0.4, wide: 0.4 }),
+  swing: [
+    [0.4, pose({ hip: 0.02, knee: 0.56, shoulder: 1.3, elbow: 0.25, spine: 0.5, split: 0.62, look: 0, kick: -0.08, point: 0.7, wide: 0.6 })],
+    [0.74, pose({ hip: -0.12, knee: 0.2, shoulder: 1.9, elbow: 0.2, spine: 0.34, split: 0.6, look: 0, kick: -0.02, point: 0.85, wide: 0.6 })],
+  ],
+};
+const LEAN: OneLeg = { // backwards, on the right leg with the left one light in front
+  meet: pose({ hip: 0.28, knee: 0.56, shoulder: 2.75, elbow: 0.2, spine: 0.02, split: 0.32, look: 0.2, kick: -0.2, point: 0.3, wide: 0.5 }),
+  deep: pose({ hip: 0.78, knee: 1.12, shoulder: 2.3, elbow: 0.25, spine: 0.12, split: 0.36, look: 0.1, kick: 0, point: 0.4, wide: 0.5 }),
+  swing: [
+    [0.4, pose({ hip: 0.62, knee: 0.62, shoulder: 2.3, elbow: 0.2, spine: 0.06, split: 0.42, look: 0, kick: 0, point: 0.7, wide: 0.6 })],
+    [0.74, pose({ hip: 0.42, knee: 0.2, shoulder: 2.6, elbow: 0.15, spine: 0, split: 0.4, look: 0, kick: 0, point: 0.85, wide: 0.5 })],
+  ],
+};
+// Two feet: arms low behind for a back, already tall overhead for a front.
+const TALL = pose({ hip: 0.18, knee: 0.3, shoulder: 2.75, elbow: 0.15, spine: 0, look: 0.25 });
+const SINK = pose({ hip: 0.72, knee: 0.95, shoulder: 2.6, elbow: 0.25, spine: 0.22, look: 0.2 });
+const oneLeg = (style: Style | undefined, back: boolean): OneLeg | null =>
+  !style ? null : style === 'side' ? (back ? LEAN : LUNGE) : back ? SWING_UP : style === 'gainer' ? SWING_BACK : DIP;
+
+/** Coming down for a throw that is already chosen. */
+export const meetFor = (style: Style | undefined, back: boolean): Pose => oneLeg(style, back)?.meet ?? (back ? POSES.ready : TALL);
+/** The body on the bed for it: `down` is how far it has sunk, `up` how far the way back up has come. */
+export function windUp(style: Style | undefined, back: boolean, down: number, up: number): Pose {
+  const { meet, deep, swing } = oneLeg(style, back) ?? { meet: meetFor(style, back), deep: back ? POSES.crouch : SINK, swing: [] };
+  if (!up) return mixPose(meet, deep, down);
+  const off = style ? flipMove(style, back, 0) : back ? POSES.setBack : POSES.reachUp;
+  return along([[0, deep], ...swing, [style ? 1 : 0.6, off]], up);
 }
 
 function along(frames: Frames, at: number): Pose {

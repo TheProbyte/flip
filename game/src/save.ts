@@ -4,7 +4,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 7;
+const VERSION = 8;
 
 export interface Save {
   version: number;
@@ -106,6 +106,7 @@ export function upgrade(old: Save): Save {
     // Someone who has been at it a while doesn't need the basics spelled out again.
     if (Object.values(old.tricks).reduce((a, b) => a + b, 0) >= 40) old.used = Object.fromEntries(BASICS.map((w) => [w, 99]));
   }
+  if (old.version < 8 && old.lessons >= 3) old.lessons++; // one more came in before the fourth
   old.fit = { ...freshFit(), ...old.fit };
   return { ...old, version: VERSION };
 }

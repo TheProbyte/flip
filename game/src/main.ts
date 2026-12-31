@@ -13,7 +13,7 @@ import type { Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import { Tape, type Kind } from './sim/tape';
 import { Settings } from './settings';
-import { STEP, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
+import { STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/trampoline';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 
@@ -32,7 +32,7 @@ const callout = $('#callout'), hint = $('#hint'), timing = $('#timing'), comboLi
 
 const jump = $<HTMLButtonElement>('#jump');
 const rewatch = $<HTMLButtonElement>('#rewatch');
-const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), coach = $('#coach');
+const threw = $('#threw'), pad = $('#pad'), spot = $('#spot'), fan = $('#fan'), coach = $('#coach');
 
 let playing = false;
 let combo: string[] = [];
@@ -42,24 +42,27 @@ let timingShown = -1e9;
 /** First-play lessons, one at a time. Each is ticked off by doing it. */
 const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold before you land. Let go when the two lights meet', done: (e) => e.type === 'timing' && e.call === 'perfect' },
-  { text: 'Now swipe left or right when the lights meet. Your arms throw the flip', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
-  { text: 'Keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
+  { text: 'Now pick a flip on the way down: hold and swipe left or right', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
+  { text: 'Pick a flip and keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
+  { text: 'Pick a flip and let go at the lights for a bigger one. Hold again in the air to tuck', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping && e.timing >= 0.8 },
   { text: 'Slide left or right in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Hold, slide a little and slowly, then let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
-  { text: 'Swipe back and down at a slant to throw a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
+  { text: 'On the way down, swipe back and down at a slant to pick a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
   { text: 'Coming down high, curve your swipe down and then across. The height turns into a fast flip', done: (e) => e.type === 'launch' && e.fast },
   { text: 'Tucked? Slide up while you hold to squeeze tight and spin faster', done: (e) => e.type === 'land' && e.tight && e.grade !== 'flop' },
 ];
 
+const CORKS = LESSONS.findIndex((l) => /cork/.test(l.text));
+
 /** How to dive, until a few have gone in. */
 function diveHint(): string {
   const n = Object.keys(save.dives).length;
   if (!save.cliff || lesson || sim.phase === 'water') return '';
   if (sim.diving) return n < 4 ? 'Stay spread out. Hold when the ring turns gold' : '';
-  if (sim.armed) return n < 3 ? 'The next bounce goes off the edge. Swipe for a flip, or just let go for a classic' : '';
+  if (sim.armed) return n < 3 ? 'Off the edge next. Swipe on the way down for a flip, or just let go for a classic' : '';
   return n < 1 ? 'Tap Jump off when you are ready to go over the edge' : '';
 }
 
@@ -130,7 +133,9 @@ function showRewatch(fresh = false): void {
 function showHint(): void {
   hint.hidden = !!lesson;
   if (lesson) return;
-  const text = diveHint() || LESSONS[save.lessons]?.text || '';
+  // Someone who learned to swipe at the lights hears once that it is the other way round now.
+  const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights' : '';
+  const text = diveHint() || LESSONS[save.lessons]?.text || moved;
   const line = playing && !news && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done;
   hint.classList.toggle('line', line);
   if (!line) hint.textContent = !playing ? 'Touch to bounce' : sim.diving ? diveHint() : news || text;
@@ -346,6 +351,11 @@ function handle(e: GameEvent): void {
   if (e.type === 'kick') { sound.kick(); buzz(6); }
   if (!playing) return;
 
+  if (e.type === 'pick') { // chosen: a small tick, so there is no need to look
+    buzz(10);
+    use(`pick ${e.name}`);
+    showHint();
+  }
   if (e.type === 'lowest' && e.loading) buzz(8); // a tick to feel the moment by
   if (e.type === 'timing') {
     callTiming(e.call, e.row, e.loaded);
@@ -504,12 +514,36 @@ function showSpot(): void {
   spot.className = kind && `show ${kind} ${WAYS.filter(knows).map((w) => `knows-${w}`).join(' ')}`;
 }
 
+let fanWas = '';
+/** Which way throws what, while a thumb is choosing on the way down. Each name goes once it has been picked a few times. */
+function showFan(): void {
+  const all = save.guides && input.origin ? sim.choices : null, from = input.origin;
+  // The trick being practised, and otherwise only what the lessons have got to.
+  const { t } = lesson?.entry ?? { t: null }, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
+  const known = (name: string) => (save.used[`pick ${name}`] ?? 0) >= 4;
+  const upTo = [CORKS + 1, 1, CORKS];
+  const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : save.lessons >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
+  const state = names.some(Boolean) ? `${names}|${all!.now}` : '';
+  if (state === fanWas) return;
+  if (state && !fanWas) fan.style.transform = `translate(${Math.max(142, Math.min(innerWidth - 142, from!.x))}px, ${Math.max(300, from!.y)}px)`;
+  fanWas = state;
+  fan.className = state && `show ${all!.now >= 0 ? 'chosen' : ''}`;
+  if (state) names.forEach((name, i) => {
+    const b = fan.children[(i % 3) * 2 + (i > 2 ? 1 : 0)];
+    const arrow = Object.assign(document.createElement('i'), { textContent: '→' }); // turned to point the way, as some fonts mix up the slanted ones
+    arrow.style.rotate = `${i > 2 ? (i - 4) * 42 : 180 - (i - 1) * 42}deg`;
+    b.replaceChildren(...(i > 2 ? [name, arrow] : [arrow, name]));
+    b.className = `${name ? '' : 'off'} ${i === all!.now ? 'on' : ''}`;
+  });
+}
+
 let naming = ''; // + or - by whether it is shown, then the move
 let threwWas = '', threwAt = 0, padWas = '';
 /** Says what each swipe was taken as, marks where the other thumb goes, and keeps the steps in time. */
 function showMoves(): void {
   const { phase } = sim, now = performance.now();
   showSpot();
+  showFan();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
   const said = !save.guides || phase === 'flop' ? '' : sim.closeCount >= 1 ? 'Hold!' : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';

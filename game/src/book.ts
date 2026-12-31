@@ -74,12 +74,13 @@ export class Book extends Panel {
   /** Every control in one place, folded away. */
   private how(): Node {
     const MOVES: [Pick<Step, 'icon' | 'way'>, string, string][] = [
-      [{ icon: 'down' }, 'Hold as you come down', 'Then swipe or let go when the two lights meet'],
-      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left or right', 'Flip that way. Further is a bigger throw, and a quick swipe on Perfect spins faster'],
+      [{ icon: 'down' }, 'Hold on the way down', 'Let go when the two lights meet to jump higher'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe while you hold', 'That picks a flip, so your feet are ready for it. Swipe again to change it, before you land'],
       [{ icon: 'swipe', way: [-1, 1] }, 'Swipe slanting down', 'Backwards a cork, forwards a B-twist'],
       [{ icon: 'swipe', way: [-1, -1] }, 'Swipe slanting up', 'Backwards a gainer, forwards a webster'],
       [{ icon: 'low' }, 'Swipe straight down', 'Stay low, and your next flip spins faster. Straight up jumps higher'],
       [{ icon: 'whip' }, 'Curve down, then across', 'One smooth swipe for a low, fast flip. The higher you came from, the faster it spins'],
+      [{ icon: 'up' }, 'Let go at the lights', 'A stronger throw. Or keep holding, and you tuck as soon as you leave'],
       [{ icon: 'down' }, 'Hold in the air', 'Loose tuck. Let go when you see Single or Double'],
       [{ icon: 'body' }, 'Slide up while tucked', 'Tight tuck. Spins about a third faster'],
       [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster. Back inside the ring tucks again'],

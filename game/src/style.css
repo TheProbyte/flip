@@ -120,7 +120,7 @@ body {
 #rewatch.new { opacity: 1; animation: pop 0.3s ease-out; transition-duration: 0.15s; }
 #replay { position: fixed; inset: 0; animation: dip 0.25s ease-out; touch-action: none; }
 @keyframes dip { 0% { background: #0b1a3ab0; } 100% { background: transparent; } }
-body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad, #spot, #hint, #coach) { visibility: hidden; }
+body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad, #spot, #fan, #hint, #coach) { visibility: hidden; }
 .deck {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);
   display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: 26px; background: #0b1a3ad9;
@@ -179,6 +179,19 @@ body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #pad
 #spot.low :is(.left, .right) { opacity: 1; color: transparent; text-shadow: none; }
 #spot.low :is(.left, .right)::after { content: '\2190'; position: absolute; inset: 0; font-size: 26px; color: var(--amber); text-shadow: 0 1px 5px #0b1a3a; }
 #spot.low .right::after { content: '\2192'; }
+/* What each way to swipe throws, above the thumb on the way down. */
+#fan {
+  position: fixed; left: 0; top: 0; width: 272px; margin: -156px 0 0 -136px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 26px; pointer-events: none;
+  font-size: 16px; opacity: 0; transition: opacity 0.2s;
+}
+#fan.show { opacity: 1; transition-duration: 0.08s; }
+#fan b { padding: 3px 10px 4px; border-radius: 14px; background: #0b1a3a99; font-weight: 700; white-space: nowrap; transition: opacity 0.1s; }
+#fan b:nth-child(odd) { justify-self: end; }
+#fan b:nth-child(even) { justify-self: start; }
+#fan i { display: inline-block; margin: 0 4px; font-style: normal; }
+#fan b.off { visibility: hidden; }
+#fan.chosen b { opacity: 0.35; }
+#fan b.on { opacity: 1 !important; background: var(--amber); color: var(--ink); }
 /* A trick being practised. */
 #coach {
   position: fixed; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);

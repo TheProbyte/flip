@@ -15,6 +15,8 @@ import { offUpright, STEP, Trampoline, type Controls, type GameEvent } from '../
 import { DEFAULTS } from '../src/sim/tuning';
 import { play, rng, tally } from './bot';
 
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
 const idle = { down: false, dx: 0, dy: 0 };
 
 describe('body', () => {
@@ -424,7 +426,6 @@ describe('spin', () => {
     return { sim, events, up, peak };
   };
   const slow = (p: number): [number, number] => [-clamp01((p - 0.5) / 0.2) * 72, 0], quick = (p: number): [number, number] => [-clamp01((p - 0.55) / 0.06) * 72, 0];
-  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
   it('quick arms at the right moment spin faster than slow ones', () => {
     expect(jump(6, quick).peak).toBeGreaterThan(jump(6, slow).peak * 1.08);
@@ -713,6 +714,69 @@ describe('off axis', () => {
     expect(throwOne(70, 62)).toBe('B-twist');
     expect(throwOne(-70, -62)).toBe('Gainer layout');
     for (const arc of [-38, -20, 0, 20, 38]) expect(throwOne(-70, arc)).toBe('Back layout');
+  });
+});
+
+describe('picking on the way down', () => {
+  /** One bounce from a height, with the thumb's path given by the time to touching down (then negative on the bed, and past it in the air). */
+  const bounce = (thumb: (left: number, s: Trampoline) => Partial<Controls> | null, watch?: (s: Trampoline, left: number) => void) => {
+    const s = new Trampoline({ ...DEFAULTS }), names: string[] = [], calls: string[] = [];
+    Object.assign(s, { vy: 0, y: 5, jumpHeight: 4 });
+    let since = 0, last: Partial<Controls> = {}, lean = 0;
+    for (let i = 0; i < 2000; i++) {
+      const g = DEFAULTS.gravity;
+      if (s.phase === 'bed' || since) since += STEP;
+      const left = since ? -since : (s.vy + Math.sqrt(Math.max(0, s.vy ** 2 + 2 * g * s.height))) / g;
+      const now = thumb(left, s);
+      if (now) last = now;
+      s.step({ dx: 0, dy: 0, ...last, down: !!now });
+      watch?.(s, left);
+      for (const e of s.events.splice(0)) {
+        if (e.type === 'pick') names.push(e.name);
+        if (e.type === 'timing') calls.push(e.call);
+        if (e.type === 'launch') lean = e.lean;
+      }
+      if (since && s.phase === 'air' && s.airTime > 0.25) break;
+    }
+    return { s, names, calls, lean };
+  };
+  const swipe = (dx: number, dy = 0, at = 0.45, until = 9) => (left: number, s: Trampoline) =>
+    left > at + 0.08 || (s.phase === 'bed' && s.bedProgress >= until) || (s.phase === 'air' && left < 0) ? null : { dx: dx * clamp01((at - left) / 0.1), dy: dy * clamp01((at - left) / 0.1) };
+
+  it('each way picks its throw, whichever way the jumper faces', () => {
+    const got = [[-70, 0], [-70, 62], [-70, -62], [70, 0], [70, 62], [70, -62]].map(([x, y]) => bounce(swipe(x, y, 0.45, 0.57)));
+    expect(got.map((g) => g.names)).toEqual([['Back'], ['Cork'], ['Gainer'], ['Front'], ['B-twist'], ['Webster']]);
+    for (const g of got) expect(g.calls).toEqual(['perfect']);
+    expect(got.map((g) => g.s.thrown)).toEqual(['Back', 'Cork', 'Gainer', 'Front', 'B-twist', 'Webster']);
+  });
+  it('a flick with the thumb gone before landing still throws, and so does holding right through', () => {
+    const flick = bounce((left) => (left < 0.5 && left > 0.35 ? { dx: -70 * clamp01((0.48 - left) / 0.08), dy: 0 } : null));
+    expect([flick.names, flick.s.thrown, flick.calls]).toEqual([['Back'], 'Back', []]);
+    const held = bounce((left) => (left < 0.55 ? { dx: -70 * clamp01((0.45 - left) / 0.1), dy: 0 } : null));
+    expect(held.s.thrown).toBe('Back');
+    expect(held.s.pose.hip).toBeGreaterThan(0.9); // already pulling into a tuck
+  });
+  it('swiping again changes the pick, and once the feet are down nothing does', () => {
+    const again = bounce((left, s) => (left > 0.35 && left < 0.6 ? { dx: -70 * clamp01((0.58 - left) / 0.08), dy: 0 }
+      : left < 0.3 && !(s.phase === 'bed' && s.bedProgress > 0.57) && !(s.phase === 'air' && left < 0) ? { dx: 70 * clamp01((0.28 - left) / 0.08), dy: 62 * clamp01((0.28 - left) / 0.08) } : null));
+    expect([again.names, again.s.thrown]).toEqual([['Back', 'B-twist'], 'B-twist']);
+    const late = bounce((left, s) => (left > 0.55 || (s.phase === 'air' && left < 0) ? null : left > 0 ? { dx: -70 * clamp01((0.45 - left) / 0.1), dy: 0 } : { dx: -70 + 160 * clamp01(-left / 0.2), dy: 0 }));
+    expect([late.names, late.s.thrown]).toEqual([['Back'], 'Back']);
+  });
+  it('comes down on the foot it leaves from, and the other never touches the bed', () => {
+    for (const [x, y, foot] of [[-70, 62, 'R'], [-70, -62, 'R'], [70, -62, 'L'], [70, 62, 'R']] as const) {
+      let least = 9;
+      bounce(swipe(x, y, 0.45, 0.57), (s, left) => {
+        if (s.phase !== 'bed' && !(left > 0 && left < 0.06)) return;
+        const low = (k: 'L' | 'R') => Math.min(s.joints[`ankle${k}`].y, s.joints[`toe${k}`].y);
+        least = Math.min(least, low(foot === 'R' ? 'L' : 'R') - low(foot));
+      });
+      expect([x, y, least > 0.02]).toEqual([x, y, true]);
+    }
+  });
+  it('sliding straight down high up is still a pike, and close to the bed it stays low', () => {
+    expect(bounce(swipe(0, 60, 0.7)).calls).not.toContain('soft');
+    expect(bounce(swipe(0, 60, 0.25)).calls).toEqual(['soft']);
   });
 });
 

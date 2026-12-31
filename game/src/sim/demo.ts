@@ -14,7 +14,8 @@ export interface Script {
   holds: Hold[];
 }
 
-const PRESS = 0.32; // s before landing that the thumb goes down
+const PRESS = 0.6; // s before landing that the thumb goes down
+const PICK = 0.46; // and that it swipes, to choose the throw
 const RAMP = 0.1; // s a slide takes
 
 /** Plays one trick in the real physics, thumb and all. */
@@ -27,7 +28,7 @@ export class Demo {
   get up(): boolean { return this.thrown && this.sim.phase === 'air'; }
   private swung = 0; // s since the swipe began
   private seated: boolean;
-  private dy = 0; // where the thumb got to on the bed
+  private dy = 0; // how far down the swipe has gone
 
   constructor(private script: Script, from: Entry['t']['from']) {
     const { sim } = this, { gravity } = sim.tuning;
@@ -58,22 +59,29 @@ export class Demo {
     const { sim, thumb, script } = this;
     const tapping = this.up ? (script.taps ?? []).filter((t) => sim.airTime >= t) : [];
     thumb.taps = tapping.length;
-    thumb.second = !this.landed && (!!script.second && (sim.phase === 'bed' || this.up && sim.airTime < 0.15)
+    thumb.second = !this.landed && (!!script.second && (sim.phase === 'bed' || !this.thrown && this.swung > 0 || this.up && sim.airTime < 0.15)
       || tapping.length > 0 && sim.airTime < tapping[tapping.length - 1] + 0.16);
     const set = (down: boolean, dx = 0, dy = 0) => { thumb.down = down; if (down) { thumb.dx = dx; thumb.dy = dy; } };
     if (this.landed) return set(false);
-    if (sim.phase === 'bed') {
-      if (sim.bedProgress < sim.tuning.sweetSpot) return set(this.seated && sim.surface !== 'seat');
-      this.thrown = true;
+    const small = Math.abs(script.swipe) < 30; // a little slide to drop flat, made on the bed
+    const swipe = (down: boolean) => {
       this.swung += STEP;
-      const small = Math.abs(script.swipe) < 30, dx = script.swipe * Math.min(1, this.swung / RAMP);
-      this.dy = (script.slant ?? 0) * Math.min(1, this.swung / RAMP);
-      return set(script.swipe !== 0 && (!small || this.swung < RAMP * 1.3), dx, this.dy);
+      const far = Math.min(1, this.swung / RAMP);
+      this.dy = (script.slant ?? 0) * far;
+      set(down, script.swipe * far, this.dy);
+    };
+    if (sim.phase === 'bed') {
+      const early = sim.bedProgress < sim.tuning.sweetSpot;
+      this.thrown ||= !early;
+      if (this.swung && !small) return swipe(early || script.holds[0]?.[0] === 0); // let go at the lights, or hold on into the tuck
+      if (early) return set(this.seated && sim.surface !== 'seat');
+      return swipe(script.swipe !== 0 && (!small || this.swung < RAMP * 1.3));
     }
     if (sim.phase !== 'air') return set(false);
     if (!this.thrown) {
       if (!this.seated) return set(true, 0, 60 * Math.min(1, sim.airTime / RAMP)); // sit down first
       const left = (sim.vy + Math.sqrt(Math.max(0, sim.vy ** 2 + 2 * sim.tuning.gravity * sim.height))) / sim.tuning.gravity;
+      if (script.swipe && !small && left < PICK) return swipe(true);
       return set(left < PRESS);
     }
     const t = sim.airTime, hold = script.holds.find(([a, b]) => t >= a && t < b);

@@ -24,23 +24,25 @@ export const twoThumbs = (e: Entry): boolean => !!(DEMOS[e.name].second || DEMOS
 export function stepsFor(e: Entry): Step[] {
   const { t } = e, script = DEMOS[e.name], flips = flipsIn(t), back = !t.forward;
   const out: Step[] = [];
-  const both = script.second ? ', both thumbs' : '';
-  if (t.from === 'feet') out.push({ icon: !t.quarters ? 'body' : script.second ? 'both' : 'down', text: t.quarters ? `Hold${both}` : 'Bounce up' });
-  else out.push({ icon: 'body', text: `Drop to your ${t.from === 'seat' ? 'seat' : t.from}${t.quarters ? ' and hold' : ''}` });
-
-  if (t.quarters) {
-    const slant = script.slant ?? 0, small = Math.abs(script.swipe) < 30, long = Math.abs(script.swipe) > 100;
-    out.push({
-      icon: 'swipe', way: [back ? -1 : 1, Math.sign(slant)],
-      text: small ? 'Short, slow slide' : `${long ? 'Long swipe' : 'Swipe'}${slant > 0 ? ', slanting down' : slant < 0 ? ', slanting up' : ''}`,
-    });
-  } else out.push({ icon: 'body', text: 'Take off' });
+  const slant = script.slant ?? 0, small = Math.abs(script.swipe) < 30, long = Math.abs(script.swipe) > 100;
+  const picks = t.quarters > 0 && !small, through = script.holds[0]?.[0] === 0; // chosen on the way down, and the thumb never leaves
+  const way: Step['way'] = [back ? -1 : 1, Math.sign(slant)];
+  const swipe = `${long ? 'long swipe' : 'swipe'}${slant > 0 ? ' slanting down' : slant < 0 ? ' slanting up' : ''}`;
+  if (picks) out.push({
+    icon: 'swipe', way,
+    text: t.from !== 'feet' ? `Drop to your ${t.from}, and ${swipe} on the way` : script.second ? `Coming down, both thumbs, ${swipe}` : `Coming down, hold and ${swipe}`,
+  }, through ? { icon: 'down', text: 'Keep holding' } : { icon: 'up', text: 'Let go at the lights' });
+  else {
+    if (t.from === 'feet') out.push({ icon: t.quarters ? 'down' : 'body', text: t.quarters ? 'Hold' : 'Bounce up' });
+    else out.push({ icon: 'body', text: `Drop to your ${t.from === 'seat' ? 'seat' : t.from}` });
+    out.push(t.quarters ? { icon: 'swipe', way, text: 'Short, slow slide' } : { icon: 'body', text: 'Take off' });
+  }
 
   const total = Math.max(1, flips), free = flips ? wayOf(t.style, back).twists : 0;
   const landed = (s: Trampoline) => { const o = s.outlook(); return (o.flips >= total && o.good > 0.75) || s.hung > 0.15; };
   const kick: Step = { icon: 'other', text: 'Tap the other side to kick', done: (s) => s.kicked };
   const fold = (last: boolean, by: number): Step => ({
-    icon: t.shape === 'pike' ? 'low' : 'down', text: t.shape === 'pike' ? 'Hold and slide down' : out[out.length - 1].icon === 'swipe' ? 'Keep holding' : 'Hold to tuck',
+    icon: t.shape === 'pike' ? 'low' : 'down', text: t.shape === 'pike' ? 'Hold and slide down' : through && out.length === 2 ? 'Hold the tuck' : 'Hold to tuck',
     done: last ? landed : (s) => s.turned360 > by,
   });
   const release = (): Step => ({ icon: 'up', text: flips && t.shape !== 'layout' ? `Let go at ${MANY[total]}` : flips ? 'Let go, stay long' : 'Let go' });
@@ -162,7 +164,7 @@ export function advice(e: Entry, did: TrickInput, grade: string): string {
   const { t } = e, side = t.style === 'side' || t.style === 'raiz', got = did.style === 'side' || did.style === 'raiz';
   const flips = flipsIn(t), have = flipsIn(did), sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   if (did.from !== t.from) return t.from === 'feet' ? 'Start this one from your feet' : `Drop to your ${t.from} first`;
-  if (t.quarters && !did.quarters) return 'No flip that time. Swipe when the two lights meet';
+  if (t.quarters && !did.quarters) return 'No flip that time. Hold and swipe on the way down';
   if (!t.quarters && did.quarters) return 'No swipe for this one. Just bounce straight up';
   if (t.quarters && did.forward !== t.forward) return 'Other way. Follow the arrow';
   if (t.to !== 'feet' && did.to === 'feet') return t.to === 'seat' ? 'Keep holding the pike until you sit' : 'A shorter swipe, then let go';

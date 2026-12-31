@@ -15,6 +15,10 @@ export interface Rope {
   cloth?: boolean; // part of the headwear, not hair
   bead?: boolean;
   joined?: boolean; // one sheet of hair with the strand before it
+  ragged?: boolean; // a sheet that ends in points
+  limp?: boolean; // hangs down rather than keeping its curve
+  plait?: boolean;
+  loc?: 1 | 2; // one of many, in a lighter or a darker tone
 }
 export interface Hair {
   ropes?: Rope[];
@@ -24,7 +28,10 @@ export interface Hair {
   rows?: number; // braided flat against the head, this many partings
   shaved?: number; // 0..1 how much scalp shows
   cap?: number; // full hair above this height on a shaved head, in head radii
-  brow?: number; // rad, where the hairline is
+  lift?: number; // how much that hair stands up, in head radii
+  line?: Line; // where the hair meets the face
+  sleek?: boolean; // the puffs run together with no curl to them
+  combed?: number; // this many lines combed back over the head
 }
 
 const PI = Math.PI;
@@ -35,40 +42,66 @@ const crest = (n: number): Place[] => Array.from({ length: n }, (_, i) => { // f
   return a < PI / 2 ? [0, a] : [PI, PI - a];
 });
 /** A curtain of hair round the back of the head, from one turn to another. */
-const sheet = (n: number, from: number, to: number, up: number, link: number, width: number[], push: number, ends = 0): Rope[] =>
-  ring(n, from, to, (turn, i) => ({ at: [turn, up], link: link * (1 + ends * Math.sin(i * 2.4)), width, push, joined: i > 0 }));
+const sheet = (n: number, from: number, to: number, up: number, link: number, width: number[], push: number, ragged = false): Rope[] =>
+  ring(n, from, to, (turn, i) => ({ at: [turn, up], link: link * (0.9 + 0.14 * Math.sin((i / (n - 1)) * PI)) * (ragged && i % 2 ? 1.12 : 1), width, push, joined: i > 0, ragged, limp: true }));
 type Puff = [Place, number, number];
 type Spike = [Place, number, number?];
 
+/** How high the hair starts, from in front of one ear to the other (rad). The eyes are at 0. */
+export type Line = number[];
+const LINES = {
+  soft: [-0.35, 0.22, 0.46, 0.58, 0.62, 0.58, 0.46, 0.22, -0.35],
+  square: [-0.1, 0.5, 0.62, 0.64, 0.65, 0.64, 0.62, 0.5, -0.1],
+  high: [-0.15, 0.4, 0.66, 0.76, 0.8, 0.76, 0.66, 0.4, -0.15],
+  swept: [-0.3, 0.42, 0.66, 0.72, 0.62, 0.48, 0.34, 0.2, -0.45], // from a parting on one side
+  middle: [-0.7, -0.12, 0.2, 0.52, 0.9, 0.52, 0.2, -0.12, -0.7],
+  bangs: [-0.75, -0.2, 0.27, 0.24, 0.27, 0.24, 0.27, -0.2, -0.75],
+  wispy: [-0.6, 0.02, 0.36, 0.2, 0.42, 0.22, 0.44, 0.0, -0.6],
+  messy: [-0.3, 0.3, 0.42, 0.34, 0.54, 0.36, 0.5, 0.24, -0.3],
+} satisfies Record<string, Line>;
+
+const LONG = [0.016, 0.034, 0.044, 0.046, 0.044, 0.036, 0.022];
 export const HAIR = {
-  tail: { ropes: [{ at: [PI, 0.5], link: 0.068, width: [0.04, 0.056, 0.06, 0.046, 0.012], push: 9, bead: true }] },
-  short: { spikes: [[[0.5, 0.95], 1.16], [[-0.5, 0.95], 1.16], [[1.2, 0.95], 1.13], [[-1.2, 0.95], 1.13], [[PI, 1.2], 1.13], [[PI, 0.5], 1.1]] },
-  buzz: { shaved: 0.4, brow: 0.66 },
-  fade: { shaved: 0.5, brow: 0.62, cap: 0.42, spikes: [...ring(7, -0.9, 0.9, (turn) => [[turn, 0.78], 1.2, 0.1] as Spike), ...ring(5, 1.4, 2 * PI - 1.4, (turn) => [[turn, 0.9], 1.17] as Spike)] },
-  crop: { shaved: 0.32, cap: 0.3, brow: 0.5, puffs: [...ring(5, -0.75, 0.75, (turn, i) => [[turn, 0.62 + 0.05 * (i % 2)], 0.94, 0.24] as Puff), ...ring(6, 1.2, 2 * PI - 1.2, (turn) => [[turn, 0.85], 0.9, 0.3] as Puff), [[0, 1.3], 0.92, 0.36]] },
-  quiff: { shaved: 0.36, cap: 0.36, brow: 0.66, puffs: [[[0.3, 0.85], 1.08, 0.36], [[-0.3, 0.85], 1.08, 0.36], [[0, 1.05], 1.14, 0.42], [[0.5, 1.2], 1, 0.36], [[-0.5, 1.2], 1, 0.36], [[PI, 1.3], 0.98, 0.36]], spikes: [[[0.15, 0.95], 1.62, 0.35], [[-0.2, 0.95], 1.55, 0.35], [[0, 1.2], 1.5, 0.3]] },
-  slick: { brow: 0.74, spikes: [...ring(9, PI - 1.1, PI + 1.1, (turn) => [[turn, -0.4], 1.13, 0.06] as Spike), ...ring(5, PI - 0.8, PI + 0.8, (turn) => [[turn, 0.35], 1.08, 0.08] as Spike), ...ring(4, -0.6, 0.6, (turn) => [[turn, 1.05], 1.12, 0.5] as Spike)] },
-  flow: { brow: 0.68, ropes: sheet(8, 1.5, 2 * PI - 1.5, 0.05, 0.046, [0.05, 0.052, 0.044, 0.014], 2.4, 0.2), spikes: [...ring(5, -0.8, 0.8, (turn) => [[turn, 0.95], 1.24, 0.6] as Spike), ...ring(5, 1.5, 2 * PI - 1.5, (turn) => [[turn, 0.8], 1.16, 0.2] as Spike)] },
-  curtains: { brow: 0.86, ropes: [...([1, -1] as const).flatMap((side) => ring(4, 0.3, 1.35, (turn, i) => ({ at: [side * turn, 0.98 - i * 0.2], link: 0.042 - 0.003 * i, width: [0.03, 0.038, 0.034, 0.012], push: 1.1, joined: i > 0 } as Rope))), ...sheet(6, 1.6, 2 * PI - 1.6, 0, 0.034, [0.046, 0.046, 0.02], 0.8)] },
-  mullet: { shaved: 0.2, cap: 0.05, brow: 0.6, spikes: ring(6, -1.1, 1.1, (turn) => [[turn, 0.85], 1.24, 0.12] as Spike), ropes: sheet(6, 2.1, 2 * PI - 2.1, -0.1, 0.062, [0.054, 0.056, 0.05, 0.036, 0.012], 2.2, 0.15) },
-  topknot: { shaved: 0.5, cap: 0.36, brow: 0.66, puffs: [[[PI, 1.2], 1.2, 0.36]] },
-  spiky: { spikes: [...ring(6, 0.35, 2 * PI - 0.35, (turn) => [[turn, 0.95], 1.5] as Spike), ...ring(5, 1.7, 2 * PI - 1.7, (turn) => [[turn, 0.35], 1.38] as Spike), [[0, PI / 2], 1.5]] },
-  mohawk: { shaved: 0.55, brow: 0.7, strip: crest(9), spikes: crest(8).map((p, i) => [p, 1.62 - Math.abs(i - 3) * 0.05] as Spike) },
-  curls: { puffs: [...ring(5, 1.5, 2 * PI - 1.5, (turn) => [[turn, 0.05], 0.92, 0.38] as Puff), ...ring(6, 0.5, 2 * PI - 0.5, (turn) => [[turn, 0.7], 0.92, 0.4] as Puff), [[0, PI / 2], 0.95, 0.42]] },
-  curltop: { shaved: 0.45, cap: 0.4, brow: 0.62, puffs: [...ring(5, -0.9, 0.9, (turn, i) => [[turn, 0.7 + 0.08 * (i % 2)], 1.08, 0.27] as Puff), ...ring(6, 1.3, 2 * PI - 1.3, (turn) => [[turn, 0.85], 1.04, 0.29] as Puff), [[0, PI / 2], 1.12, 0.38]] },
-  afro: { puffs: [[[PI, 0.6], 0.34, 1.3], ...ring(7, 0.9, 2 * PI - 0.9, (turn) => [[turn, 0.75], 1.2, 0.42] as Puff), ...ring(5, 1.6, 2 * PI - 1.6, (turn) => [[turn, 0], 1.12, 0.42] as Puff)] },
-  puff: { shaved: 0.08, brow: 0.7, puffs: [[[PI, 1], 1.42, 0.66], [[PI - 0.6, 0.8], 1.5, 0.34], [[PI + 0.6, 0.8], 1.5, 0.34], [[PI, 1.45], 1.72, 0.36]] },
-  rows: { shaved: 0.18, rows: 4, brow: 0.7, ropes: ring(5, PI - 0.9, PI + 0.9, (turn, i) => ({ at: [turn, -0.35], link: 0.05 + 0.004 * (i % 2), width: [0.026, 0.028, 0.025, 0.014], push: 2, bead: i % 2 === 0 } as Rope)) },
-  locs: { ropes: ring(11, 1.5, 2 * PI - 1.5, (turn, i) => ({ at: [turn, i % 2 ? 0.55 : 0.15], link: 0.062 + (i % 3) * 0.006, width: [0.026, 0.024, 0.024, 0.022, 0.02], push: 2.2 } as Rope)) },
-  loctop: { shaved: 0.5, cap: 0.42, brow: 0.62, ropes: ring(12, -1.2, 2 * PI - 1.7, (turn, i) => ({ at: [turn, 0.95 - 0.2 * (i % 2)], link: 0.029 + (i % 3) * 0.004, width: [0.026, 0.025, 0.024, 0.02], push: 6 } as Rope)) },
-  braids: { ropes: ([2.1, -2.1] as const).map((turn) => ({ at: [turn, -0.25], link: 0.066, width: [0.034, 0.042, 0.036, 0.04, 0.032, 0.014], push: 1.4, bead: true } as Rope)) },
-  pigtails: { ropes: ([1.85, -1.85] as const).map((turn) => ({ at: [turn, 0.35], link: 0.06, width: [0.034, 0.052, 0.054, 0.042, 0.012], push: 10, bead: true } as Rope)) },
-  bob: { ropes: sheet(8, 1.45, 2 * PI - 1.45, -0.05, 0.05, [0.06, 0.06, 0.054, 0.034], 1.6) },
-  wolf: { brow: 0.6, spikes: ring(8, 0.9, 2 * PI - 0.9, (turn, i) => [[turn, 0.6], 1.26 + 0.08 * (i % 2)] as Spike), ropes: sheet(8, 1.5, 2 * PI - 1.5, 0, 0.056, [0.056, 0.05, 0.042, 0.01], 3.4, 0.3) },
-  long: { ropes: sheet(8, 1.6, 2 * PI - 1.6, -0.1, 0.078, [0.056, 0.06, 0.056, 0.048, 0.014], 1.7, 0.08) },
-  sideswept: { shaved: 0.4, brow: 0.62, cap: 0.5, ropes: sheet(8, -0.35, -2.9, 0.5, 0.06, [0.05, 0.054, 0.05, 0.04, 0.012], 0.7, 0.1) },
-  bun: { puffs: [[[PI, 0.95], 1.16, 0.46]] },
-  buns: { puffs: [[[1.75, 0.85], 1.16, 0.44], [[-1.75, 0.85], 1.16, 0.44]] },
+  // Short
+  short: { line: LINES.messy, spikes: [...ring(6, -0.9, 0.9, (turn, i) => [[turn, 0.9 + 0.1 * (i % 2)], 1.2, 0.3] as Spike), ...ring(5, 1.5, 2 * PI - 1.5, (turn) => [[turn, 0.8], 1.12, 0.1] as Spike), [[PI, 1.35], 1.18, 0.2]] },
+  buzz: { shaved: 0.34, line: LINES.square },
+  fade: { shaved: 0.42, line: LINES.square, cap: 0.42, lift: 0.1 },
+  flattop: { shaved: 0.42, line: LINES.square, cap: 0.4, lift: 0.34 },
+  quiff: { shaved: 0.34, cap: 0.36, line: LINES.high, lift: 0.08, sleek: true, puffs: [[[0.34, 0.9], 1.0, 0.36], [[-0.34, 0.9], 1.0, 0.36], [[0, 0.98], 1.12, 0.4], [[0.7, 1.15], 0.92, 0.36], [[-0.7, 1.15], 0.92, 0.36], [[0, 1.45], 0.98, 0.4]] },
+  slick: { line: LINES.high, combed: 5, lift: 0.05 },
+  spiky: { line: LINES.messy, spikes: [...ring(7, 0.3, 2 * PI - 0.3, (turn) => [[turn, 0.95], 1.46] as Spike), ...ring(5, 1.7, 2 * PI - 1.7, (turn) => [[turn, 0.35], 1.34] as Spike), [[0, PI / 2], 1.5]] },
+  mohawk: { shaved: 0.5, line: LINES.square, strip: crest(10), spikes: crest(8).map((p, i) => [p, 1.62 - Math.abs(i - 3) * 0.05] as Spike) },
+  pixie: { line: LINES.swept, spikes: [...ring(5, 2.1, 2 * PI - 2.1, (turn) => [[turn, -0.5], 1.1, 0.04] as Spike), ...ring(4, -0.6, 0.8, (turn) => [[turn, 1.05], 1.12, 0.25] as Spike), [[PI, 1.2], 1.1, 0.1]] },
+  curltop: { shaved: 0.4, cap: 0.4, line: LINES.square, puffs: [...ring(5, -0.95, 0.95, (turn, i) => [[turn, 0.76 + 0.08 * (i % 2)], 0.98, 0.3] as Puff), ...ring(6, 1.35, 2 * PI - 1.35, (turn) => [[turn, 0.82], 0.96, 0.3] as Puff), ...ring(3, 0, 4.2, (turn) => [[turn, 1.25], 1.1, 0.34] as Puff)] },
+  loctop: { shaved: 0.42, cap: 0.4, line: LINES.square, ropes: ring(13, -1.3, 2 * PI - 1.7, (turn, i) => ({ at: [turn, 1 - 0.18 * (i % 2)], link: 0.034 + (i % 3) * 0.004, width: [0.03, 0.028, 0.026, 0.02], push: 5, loc: i % 2 ? 2 : 1 } as Rope)) },
+  bald: { shaved: 1, line: LINES.square },
+  // Curls
+  curls: { line: LINES.soft, puffs: [...ring(6, 1.35, 2 * PI - 1.35, (turn) => [[turn, -0.05], 0.96, 0.36] as Puff), ...ring(7, 0.55, 2 * PI - 0.55, (turn) => [[turn, 0.55], 1.0, 0.38] as Puff), ...ring(4, 0.4, 5.1, (turn) => [[turn, 1.12], 1.02, 0.38] as Puff), [[0, 0.86], 0.96, 0.32]] },
+  afro: { line: LINES.soft, sleek: true, puffs: [[[PI, 0.7], 0.42, 1.34], ...ring(9, 1.2, 2 * PI - 1.2, (turn) => [[turn, 0.05], 1.22, 0.38] as Puff), ...ring(8, 0.75, 2 * PI - 0.75, (turn) => [[turn, 0.7], 1.32, 0.42] as Puff), ...ring(3, 0, 4.2, (turn) => [[turn, 1.3], 1.36, 0.46] as Puff)] },
+  puff: { shaved: 0.06, line: LINES.soft, combed: 4, sleek: true, puffs: [[[PI, 1], 1.5, 0.66]] },
+  puffs: { shaved: 0.06, line: LINES.soft, sleek: true, puffs: [[[1.9, 0.72], 1.42, 0.56], [[-1.9, 0.72], 1.42, 0.56]] },
+  // Braided and twisted
+  rows: { shaved: 0.12, rows: 5, line: LINES.soft, ropes: ring(6, PI - 0.95, PI + 0.95, (turn, i) => ({ at: [turn, -0.35], link: 0.052, width: [0.026, 0.028, 0.026, 0.024, 0.016], push: 1.8, bead: true, loc: i % 2 ? 2 : 1 } as Rope)) },
+  locs: { line: LINES.soft, ropes: ring(15, 1.35, 2 * PI - 1.35, (turn, i) => ({ at: [turn, i % 2 ? 0.75 : 0.25], link: 0.064 + (i % 3) * 0.005, width: [0.02, 0.026, 0.027, 0.026, 0.02], push: 0.8, limp: true, loc: i % 2 ? 2 : 1 } as Rope)) },
+  braids: { line: LINES.middle, ropes: ([2.0, -2.0] as const).map((turn) => ({ at: [turn, -0.3], link: 0.056, width: [0.036, 0.046, 0.046, 0.043, 0.038, 0.032], push: 1.2, plait: true } as Rope)) },
+  plait: { line: LINES.swept, ropes: [{ at: [PI, -0.35], link: 0.056, width: [0.046, 0.054, 0.054, 0.05, 0.044, 0.038, 0.03], push: 0.7, plait: true }] },
+  // Up
+  tail: { line: LINES.soft, ropes: [{ at: [PI, 0.5], link: 0.052, width: [0.034, 0.05, 0.06, 0.06, 0.05, 0.034, 0.01], push: 7, bead: true }] },
+  highpony: { line: LINES.high, combed: 4, ropes: [{ at: [PI, 0.8], link: 0.062, width: [0.034, 0.054, 0.062, 0.062, 0.056, 0.046, 0.03, 0.01], push: 8, bead: true }] },
+  pigtails: { line: LINES.bangs, ropes: ([1.9, -1.9] as const).map((turn) => ({ at: [turn, 0.3], link: 0.048, width: [0.03, 0.048, 0.056, 0.054, 0.042, 0.01], push: 6, bead: true } as Rope)) },
+  bun: { line: LINES.soft, combed: 4, puffs: [[[PI, 0.95], 1.14, 0.46]], sleek: true },
+  buns: { line: LINES.bangs, puffs: [[[1.85, 0.85], 1.12, 0.44], [[-1.85, 0.85], 1.12, 0.44]], sleek: true },
+  topknot: { shaved: 0.42, cap: 0.34, line: LINES.high, puffs: [[[PI, 1.25], 1.16, 0.36]], sleek: true },
+  halfup: { line: LINES.swept, puffs: [[[PI, 1.05], 1.12, 0.36]], sleek: true, ropes: sheet(9, 1.45, 2 * PI - 1.45, 0.45, 0.062, LONG, 0.7) },
+  // Down
+  curtains: { line: LINES.middle, ropes: sheet(9, 1.2, 2 * PI - 1.2, 0.6, 0.05, [0.016, 0.036, 0.046, 0.044, 0.026], 0.6) },
+  bob: { line: LINES.bangs, ropes: sheet(9, 1.25, 2 * PI - 1.25, 0.55, 0.056, [0.016, 0.038, 0.05, 0.05, 0.04, 0.026], 0.5) },
+  long: { line: LINES.swept, ropes: sheet(9, 1.3, 2 * PI - 1.3, 0.55, 0.078, LONG, 0.5) },
+  bangs: { line: LINES.bangs, ropes: sheet(9, 1.25, 2 * PI - 1.25, 0.55, 0.09, LONG, 0.4) },
+  flow: { line: LINES.middle, ropes: sheet(9, 1.3, 2 * PI - 1.3, 0.55, 0.055, [0.016, 0.036, 0.046, 0.044, 0.032, 0.008], 1.6, true) },
+  wolf: { line: LINES.wispy, spikes: ring(7, 1.3, 2 * PI - 1.3, (turn, i) => [[turn, 0.25 - 0.3 * (i % 2)], 1.2, 0.05] as Spike), ropes: sheet(9, 1.4, 2 * PI - 1.4, 0.4, 0.056, [0.016, 0.036, 0.042, 0.04, 0.03, 0.008], 2, true) },
+  mullet: { line: LINES.messy, spikes: [...ring(6, -1, 1, (turn) => [[turn, 0.95], 1.18, 0.25] as Spike), [[PI, 1.3], 1.14, 0.2]], ropes: sheet(7, 2.1, 2 * PI - 2.1, 0.2, 0.056, [0.016, 0.036, 0.046, 0.044, 0.032, 0.01], 1.3, true) },
+  sideswept: { shaved: 0.36, line: LINES.swept, cap: 0.44, ropes: sheet(8, 0.95, PI + 0.35, 0.75, 0.06, [0.016, 0.036, 0.046, 0.046, 0.038, 0.024], 0.5) },
 } satisfies Record<string, Hair>;
 export type HairStyle = keyof typeof HAIR;
 
@@ -103,10 +136,20 @@ export class Ropes {
     if (fresh) {
       this.owed = 0;
       this.runs = set.map((rope, k) => {
-        const { at, out } = roots[k];
-        return rope.width.map((_, i) => ({ x: at.x + out.x * 0.02 * Math.min(i, 2), y: at.y - i * rope.link, z: at.z + out.z * 0.02 * Math.min(i, 2), vx: 0, vy: 0, vz: 0 }));
+        // Combed down over the ball of the head from its root, then straight down.
+        const { at } = roots[k], { up, r } = head, o = head.at, dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z, high = dx * up.x + dy * up.y;
+        const sx = dx - up.x * high, sy = dy - up.y * high, flat = Math.hypot(sx, sy, dz) || 1e-6, out = r + 0.02;
+        let a = Math.atan2(high, flat), p = { x: at.x, y: at.y, z: at.z };
+        return rope.width.map((_, i) => {
+          if (i && a > 0) {
+            a -= rope.link / out;
+            const c = (Math.cos(a) * out) / flat, s = Math.sin(a) * out;
+            p = { x: o.x + sx * c + up.x * s, y: o.y + sy * c + up.y * s, z: o.z + dz * c };
+          } else if (i) p = { x: p.x - up.x * rope.link, y: p.y - up.y * rope.link, z: p.z };
+          return { ...p, vx: 0, vy: 0, vz: 0 };
+        });
       });
-      for (let i = 0; i < 170; i++) this.tick(roots, head, TICK * 1.6, 0.985); // hang still before anyone looks
+      for (let i = 0; i < 240; i++) this.tick(roots, head, TICK * 1.6, 0.98); // hang still before anyone looks
       return;
     }
     if (!dt) return;
@@ -134,7 +177,7 @@ export class Ropes {
         p.vy = p.vy * drag + (out.y * stiff - 7.5) * h;
         p.vz = p.vz * drag + out.z * stiff * h;
         if (i > 1) { // hair curves, it doesn't fold
-          const b = run[i - 2], k = 150 * h;
+          const b = run[i - 2], k = (rope.limp ? 34 : 150) * h;
           p.vx += (2 * a.x - b.x - p.x) * k; p.vy += (2 * a.y - b.y - p.y) * k; p.vz += (2 * a.z - b.z - p.z) * k;
         }
         p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
@@ -158,6 +201,19 @@ export class Ropes {
         p.vx = (p.x - ox) / h; p.vy = (p.y - oy) / h; p.vz = (p.z - oz) / h;
       }
     });
+    // Loose hair streams together into a lock while it is flying, and hangs apart when it is still.
+    for (let from = 0; from < this.set.length;) {
+      let to = from + 1;
+      while (to < this.set.length && this.set[to].joined) to++;
+      const n = to - from, links = this.runs[from].length;
+      if (n > 2) for (let i = 2; i < links; i++) {
+        const m = { x: 0, y: 0, z: 0, vx: 0, vy: 0 };
+        for (let k = from; k < to; k++) { const p = this.runs[k][i]; m.x += p.x / n; m.y += p.y / n; m.z += p.z / n; m.vx += p.vx / n; m.vy += p.vy / n; }
+        const speed = Math.hypot(m.vx - move.x / h, m.vy - move.y / h), pull = 700 * Math.min(1, Math.max(0, speed - 0.35) / 1.6) * (i / links) * h;
+        for (let k = from; k < to; k++) { const p = this.runs[k][i]; p.vx += (m.x - p.x) * pull; p.vy += (m.y - p.y) * pull; p.vz += (m.z - p.z) * pull; }
+      }
+      from = to;
+    }
     // Strands of one sheet carry each other along.
     this.set.forEach((rope, k) => {
       if (!rope.joined) return;

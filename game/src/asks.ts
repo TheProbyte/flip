@@ -10,7 +10,7 @@ export interface Ask {
   away?: boolean; // off the screen until the next one
 }
 /** What makes a combo fit the player. */
-export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number }
+export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number; lines?: number }
 
 function random(seed: string): () => number {
   let s = 7;
@@ -30,6 +30,9 @@ export const PASSES: [from: number, ...moves: string[]][] = [
 /** Dives, easy ones first. The next few come once the ones before have been done. */
 export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Full twist classic', 'Gainer layout', 'Double front', 'Gainer double back'];
 
+/** How many tricks a combo has, by how many have been landed. */
+const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, [3, 3, 4, 4, 5]], [25, [3, 3, 3, 4]], [8, [2, 3, 3, 4]], [0, [2, 2, 3]]];
+
 export function makeAsk(place: Place, n: number, you: Level): Ask {
   const r = random(`${place}#${n}`), pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
   if (place === 'cliff') {
@@ -41,7 +44,9 @@ export function makeAsk(place: Place, n: number, you: Level): Ask {
     return { n, tricks: (n < 2 && you.passBest < 150 ? PASSES[n] : pick(some)).slice(1) as string[] };
   }
   // Tricks within reach, joined up so each starts where the last one landed. Now and then one is new to them.
-  const long = n < 4 ? 2 : pick([2, 3, 3, 3, 4]), reach = Math.max(3, you.best * 0.7);
+  // The more combos they have landed, the longer these get, and the more they lean on the big tricks.
+  const { lines = 0 } = you, deep = Math.min(1, lines / 150);
+  const long = n < 4 ? 2 : pick(LONG.find(([from]) => lines >= from)![1]), reach = Math.max(3, you.best * 0.7);
   const pool = ENTRIES.filter((e) => DEMOS[e.name].h <= reach && (you.twoHands || !(DEMOS[e.name].second || DEMOS[e.name].taps)) && e.t.to !== 'seat' && e.t.from !== 'seat');
   const known = (e: Entry) => you.tricks[e.name] > 0 || e.name === 'Back tuck' || e.name === 'Front tuck' || e.name === 'Back layout';
   const fresh = n > 1 && r() < 0.6 ? Math.floor(r() * long) : -1; // the place in it for something new
@@ -52,7 +57,8 @@ export function makeAsk(place: Place, n: number, you: Level): Ask {
       && (e.t.quarters > 0 || !tricks.some((t) => !t.t.quarters)) // one plain jump at most
       && (long > 2 || e.t.quarters > 1));
     const wanted = fits.filter((e) => known(e) !== (i === fresh)), sure = fits.filter(known);
-    const next = pick(wanted.length ? wanted : sure.length ? sure : fits);
+    const from = wanted.length ? wanted : sure.length ? sure : fits, one = pick(from), other = pick(from);
+    const next = r() < deep && DEMOS[other.name].h > DEMOS[one.name].h ? other : one;
     tricks.push(next);
     at = next.t.to;
   }
@@ -67,9 +73,12 @@ export function progress(ask: string[], combo: string[]): number {
   return 0;
 }
 
+/** Two tricks 1, three 2, four 4, five 6. The harder dives 2. */
+export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 3 ? 2 : 1);
+
 export const MIXED = 5;
 /** Points for the tricks since the last reward: the ask, worth more the longer it is, or simply enough different ones. */
 export function reward(ask: Ask, run: string[]): { points: number; asked: boolean } | null {
-  if (progress(ask.tricks, run) === ask.tricks.length) return { points: Math.max(1, ask.tricks.length - 1) + (ask.tricks.length > 3 ? 1 : 0), asked: true };
+  if (progress(ask.tricks, run) === ask.tricks.length) return { points: worth(ask.tricks), asked: true };
   return new Set(run).size >= MIXED ? { points: 2, asked: false } : null;
 }

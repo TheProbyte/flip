@@ -2,7 +2,8 @@ import { hourAt } from '../src/render/palette';
 import { dive } from './dives';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
-import { BEDS, costOf, earn, freshFit, GIFTS, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
+import { BEDS, costOf, earn, freshFit, GIFTS, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
+import { HAIR } from '../src/render/hair';
 import { DIVES, makeAsk, PASSES, progress, reward } from '../src/asks';
 import { BOOK, ENTRIES } from '../src/sim/book';
 import { Demo, type Script } from '../src/sim/demo';
@@ -966,10 +967,53 @@ describe('looks', () => {
     s.gifts = GIFTS.filter((g) => g.what === 'Trail').map((g) => g.key); // some behind them, so nothing is cheap
     s.want = 'scene:moon';
     const g = nextGift(s)!;
-    expect([g.name, costOf(g, s)]).toEqual(['Moon base', 5]);
-    expect(earn(s, 4)).toEqual([]);
+    s.toward = 0;
+    const all = costOf(g, s);
+    expect(g.name).toBe('Moon base');
+    expect(all).toBeGreaterThan(3);
+    expect(earn(s, all - 1)).toEqual([]);
     expect(earn(s, 2).map((x) => x.key)).toEqual(['scene:moon']);
     expect([s.want, s.toward]).toEqual(['', 1]);
+  });
+  it('takes more the further down its list a thing is, and the first few come cheap', () => {
+    const s = blank({ gifts: [] });
+    for (const g of GIFTS) expect(costOf(g, s)).toBe(1);
+    s.gifts = GIFTS.slice(0, 60).map((g) => g.key);
+    for (const what of new Set(GIFTS.map((g) => g.what))) {
+      const costs = GIFTS.filter((g) => g.what === what).map((g) => costOf(g, s));
+      expect([what, costs]).toEqual([what, [...costs].sort((a, b) => a - b)]);
+      expect(costs[costs.length - 1]).toBeGreaterThan(costs[0]);
+    }
+  });
+  it('combos grow longer and harder with how many have been landed', () => {
+    const tricks = Object.fromEntries(ENTRIES.map((e) => [e.name, 3]));
+    const mean = (lines: number) => {
+      let long = 0, high = 0;
+      for (let n = 10; n < 210; n++) {
+        const a = makeAsk('bed', n, { best: 20, tricks, twoHands: true, dives: {}, passBest: 0, lines }).tricks;
+        long += a.length / 200;
+        high += a.reduce((q, name) => q + DEMOS[name].h, 0) / a.length / 200;
+      }
+      return [long, high];
+    };
+    const [a, b, c] = [mean(0), mean(40), mean(200)];
+    expect(b[0]).toBeGreaterThan(a[0] + 0.4);
+    expect(c[0]).toBeGreaterThan(b[0] + 0.4);
+    expect(c[1]).toBeGreaterThan(a[1] + 0.5);
+  });
+  it('marks a look earned by a feat as new, under the name its card goes by', () => {
+    const s = blank({ gifts: [], best: 16 });
+    s.unseen = [];
+    newLooks(s);
+    expect(s.unseen).toContain('bed:night');
+    const keys = new Set([...PARTS.flatMap((p) => (p.style ? p.options.map((o) => keyOf(p.style!, o)) : [])), ...BEDS.map((b) => keyOf('bed', b))]);
+    expect(s.unseen.filter((k) => !keys.has(k))).toEqual([]);
+  });
+  it('gives another cut to someone wearing one that went', () => {
+    const now = upgrade({ ...fresh(), version: 12, fit: { ...freshFit(), hair: 'crop' }, closet: [{ ...freshFit(), hair: 'crop' }] } as never);
+    expect([now.fit.hair, now.closet[0].hair]).toEqual(['curltop', 'curltop']);
+    const cuts = PARTS.find((p) => p.style === 'hair')!.options.map((o) => o.id);
+    expect(cuts.filter((c) => !(c in HAIR))).toEqual([]);
   });
   it('a costume brings every piece of it, and every costume is made of real pieces', () => {
     for (const set of SETS) {
@@ -987,6 +1031,7 @@ describe('looks', () => {
     expect(reward(ask, ['Barani', 'Full', 'Back tuck'])).toEqual({ points: 1, asked: true });
     expect(reward(ask, ['A', 'B', 'C', 'D'])).toBeNull();
     expect(reward(ask, ['A', 'B', 'A', 'C', 'D', 'E'])).toEqual({ points: 2, asked: false });
+    expect(reward({ n: 0, tricks: ['Classic'] }, ['Classic'])!.points).toBeLessThan(reward({ n: 0, tricks: [DIVES[7]] }, [DIVES[7]])!.points);
     expect(reward({ n: 0, tricks: ['A', 'B', 'C', 'D'] }, ['A', 'B', 'C', 'D'])!.points).toBeGreaterThan(reward({ n: 0, tricks: ['A', 'B', 'C'] }, ['A', 'B', 'C'])!.points);
     for (let n = 0; n < 50; n++) {
       expect(PASSES.map((p) => p.slice(1))).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);

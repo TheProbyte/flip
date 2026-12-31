@@ -31,7 +31,7 @@ const scene = new Scene(canvas);
 const input = new Input(canvas);
 const sound = new Sound();
 const settings = new Settings($('#settings'), save, () => { applySettings(); showHint(); });
-const book = new Book($('#book'), save, () => { $('#book-dot').hidden = true; applySettings(); showHint(); }, (e) => practise(e), dressUp);
+const book = new Book($('#book'), save, () => { $('#book-dot').hidden = !save.unseen.length; applySettings(); showHint(); }, (e) => practise(e), dressUp);
 const tape = new Tape();
 const panelOpen = () => settings.isOpen || book.isOpen;
 const heightNow = $('#height b'), heightBest = $('#height span');
@@ -346,9 +346,11 @@ function tell(text: string): void {
   showHint();
 }
 
+let isNews = save.unseen.length > 0; // since the book was last open
 function checkLooks(): void {
   const names = newLooks(save);
   if (!names.length) return;
+  isNews = true;
   $('#book-dot').hidden = false;
   sound.gift();
   tell(names.length > 1 ? `${names.length} new looks in the book: ${names.join(', ')}` : `New look in the book: ${names[0]}`);
@@ -371,6 +373,7 @@ function checkCombo(run = combo): string {
   buzz(FEELS.cheer());
   if (got.length) {
     save.unseen.push(...got.map((g) => g.key));
+    isNews = true;
     $('#book-dot').hidden = false;
     sound.gift();
     unwrap(got);
@@ -388,11 +391,13 @@ function unwrap(got: Gift[]): void {
     putOn(save, g);
     dressUp();
     save.unseen = save.unseen.filter((k) => k !== g.key);
+    $('#book-dot').hidden = !save.unseen.length;
     store(save);
-    box.hidden = true;
+    use.remove();
   } });
+  const pick = Object.assign(document.createElement('button'), { className: 'pick', textContent: 'Pick what to unlock next', onclick: () => { box.hidden = true; book.openAt('pick'); } });
   text.append(Object.assign(document.createElement('small'), { textContent: got.length > 1 ? `${g.what}, and ${got.length - 1} more` : g.what }), Object.assign(document.createElement('strong'), { textContent: g.name }));
-  box.replaceChildren(picture, text, use);
+  box.replaceChildren(picture, text, use, ...(nextGift(save) ? [pick] : []));
   box.hidden = false;
   box.classList.remove('in');
   void box.offsetWidth;
@@ -724,8 +729,9 @@ input.onFirstTouch = () => {
 };
 
 $('#open-book').onclick = () => {
-  const last = save.unseen[save.unseen.length - 1] ?? '';
-  book.openAt($('#book-dot').hidden ? 'tricks' : /^(scene|bed|track|trail):/.test(last) ? 'world' : 'looks');
+  const key = save.unseen[save.unseen.length - 1];
+  book.openAt(isNews && key ? { key } : 'tricks');
+  isNews = false;
 };
 $('#open-floor').onclick = () => {
   input.onFirstTouch();

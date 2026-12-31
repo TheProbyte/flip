@@ -1,6 +1,6 @@
-Combos never run out now. There is always a next one on the trampoline, the track and the cliff, and any five different tricks in a row count too
-Combos unlock over 200 new things, and you can tap anything locked to go for it next
-14 places to play: cherry blossom, beach, snow, night city, canyon, candy land, moon, synthwave, under the sea, volcano and more
-Nearly 40 new outfits, from frog, shark and cow to superhero, cowboy, ballet and beach day, plus hats, patterns, capes, wings and tails
-19 new trampolines, 16 tumble tracks and 12 trails
-Softer jumps, and long spins no longer keep swishing
+Patterns on clothes are redrawn. They wrap round the body and turn with it, and should no longer slow the game down
+New hair: nearly every style is redrawn, with new ones like curtains, wolf cut, locs, cornrows and space buns. Long hair streams behind you in flips
+Tidied up hats, costumes, faces, trampolines, trails and places. The weakest ones are changed or gone
+You choose what to unlock next: tap Go for this on anything locked, or Choose what to unlock in the book
+Every locked thing shows what it takes, and more the further down its list. Combos grow longer and harder as you land them, and pay more
+New things carry a New tag, with dots that lead you to them

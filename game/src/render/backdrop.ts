@@ -572,6 +572,37 @@ export class Backdrop {
       for (let k = 0; k <= 24; k++) c.lineTo((k / 24) * w, y + Math.sin(k * 0.5 + i * 2.1) * h * 0.005 * (0.5 + t * 1.6));
       c.lineTo(w, y + h);
       c.fill();
+      this.lying(c, v, p, i, t, y);
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** What lies about on one band of open country, bigger the nearer it is. Each band is a fill or two. */
+  private lying(c: Ctx, v: View, p: Palette, i: number, t: number, y: number): void {
+    const { w, h } = v, { range } = SCENE, s = w * (0.012 + 0.034 * t), at = (k: number, n: number) => (((k + 0.5) / n + i * 0.137 + 0.06 * Math.sin(k * 7.3 + i * 3)) % 1) * w, low = (k: number) => y + h * (0.012 + 0.03 * t * Math.abs(Math.sin(k * 4.7 + i)));
+    const ovals = (color: string, n: number, wide: number, high: number, dx = 0, dy = 0) => {
+      c.fillStyle = color;
+      c.beginPath();
+      for (let k = 0; k < n; k++) { const x = at(k, n) + dx * s, q = low(k) + dy * s, r = s * (0.7 + 0.5 * Math.abs(Math.sin(k * 2.9 + i))); c.moveTo(x + r * wide, q); c.ellipse(x, q, r * wide, r * high, 0, 0, 7); }
+      c.fill();
+    };
+    c.globalAlpha = 0.35 + 0.55 * t;
+    if (range === 'craters') {
+      ovals(mixColor(p.lawn[1], '#ffffff', 0.45), 4, 1.5, 0.42);
+      ovals(mixColor(p.lawn[1], '#1a1f48', 0.25), 4, 1.3, 0.34, 0.05, 0.1);
+    } else if (range === 'mesa') {
+      ovals(mixColor(p.lawn[1], '#5a2a1c', 0.3), 5, 1.1, 0.2, 0.2, 0.26);
+      ovals(mixColor(p.lawn[0], '#b8683f', 0.55), 5, 0.7, 0.36);
+    } else if (range === 'reef') {
+      c.strokeStyle = mixColor(p.leaf[0], p.lawn[1], 0.35);
+      c.lineWidth = s * 0.22;
+      c.lineCap = 'round';
+      c.beginPath();
+      for (let k = 0; k < 6; k++) for (const d of [-0.5, 0, 0.5]) { const x = at(k, 6) + d * s, q = low(k), tall = s * (2.1 - Math.abs(d)); c.moveTo(x, q); c.quadraticCurveTo(x - s * 0.3, q - tall * 0.5, x + Math.sin(this.time * 0.9 + k + d) * s * 0.5 + d * s * 0.6, q - tall); }
+      c.stroke();
+    } else if (range === 'fields') { // bushes in rows
+      ovals('#6a40b8', 14, 0.9, 0.4, 0, 0.1);
+      ovals('#c9a4ff', 14, 0.62, 0.26, 0.15, -0.05);
     }
     c.globalAlpha = 1;
   }

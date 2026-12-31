@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 12;
+const VERSION = 13;
 
 export interface Save {
   version: number;
@@ -142,6 +142,11 @@ export function upgrade(old: Save): Save {
     old.closet = (old.closet ?? []).map((f) => ({ ...freshFit(), ...f }));
     old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines).map((g) => g.key)]; // what they landed counts
     delete (old as unknown as { day?: unknown }).day;
+  }
+  if (old.version < 13) { // that one went
+    const hair = (f: Fit): Fit => ((f.hair as string) === 'crop' ? { ...f, hair: 'curltop' } : f);
+    old.fit = hair(old.fit);
+    old.closet = old.closet.map(hair);
   }
   return { ...old, version: VERSION };
 }

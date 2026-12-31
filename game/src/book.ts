@@ -1,5 +1,5 @@
-import { makeAsk, type Ask } from './asks';
-import { costOf, GIFTS, nextGift, owns } from './looks';
+import { makeAsk, worth, type Ask } from './asks';
+import { GIFTS, had, nextGift } from './looks';
 import { el, Panel } from './dom';
 import { Figure } from './render/figure';
 import { BED } from './render/palette';
@@ -10,9 +10,9 @@ import type { Joints } from './sim/body';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
-import { fitTo, giftPicture, Places, Wardrobe } from './wardrobe';
+import { fitTo, giftPicture, isPlace, leavePage, Picker, Places, price, showNew, Wardrobe } from './wardrobe';
 
-type Tab = 'tricks' | 'looks' | 'world';
+type Tab = 'tricks' | 'looks' | 'world' | 'pick';
 /** The trick book: every trick played out with the thumb that does it, the combo to land, and all there is to wear and play on. */
 export class Book extends Panel {
   private tab: Tab = 'tricks';
@@ -21,21 +21,37 @@ export class Book extends Panel {
   private pictures!: Pictures;
   private wardrobe: Wardrobe;
   private places: Places;
+  private picker: Picker;
 
   constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Entry) => void, dressUp: () => void) {
     super(root, () => this.sheet(), changed);
     this.wardrobe = new Wardrobe(save, dressUp);
     this.places = new Places(save, dressUp);
+    this.picker = new Picker(save, () => this.turnTo('tricks'));
   }
 
-  /** Opens on a tab, such as looks when a new one was just earned. */
-  openAt(tab: Tab): void {
-    this.tab = tab;
+  /** Opens on the tricks, on choosing what to unlock next, or right at something new. */
+  openAt(tab: 'tricks' | 'pick' | { key: string }): void {
+    if (typeof tab === 'string') this.tab = tab;
+    else {
+      this.tab = isPlace(tab.key) ? 'world' : 'looks';
+      this.wardrobe.goTo(tab.key);
+    }
     this.open();
+    if (typeof tab !== 'string') showNew(this.root);
+  }
+
+  private turnTo(tab: Tab): void {
+    leavePage(this.save);
+    this.tab = tab;
+    this.shown = '';
+    this.redraw();
+    this.root.scrollTop = 0;
+    if (tab === 'looks' || tab === 'world') showNew(this.root);
   }
 
   close(): void {
-    this.save.unseen = []; // seen now
+    leavePage(this.save);
     store(this.save);
     super.close();
   }
@@ -43,11 +59,16 @@ export class Book extends Panel {
   private sheet(): Node[] {
     const done = el('button', { textContent: 'Done', onclick: () => this.close() });
     const tab = (id: Tab, label: string) => {
-      const b = el('button', { textContent: label, onclick: () => { this.tab = id; this.shown = ''; this.redraw(); } });
+      const b = el('button', { textContent: label, onclick: () => this.turnTo(id) });
       b.setAttribute('aria-pressed', String(this.tab === id));
+      b.classList.toggle('news', id !== 'tricks' && this.save.unseen.some((k) => isPlace(k) === (id === 'world')));
       return b;
     };
     this.playing = null;
+    if (this.tab === 'pick') return [
+      el('div', { className: 'bar' }, el('h2', { textContent: 'Go for what next?' }), el('button', { textContent: 'Back', onclick: () => this.turnTo('tricks') })),
+      ...this.picker.build(),
+    ];
     return [
       el('div', { className: 'bar' }, el('div', { className: 'tabs' }, tab('tricks', 'Tricks'), tab('looks', 'Character'), tab('world', 'World')), done),
       ...(this.tab === 'tricks' ? this.tricks() : this.tab === 'looks' ? this.wardrobe.build() : this.places.build()),
@@ -111,7 +132,7 @@ export class Book extends Panel {
   private line(): Node {
     const { save } = this, place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed', ask = (save.asks[place] ??= makeAsk(place, 0, save));
     const card = el('div', { className: 'card' }, el('h3', { textContent: place === 'cliff' ? 'Dive to do' : place === 'floor' ? 'Combo for the track' : 'Combo to land' }), lineText(ask, 0));
-    card.append(el('p', { textContent: `${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
+    card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
     card.append(el('button', { className: 'quiet', textContent: 'Swap it', onclick: () => {
       save.asks[place] = makeAsk(place, ask.n + 1, save);
       store(save);
@@ -122,13 +143,13 @@ export class Book extends Panel {
 
   /** What the combos are going toward. */
   private gift(): Node[] {
-    const { save } = this, g = nextGift(save), all = GIFTS.length, have = GIFTS.filter((q) => owns({ id: '', name: '', gift: q.key }, save)).length;
+    const { save } = this, g = nextGift(save), all = GIFTS.length, have = GIFTS.filter((q) => had(q, save)).length;
     if (!g) return [el('div', { className: 'card' }, el('h3', { textContent: 'Everything is unlocked' }), el('p', { textContent: `All ${all} of them. That is a lot of combos.` }))];
-    const picture = el('canvas', {}), cost = costOf(g, save), bar = el('progress', { max: cost, value: save.toward });
-    bar.setAttribute('aria-label', `${save.toward} of ${cost}`);
+    const picture = el('canvas', {});
     requestAnimationFrame(() => { if (picture.isConnected) giftPicture(picture, g, save); });
-    return [el('div', { className: 'card gift' }, picture, el('div', {}, el('h3', { textContent: 'Next unlock' }), el('strong', { textContent: g.name }), bar,
-      el('p', { textContent: `${have} of ${all} unlocked. Longer combos count for more. Tap anything locked under Character or World to go for that instead.` })))];
+    return [el('div', { className: 'card gift' }, picture, el('div', {}, el('h3', { textContent: save.want ? 'You are going for' : 'Up next, unless you pick' }), el('strong', { textContent: g.name }), price(save, g),
+      el('button', { textContent: 'Choose what to unlock', onclick: () => this.turnTo('pick') })),
+      el('p', { textContent: `Two tricks in a row pay 1 point, three pay 2, four 4 and five 6. ${have} of ${all} unlocked.` }))];
   }
 
   private row(e: Entry): Node {

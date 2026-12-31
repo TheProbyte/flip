@@ -128,6 +128,7 @@ body.floor #height b::after { content: none; }
 }
 #rewatch svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #rewatch:active { transform: scale(0.94); }
+body:has(#gift:not([hidden])) #rewatch { translate: 0 64px; }
 #rewatch.new { opacity: 1; animation: pop 0.3s ease-out; transition-duration: 0.15s; }
 #replay { position: fixed; inset: 0; animation: dip 0.25s ease-out; touch-action: none; }
 @keyframes dip { 0% { background: #0b1a3ab0; } 100% { background: transparent; } }
@@ -268,7 +269,7 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #hint.line.slim .pips { margin-top: 5px; }
 /* Something new to use, off to the side of where the thumbs are. */
 #gift {
-  position: fixed; left: 14px; top: 22.5%; z-index: 3; display: flex; align-items: center; gap: 10px; max-width: min(calc(100% - 28px), 340px); padding: 8px 10px 8px 8px; border-radius: 24px;
+  position: fixed; left: 14px; top: 22.5%; z-index: 3; display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 8px 10px; max-width: min(calc(100% - 28px), 340px); padding: 8px 10px 8px 8px; border-radius: 24px;
   background: #0b1a3ad9; color: var(--paper);
 }
 #gift[hidden] { display: none; }
@@ -278,6 +279,7 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #gift small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
 #gift strong { display: block; font-size: 18px; font-weight: 800; line-height: 1.15; }
 #gift button { flex: none; min-height: 46px; padding: 0 16px; border: 0; border-radius: 23px; background: var(--amber); color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; white-space: nowrap; }
+#gift .pick { grid-column: 1 / -1; background: #ffffff24; color: var(--paper); }
 /* A thumb to copy: pressing, held, lifting off or sliding across. */
 #cue { position: fixed; left: 50%; translate: -50% 0; width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.18s; }
 #cue.on { opacity: 1; }
@@ -364,8 +366,8 @@ progress::-webkit-progress-value { background: var(--amber); }
 .panel .card.gift { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: center; margin-top: 12px; background: var(--card); }
 .card.gift canvas { width: 92px; height: 112px; border-radius: 18px; background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); }
 .card.gift strong { font-size: 21px; font-weight: 800; }
-.panel .card.gift p { margin: 8px 0 0; color: #cdd7ee; }
-.card.gift progress { display: block; width: 100%; height: 10px; margin-top: 8px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+.panel .card.gift button { margin-top: 12px; background: var(--amber); color: var(--ink); }
+.panel .card.gift p { grid-column: 1 / -1; margin: 0; color: #cdd7ee; }
 /* Trick cards, two across. The one playing takes the whole width. */
 .panel ul.tricks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 10px; }
 .panel .tricks button {
@@ -422,10 +424,23 @@ progress::-webkit-progress-value { background: var(--amber); }
 }
 .panel .looks button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--amber); }
 .panel .looks button.shut { opacity: 1; background: var(--card); }
+.panel .looks button.shut:has(.pick) { grid-template-rows: auto auto 1fr auto; align-content: stretch; }
 .looks button.shut canvas { opacity: 0.6; }
 .panel .looks button.next { box-shadow: 0 0 0 3px #7fd0ff; }
 .looks button.next canvas { opacity: 0.85; }
-.panel .looks button.fresh::after { content: ''; position: absolute; top: 9px; right: 9px; width: 12px; height: 12px; border-radius: 6px; background: var(--amber); }
+.panel .looks button.fresh { box-shadow: 0 0 0 3px var(--coral); }
+.panel .looks button.fresh::after { content: 'New'; position: absolute; top: 8px; right: 8px; padding: 2px 9px 3px; border-radius: 12px; background: var(--coral); color: #fff; font-size: 14px; font-weight: 800; }
+.mirror + .parts .looks button { scroll-margin-top: 440px; }
+.panel .news { position: relative; }
+.panel .news::after { content: ''; position: absolute; top: 5px; right: 5px; width: 11px; height: 11px; border-radius: 50%; background: var(--coral); }
+.chips + .looks { margin-top: 16px; }
+.price { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 3px 0 5px; }
+.price i { width: 8px; height: 8px; border-radius: 50%; background: #ffffff3d; }
+.price i.on { background: var(--amber); }
+.card.gift .price { justify-content: flex-start; margin: 8px 0 0; }
+.card.gift .price i { width: 13px; height: 13px; }
+.panel .looks button.shut .pick { align-self: end; width: 100%; min-height: 0; padding: 5px 4px 6px; border-radius: 14px; background: #ffffff1f; color: var(--paper); font-weight: 700; }
+.panel .looks button.next .pick { background: #7fd0ff; color: var(--ink); }
 .panel .looks button { position: relative; }
 .looks canvas { width: 100%; height: 122px; }
 .looks strong { font-size: 17px; font-weight: 800; }

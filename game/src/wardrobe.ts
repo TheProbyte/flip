@@ -1,5 +1,5 @@
 import { el } from './dom';
-import { BEDS, dress, lay, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, type Gift, type Look, type Part, type World } from './looks';
+import { BEDS, costOf, dress, GIFTS, had, keyOf, lay, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, type Gift, type Look, type Part, type World } from './looks';
 import { Backdrop } from './render/backdrop';
 import { glyph } from './render/brush';
 import { Figure } from './render/figure';
@@ -27,16 +27,45 @@ function next(): void {
   if (waiting.length) requestAnimationFrame(next);
 }
 
+/** New things that have been on screen. They stop being new when the page is left. */
+const seen = new Set<string>();
+const looker = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) seen.add((e.target as HTMLElement).dataset.key!); }, { threshold: 0.6 });
+export function leavePage(save: Save): void {
+  if (seen.size) save.unseen = save.unseen.filter((k) => !seen.has(k));
+  seen.clear();
+  looker.disconnect();
+}
+/** Where in the book a thing is. */
+export const isPlace = (key: string): boolean => /^(scene|bed|track|trail):/.test(key);
+const partOf = (key: string): string[] => (key.startsWith('set:') ? ['Fits'] : PARTS.filter((p) => p.style && key.startsWith(`${p.style === 'legsPrint' ? 'print' : p.style}:`)).map((p) => p.title));
+
+/** What a locked thing takes, and how far along it is when it is the one being gone for. */
+export function price(save: Save, g: Gift): HTMLElement {
+  const all = costOf(g, save), on = nextGift(save) === g, box = el('div', { className: 'price' });
+  box.setAttribute('aria-label', on ? `${save.toward} of ${all} points` : `${all} points`);
+  for (let i = 0; i < all; i++) box.append(el('i', { className: on && i < save.toward ? 'on' : '' }));
+  return box;
+}
+
 /** One thing to choose. What isn't unlocked yet can be picked as the next to go for. */
-function card(save: Save, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void, fresh = l.gift): Node {
-  const canvas = el('canvas', {}), got = owns(l, save), next = !got && !!l.gift && save.want === l.gift;
-  const b = el('button', { disabled: !got && !l.gift, className: got ? (fresh && save.unseen.includes(fresh) ? 'fresh' : '') : `shut${next ? ' next' : ''}`, onclick: () => {
-    if (got) return choose();
-    save.want = next ? '' : l.gift!;
+function card(save: Save, kind: string, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void): Node {
+  const canvas = el('canvas', {}), got = owns(l, save), key = keyOf(kind, l), fresh = got && save.unseen.includes(key);
+  const g = got || !l.gift ? undefined : GIFTS.find((q) => q.key === l.gift), next = !!g && nextGift(save) === g;
+  const b = el('button', { disabled: !got && !g, className: got ? (fresh ? 'fresh' : '') : `shut${next ? ' next' : ''}`, onclick: () => {
+    if (got) {
+      save.unseen = save.unseen.filter((k) => k !== key);
+      return choose();
+    }
+    save.want = l.gift!;
     store(save);
     again();
-  } }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : [el('span', { textContent: l.need ?? (next ? 'Next unlock' : 'Locked') })]));
+  } }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : g ? [price(save, g), el('span', { className: 'pick', textContent: next ? 'Going for it' : 'Go for this' })] : [el('span', { textContent: l.need! })]));
   b.setAttribute('aria-pressed', String(on));
+  if (fresh) {
+    b.dataset.key = key;
+    b.setAttribute('aria-label', `${l.name}, new`);
+    looker.observe(b);
+  }
   soon(canvas, paint);
   return b;
 }
@@ -49,6 +78,11 @@ export class Wardrobe {
 
   constructor(private save: Save, private changed: () => void) {}
 
+  /** Turns to the page a thing is on. */
+  goTo(key: string): void {
+    this.tab = partOf(key)[0] ?? this.tab;
+  }
+
   build(): Node[] {
     const canvas = el('canvas', {});
     canvas.setAttribute('role', 'img');
@@ -56,7 +90,7 @@ export class Wardrobe {
     mirror(canvas);
     const dice = el('button', { className: 'dice', textContent: 'Surprise me', onclick: () => this.put(surprise(this.save)) });
     this.chips.replaceChildren(...TABS.map((name) => {
-      const b = el('button', { textContent: name, onclick: () => { this.tab = name; this.show(); this.body.closest('.panel')!.scrollTop = 0; } });
+      const b = el('button', { textContent: name, onclick: () => { leavePage(this.save); this.tab = name; this.show(); this.body.closest('.panel')!.scrollTop = 0; showNew(this.body); } });
       return b;
     }));
     this.show();
@@ -71,7 +105,9 @@ export class Wardrobe {
   }
 
   private show(): void {
+    const news = new Set(this.save.unseen.flatMap(partOf));
     for (const b of this.chips.children) {
+      b.classList.toggle('news', news.has(b.textContent!));
       const on = b.textContent === this.tab;
       b.setAttribute('aria-pressed', String(on));
       if (on) requestAnimationFrame(() => this.chips.scrollTo({ left: (b as HTMLElement).offsetLeft - this.chips.clientWidth / 2 + b.clientWidth / 2, behavior: 'smooth' }));
@@ -86,7 +122,7 @@ export class Wardrobe {
     const { fit } = this.save, out: Node[] = [], key = part.style;
     if (key) {
       const grid = el('div', { className: 'looks' });
-      for (const o of part.options) if (o.id !== 'bare' || fit.shape === 'broad' || key !== 'top') grid.append(this.card(o, fit[key] === o.id, () => this.put({ [key]: o.id }), (c) => portrait(c, { ...fit, [key]: o.id } as Fit, this.save, part.view)));
+      for (const o of part.options) if (o.id !== 'bare' || fit.shape === 'broad' || key !== 'top') grid.append(this.card(key, o, fit[key] === o.id, () => this.put({ [key]: o.id }), (c) => portrait(c, { ...fit, [key]: o.id } as Fit, this.save, part.view)));
       out.push(grid);
     }
     for (const { key: color, name, from } of part.colors) {
@@ -108,7 +144,7 @@ export class Wardrobe {
   private fits(): Node[] {
     const { save } = this, { fit, closet } = save, same = (a: object, b: object) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
     const mine = el('div', { className: 'looks' }), kept = closet.findIndex((f) => same(f, fit));
-    closet.forEach((f, i) => mine.append(this.card({ id: `${i}`, name: `Mine ${i + 1}` }, i === kept, () => this.put({ ...f }), (c) => portrait(c, f, save, 'body'))));
+    closet.forEach((f, i) => mine.append(this.card('mine', { id: `${i}`, name: `Mine ${i + 1}` }, i === kept, () => this.put({ ...f }), (c) => portrait(c, f, save, 'body'))));
     const keep = el('button', { className: 'keep' });
     if (kept >= 0) {
       keep.textContent = `Remove Mine ${kept + 1}`;
@@ -120,12 +156,13 @@ export class Wardrobe {
     }
     const sets = el('div', { className: 'looks' });
     const wearing = (s: Clothes) => Object.entries(s).every(([k, v]) => fit[k as keyof Fit] === v);
-    for (const s of [...SETS].sort((a, b) => +owns(b, save) - +owns(a, save))) sets.append(this.card(s, wearing(s.clothes), () => this.put(whole(fit, s.clothes)), (c) => portrait(c, { ...fit, ...s.clothes }, save, 'body')));
+    const rank = (s: Look) => (save.unseen.includes(keyOf('set', s)) ? 2 : owns(s, save) ? 1 : 0); // new ones first
+    for (const s of [...SETS].sort((a, b) => rank(b) - rank(a))) sets.append(this.card('set', s, wearing(s.clothes), () => this.put(whole(fit, s.clothes)), (c) => portrait(c, { ...fit, ...s.clothes }, save, 'body')));
     return [...(closet.length ? [el('h3', { textContent: 'Yours' }), mine] : []), keep, el('h3', { textContent: 'Outfits' }), sets];
   }
 
-  private card(l: Look, on: boolean, choose: () => void, paint: (c: HTMLCanvasElement) => void): Node {
-    return card(this.save, l, on, choose, () => this.show(), paint);
+  private card(kind: string, l: Look, on: boolean, choose: () => void, paint: (c: HTMLCanvasElement) => void): Node {
+    return card(this.save, kind, l, on, choose, () => this.show(), paint);
   }
 }
 
@@ -155,7 +192,7 @@ export class Places {
     const at = this.body.contains(document.activeElement) ? [...this.body.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1;
     const grid = (title: string, key: keyof World, list: Look[], paint: (id: string, c: HTMLCanvasElement) => void) => {
       const box = el('div', { className: 'looks' });
-      for (const l of list) box.append(card(save, l, save[key] === l.id, () => { save[key] = l.id; store(save); this.changed(); this.show(); }, () => this.show(), (c) => paint(l.id, c)));
+      for (const l of list) box.append(card(save, key, l, save[key] === l.id, () => { save[key] = l.id; store(save); this.changed(); this.show(); }, () => this.show(), (c) => paint(l.id, c)));
       return [el('h3', { textContent: title }), box];
     };
     this.body.replaceChildren(
@@ -165,6 +202,35 @@ export class Places {
       ...grid('Trail', 'trail', TRAILS, drawTrail),
     );
     if (at >= 0) this.body.querySelectorAll('button')[at]?.focus({ preventScroll: true });
+  }
+}
+
+/** Brings the first new thing on a page into view. */
+export function showNew(page: HTMLElement): void {
+  requestAnimationFrame(() => page.querySelector('.fresh')?.scrollIntoView({ block: 'center' }));
+}
+
+/** Everything still locked, a kind at a time, cheapest first. A tap makes it the one to go for. */
+export class Picker {
+  private kind = '';
+  constructor(private save: Save, private done: () => void) {}
+
+  build(): Node[] {
+    const { save } = this, left = GIFTS.filter((g) => !had(g, save)), next = nextGift(save);
+    const kinds = [...new Set(['Outfit', 'Place', 'Trampoline', 'Tumble track', 'Trail', ...left.map((g) => g.what)])].filter((k) => left.some((g) => g.what === k));
+    if (!kinds.includes(this.kind)) this.kind = kinds[0];
+    const chips = el('div', { className: 'chips' }, ...kinds.map((k) => {
+      const b = el('button', { textContent: k, onclick: () => { this.kind = k; const at = chips.scrollLeft; const [a, b] = this.build(); chips.replaceWith(a); box.replaceWith(b); (a as HTMLElement).scrollLeft = at; } });
+      b.setAttribute('aria-pressed', String(k === this.kind));
+      return b;
+    }));
+    const box = el('div', { className: 'looks' }, ...left.filter((g) => g.what === this.kind).sort((a, b) => a.cost - b.cost).map((g) => {
+      const canvas = el('canvas', {}), b = el('button', { className: `shut${g === next ? ' next' : ''}`, onclick: () => { save.want = g.key; store(save); this.done(); } },
+        canvas, el('strong', { textContent: g.name }), price(save, g), el('span', { className: 'pick', textContent: g === next ? 'Going for it' : 'Go for this' }));
+      soon(canvas, (c) => giftPicture(c, g, save));
+      return b;
+    }));
+    return [chips, box];
   }
 }
 

@@ -1081,26 +1081,41 @@ export class Scene {
       c.globalAlpha = 1;
       return;
     }
-    if (kind === 'fire' || kind === 'comet') {
-      const [out, mid, hot] = kind === 'fire' ? ['#ff4a1f', '#ff9a2e', '#ffe98a'] : ['#3f6bff', '#7ac8ff', '#ffffff'];
-      const at = ribbon.map((p) => {
-        const id = Math.round(p.at / STEP / 3), t = (this.clock - p.at) / LIFE;
-        return { x: p.x + Math.sin(id * 0.9 + t * 7) * 0.07 * t, y: p.y + (kind === 'fire' ? 0.5 * t * t : 0), t };
-      });
-      c.lineCap = c.lineJoin = 'round';
-      for (const [color, k] of [[out, 1], [mid, 0.62], [hot, 0.28]] as const) {
+    if (kind === 'fire') { // flames that lick upward, red and big at first, then yellow inside
+      for (const [k, from, colors] of [[1, 0, ['#ff5a1f', '#ff7a2a', '#e83a1f']], [0.52, 0.02, ['#ffd04a', '#ffb52e', '#ffe98a']]] as const) {
+        for (const p of ribbon) {
+          const id = Math.round(p.at / STEP / 3), t = (this.clock - p.at) / LIFE + from;
+          if (id % 2 || t > 0.8) continue;
+          const h = (id * 0.618) % 1, s = 0.23 * k * (1 - t / 0.8) ** 0.8 * (0.65 + 0.6 * h);
+          c.fillStyle = colors[id % 3];
+          glyph(c, 'leaf', p.x + (h - 0.5) * 0.12 + Math.sin(t * 9 + id) * 0.04, p.y + 0.9 * t * t + s * 0.4, s, Math.PI / 2 + Math.sin(t * 11 + id) * 0.3);
+        }
+      }
+      return;
+    }
+    if (kind === 'comet') { // one long taper behind a bright head, shedding sparks
+      c.lineCap = 'round';
+      for (const [color, k, long] of [['#4a7bff', 1, 1], ['#9fdcff', 0.62, 0.72], ['#ffffff', 0.3, 0.45]] as const) {
         c.strokeStyle = color;
-        // In short lengths, each a little thicker than the one behind it.
-        for (let i = 0; i < at.length - 1; i += 5) {
-          const wide = 0.15 * k * (1 - at[i].t) ** 1.7 * (1 + 0.16 * Math.sin(at[i].t * 30 + this.clock * 9)) - (1 - k) * 0.012;
-          if (wide < 0.005) continue;
-          c.lineWidth = wide;
+        for (let i = 0; i < ribbon.length - 1; i += 2) {
+          const p = ribbon[i], q = ribbon[Math.min(i + 2, ribbon.length - 1)], t = (this.clock - p.at) / LIFE / long;
+          if (t >= 1 || q.at - p.at > 0.05) continue;
+          c.lineWidth = 0.2 * k * (1 - t) ** 1.4;
           c.beginPath();
-          c.moveTo(at[i].x, at[i].y);
-          for (let n = i + 1; n <= Math.min(i + 5, at.length - 1); n++) c[Math.abs(at[n].t - at[n - 1].t) > 0.05 ? 'moveTo' : 'lineTo'](at[n].x, at[n].y);
+          c.moveTo(p.x, p.y);
+          c.lineTo(q.x, q.y);
           c.stroke();
         }
       }
+      for (const p of ribbon) {
+        const id = Math.round(p.at / STEP / 3), t = (this.clock - p.at) / LIFE;
+        if (id % 5) continue;
+        const h = (id * 0.618) % 1;
+        c.globalAlpha = Math.min(1, (1 - t) * 2);
+        c.fillStyle = id % 2 ? '#ffffff' : '#bfe6ff';
+        glyph(c, 'star', p.x + (h - 0.5) * 0.5 * (0.3 + t), p.y - 0.3 * t * t + ((id * 0.381) % 1 - 0.5) * 0.3, 0.055 * (0.6 + h), t * 3 + id);
+      }
+      c.globalAlpha = 1;
       return;
     }
     // Bands side by side: a rainbow, or two lines of light.
@@ -1134,7 +1149,7 @@ const RAINBOW = ['#ff5d5d', '#ffa24a', '#ffe15c', '#5ecf7a', '#4a9bff', '#a56bff
 const BITS: Record<string, { shape: string; colors: string[]; up: number; size: number; every: number }> = {
   stars: { shape: 'star', colors: ['#ffe15c', '#fff6cf', '#ffb93a'], up: -0.5, size: 0.095, every: 3 },
   hearts: { shape: 'heart', colors: ['#ff5d8a', '#ff9fc0', '#ff3f6a'], up: 0.45, size: 0.095, every: 3 },
-  petals: { shape: 'leaf', colors: ['#ffc4d8', '#ff9fc0', '#fff0f5'], up: -0.45, size: 0.085, every: 2 },
+  petals: { shape: 'leaf', colors: ['#ffc4d8', '#ff9fc0', '#fff0f5'], up: -0.45, size: 0.11, every: 2 },
   leaves: { shape: 'leaf', colors: ['#e2571f', '#ffb52e', '#c43a2a'], up: -0.55, size: 0.095, every: 2 },
   bubbles: { shape: 'ring', colors: ['#dffaff', '#a8ecff'], up: 0.6, size: 0.075, every: 3 },
   snow: { shape: 'dot', colors: ['#ffffff', '#dcefff'], up: -0.4, size: 0.042, every: 1 },

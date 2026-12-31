@@ -84,12 +84,13 @@ export const PARTS: Part[] = [
     { id: 'slim', name: 'Slim' }, { id: 'medium', name: 'Medium' }, { id: 'strong', name: 'Strong' },
   ] },
   { title: 'Hair', style: 'hair', view: 'head', colors: [{ key: 'hairColor', name: 'Hair colour', from: HAIRS }], options: [
-    { id: 'short', name: 'Short' }, { id: 'buzz', name: 'Buzz' }, { id: 'fade', name: 'Fade' }, { id: 'crop', name: 'Textured crop' }, { id: 'quiff', name: 'Quiff' },
-    { id: 'slick', name: 'Slicked back' }, { id: 'curtains', name: 'Curtains' }, { id: 'flow', name: 'Flow' }, { id: 'mullet', name: 'Mullet' }, { id: 'topknot', name: 'Top knot' },
-    { id: 'curltop', name: 'Curly top' }, { id: 'curls', name: 'Curls' }, { id: 'afro', name: 'Afro' }, { id: 'puff', name: 'High puff' },
-    { id: 'loctop', name: 'Short locs' }, { id: 'locs', name: 'Locs' }, { id: 'rows', name: 'Cornrows' }, { id: 'braids', name: 'Braids' },
-    { id: 'tail', name: 'Ponytail' }, { id: 'pigtails', name: 'Pigtails' }, { id: 'bob', name: 'Bob' }, { id: 'wolf', name: 'Wolf cut' }, { id: 'long', name: 'Long' }, { id: 'sideswept', name: 'Side shave' },
-    { id: 'bun', name: 'Bun' }, { id: 'buns', name: 'Space buns' }, { id: 'spiky', name: 'Spiky' }, { id: 'mohawk', name: 'Mohawk' },
+    { id: 'short', name: 'Short' }, { id: 'buzz', name: 'Buzz' }, { id: 'fade', name: 'Fade' }, { id: 'flattop', name: 'Flat top' }, { id: 'quiff', name: 'Quiff' },
+    { id: 'slick', name: 'Slicked back' }, { id: 'pixie', name: 'Pixie' }, { id: 'curtains', name: 'Curtains' }, { id: 'flow', name: 'Flow' }, { id: 'mullet', name: 'Mullet' }, { id: 'topknot', name: 'Top knot' },
+    { id: 'curltop', name: 'Curly top' }, { id: 'curls', name: 'Curls' }, { id: 'afro', name: 'Afro' }, { id: 'puff', name: 'High puff' }, { id: 'puffs', name: 'Two puffs' },
+    { id: 'loctop', name: 'Short locs' }, { id: 'locs', name: 'Locs' }, { id: 'rows', name: 'Cornrows' }, { id: 'braids', name: 'Two plaits' }, { id: 'plait', name: 'One plait' },
+    { id: 'tail', name: 'Ponytail' }, { id: 'highpony', name: 'High pony' }, { id: 'pigtails', name: 'Pigtails' }, { id: 'bun', name: 'Bun' }, { id: 'buns', name: 'Space buns' }, { id: 'halfup', name: 'Half up' },
+    { id: 'bob', name: 'Bob' }, { id: 'wolf', name: 'Wolf cut' }, { id: 'long', name: 'Long' }, { id: 'bangs', name: 'Long with a fringe' }, { id: 'sideswept', name: 'Side shave' },
+    { id: 'spiky', name: 'Spiky' }, { id: 'mohawk', name: 'Mohawk' }, { id: 'bald', name: 'Bald' },
   ] },
   { title: 'Beard', style: 'beard', view: 'head', colors: [{ key: 'hairColor', name: 'Hair colour', from: HAIRS }], options: [
     { id: 'none', name: 'None' }, { id: 'stubble', name: 'Stubble' }, { id: 'tache', name: 'Moustache' }, { id: 'full', name: 'Beard' },
@@ -182,8 +183,8 @@ export const SETS: Outfit[] = [
   set('Beach day', { hat: 'straw', hatColor: '#ff6f91', top: 'sport', front: '#38c0c8', back: '#38c0c8', print: 'hoops', legs: 'mini', legsColor: '#fff3d6', feet: 'bare', hands: 'none', trim: '#ffffff', face: 'heartglasses' }, 4),
   suit('Fox', '#f0803a', '#fff4e4', { hat: 'cathood', extra: 'foxtail' }),
   set('Little devil', { hat: 'horns', hatColor: '#e0303f', top: 'crop', front: '#e0303f', back: '#e0303f', legs: 'skirt', legsColor: '#2a2028', feet: 'boots', feetColor: '#2a2028', hands: 'warmers', extra: 'deviltail', extraColor: '#e0303f', trim: '#e0303f' }, 4),
-  set('Angel', { hat: 'halo', top: 'tank', front: '#ffffff', back: '#ffffff', legs: 'loose', legsColor: '#ffffff', feet: 'wings', feetColor: '#ffe08a', hands: 'none', extra: 'angel', extraColor: '#ffffff', trim: '#ffe08a' }, 4),
-  set('Chef', { hat: 'chef', top: 'long', front: '#ffffff', back: '#ffffff', legs: 'loose', legsColor: '#5d6478', legsPrint: 'checker', feet: 'shoes', feetColor: '#262a3a', hands: 'none', trim: '#262a3a' }, 4),
+  set('Angel', { hat: 'halo', top: 'sweater', front: '#ffffff', back: '#ffffff', legs: 'skirt', legsColor: '#fff6dc', feet: 'wings', feetColor: '#ffe08a', hands: 'none', extra: 'angel', extraColor: '#ffffff', trim: '#ffe08a' }, 4),
+  set('Chef', { hat: 'chef', top: 'gi', front: '#ffffff', back: '#ffffff', legs: 'loose', legsColor: '#eef0f4', legsPrint: 'gingham', feet: 'shoes', feetColor: '#262a3a', hands: 'none', trim: '#d8433b' }, 4),
   suit('Chick', '#ffe15c', '#fff6cf', { hat: 'chick', legs: 'shorts', feetColor: '#ff9a2e', feet: 'fins' }),
   set('Black tie', { hat: 'tophat', hatColor: '#262a3a', top: 'suit', front: '#262a3a', back: '#262a3a', legs: 'loose', legsColor: '#262a3a', feet: 'shoes', feetColor: '#262a3a', hands: 'gloves', trim: '#d8433b' }, 4),
   suit('Turtle', '#7ac05a', '#f4e4a8', { hat: 'none', extra: 'shell', extraColor: '#8a6a3a' }),
@@ -227,7 +228,7 @@ export const BEDS: Bed[] = [
     colors: { mat: '#10302c', under: '#23564c', pad: '#7ed492', padFar: '#66b479', padDark: '#46835a', leg: '#a8794f', legFar: '#735034' } },
   bed('donut', 'Donut', { mat: '#6a3a4c', under: '#8a4a60', pad: '#ffc0dc', padFar: '#e8a0c0', padDark: '#c07898', leg: '#e8c89a', legFar: '#b09068', mark: '#ffffff', light: '#7a2f50', now: '#ff8a1f', art: 'donut', padArt: 'sprinkles', padInk: ['#ff5d8a', '#5fd0c0', '#ffd04a', '#a06bff', '#ffffff'] }),
   bed('melon', 'Watermelon', { mat: '#1f6b3a', under: '#3f9a55', pad: '#4aa653', padFar: '#3a8a46', padDark: '#1f5a30', leg: '#8fd08a', legFar: '#5a9a5a', mark: '#fff0d8', art: 'melon', padArt: 'stripes', padInk: ['#1f6b3a'] }),
-  bed('cream', 'Cream', { mat: '#2c3a3a', under: '#46585a', pad: '#fff0cf', padFar: '#e0cda6', padDark: '#b7a47e', leg: '#c98a5a', legFar: '#8a5d3e', light: '#e2493d', now: '#ff8a1f' }),
+  bed('cream', 'Seventies', { mat: '#5a3228', under: '#46585a', pad: '#fff0cf', padFar: '#e0cda6', padDark: '#b7a47e', leg: '#c98a5a', legFar: '#8a5d3e', light: '#e2493d', now: '#ff8a1f', art: 'retro', padArt: 'stripes', padInk: ['#f0a860'] }),
   bed('hearts', 'Hearts', { mat: '#7a1f4a', under: '#a03a68', pad: '#ff7aa4', padFar: '#e0608a', padDark: '#a83a64', leg: '#ffd0e0', legFar: '#c890a8', art: 'hearts', padArt: 'dots', padInk: ['#ffffff'] }),
   bed('bee', 'Bumblebee', { mat: '#e0a820', under: '#a87a18', pad: '#2a2632', padFar: '#23202b', padDark: '#141218', leg: '#ffd23f', legFar: '#b08a28', mark: '#fff3d6', art: 'bee', padArt: 'stripes', padInk: ['#ffd23f'] }),
   bed('checker', 'Checkers', { mat: '#1c1b24', under: '#3a3848', pad: '#e0303f', padFar: '#b82634', padDark: '#8a1c28', leg: '#c8ccd8', legFar: '#8a8e9c', art: 'checker', padArt: 'checks', padInk: ['#ffffff'] }),
@@ -308,13 +309,16 @@ export function lay(w: Pick<Save, 'bed' | 'track' | 'trail'>): void {
 }
 export { SCENE };
 
-const FEATS: Look[] = [...PARTS.flatMap((p) => p.options), ...BEDS].filter((l) => l.need);
-/** Looks earned by a feat that the player hasn't been told about. Marks them as told. */
+/** What a look goes by in the save: `hat:frog`. A print for the legs is the same thing as one for the top. */
+export const keyOf = (kind: string, l: Look): string => l.gift ?? `${kind === 'legsPrint' ? 'print' : kind}:${l.id}`;
+const FEATS: [string, Look][] = [...PARTS.flatMap((p) => p.options.map((o): [string, Look] => [p.style!, o])), ...BEDS.map((b): [string, Look] => ['bed', b])].filter(([, l]) => l.need);
+/** Looks earned by a feat that the player hasn't been told about. Marks them as told, and as new. */
 export function newLooks(s: Save): string[] {
   const names: string[] = [];
-  for (const l of FEATS) {
+  for (const [kind, l] of FEATS) {
     if (owns(l, s) && !s.looks.includes(l.id)) {
       s.looks.push(l.id);
+      s.unseen.push(keyOf(kind, l));
       names.push(l.name);
     }
   }
@@ -335,19 +339,21 @@ const LISTS: Record<string, Gift[]> = {};
   for (const b of BEDS) add(b, WHAT.bed, {}, { bed: b.id });
   for (const t of TRACKS) add(t, WHAT.track, {}, { track: t.id });
   for (const t of TRAILS) add(t, WHAT.trail, {}, { trail: t.id });
+  // The further down its list, the more it takes: from about the plain price to double.
+  for (const list of Object.values(LISTS)) list.forEach((g, i) => { g.cost = Math.round(g.cost * (1 + i / Math.max(1, list.length - 1))); });
 }
 /** Everything there is to unlock, in an order that keeps mixing it up. Each kind is spread evenly from first to last. */
 export const GIFTS: Gift[] = Object.values(LISTS).flatMap((list, n) => list.map((g, i) => ({ g, at: (i + 0.35 + 0.06 * n) / list.length }))).sort((a, b) => a.at - b.at).map(({ g }) => g);
 const BY_KEY = new Map(GIFTS.map((g) => [g.key, g]));
-const had = (g: Gift, s: Save) => owns({ id: '', name: '', gift: g.key }, s);
+export const had = (g: Gift, s: Save) => owns({ id: '', name: '', gift: g.key }, s);
 
 /** What the next combos go toward: whatever the player picked, or the next in line. */
 export function nextGift(s: Save): Gift | undefined {
   const wanted = BY_KEY.get(s.want);
   return wanted && !had(wanted, s) ? wanted : GIFTS.find((g) => !had(g, s));
 }
-/** The first few come quickly. */
-export const costOf = (g: Gift, s: Save): number => Math.min(g.cost, 1 + Math.floor(s.gifts.length / 3));
+/** What it takes. The first few come quickly, whatever they are. */
+export const costOf = (g: Gift, s: Save): number => Math.min(g.cost, 1 + Math.floor(s.gifts.length / 2));
 
 /** Pays combo points in. Returns what that unlocked. */
 export function earn(s: Save, points: number): Gift[] {

@@ -18,7 +18,13 @@ const ART: Record<string, () => Patch[]> = {
   donut: () => [oval('#ff8fbc', 0, 0, 0.82, 0, 24, 0.38), ...many(18, (i) => { const a = i * 2.4, r = 0.42 + 0.28 * ((i * 0.37) % 1), u = Math.cos(a) * r, v = Math.sin(a) * r * 1.1, t = i * 1.3, x = Math.cos(t) * 0.035, y = Math.sin(t) * 0.1; return { color: ['#ffffff', '#ffe15c', '#5fd0c0', '#a06bff'][i % 4], at: [[u - x, v - y], [u - x + 0.018, v - y + 0.03], [u + x + 0.018, v + y + 0.03], [u + x, v + y]] as [number, number][] }; }), oval('#e8b070', 0, 0, 0.26, 0, 16, 0.42), oval('#3a2a40', 0, 0, 0.17, 0, 14, 0.42)],
   checker: () => many(32, (i) => { const x = i % 8, y = i >> 3; return (x + y) % 2 ? [] : box('#ffffff', -0.96 + x * 0.24, -0.92 + y * 0.46, -0.72 + x * 0.24, -0.46 + y * 0.46); }),
   galaxy: () => [oval('#4a2a9c', -0.3, 0.1, 0.5, 0, 18, 0.4), oval('#2a5ac0', 0.45, -0.15, 0.4, 0, 18, 0.4), oval('#9c4ad0', -0.15, 0.05, 0.26, 0, 14, 0.4), ...many(16, (i) => { const [u, v] = spread(i); return i % 3 ? oval('#ffffff', u, v, 0.012, 0, 6) : shape('#ffe9a0', u, v, 0.045, STAR); })],
-  lava: () => many(9, (i) => { const [u, v] = spread(i + 2), r = 0.09 + 0.07 * ((i * 0.43) % 1); return [oval('#ff5a1f', u, v * 0.8, r, i, 9, 0.8), oval('#ffc23a', u, v * 0.8, r * 0.58, i, 8, 0.8)]; }),
+  lava: () => { // cracks from end to end, hotter in the middle
+    const run = (y: number, k: number): [number, number][] => Array.from({ length: 13 }, (_, i) => [-0.96 + i * 0.16, y + 0.24 * Math.sin(i * 2.3 + k) + 0.12 * Math.sin(i * 4.1 + k * 2)]);
+    const strip = (color: string, r: [number, number][], w: number): Patch => ({ color, at: [...r.map(([u, v], i): [number, number] => [u, v + w * (0.6 + 0.4 * Math.sin(i * 1.7))]), ...r.slice().reverse().map(([u, v], i): [number, number] => [u, v - w * (0.6 + 0.4 * Math.sin(i * 1.3))])] });
+    const lines = [run(0.46, 0), run(-0.44, 2)];
+    return [...lines.map((r) => strip('#ff5a1f', r, 0.12)), ...lines.map((r) => strip('#ffd04a', r, 0.05))];
+  },
+  retro: () => [['#e2493d', 0.5, 0.26], ['#ff9a3f', 0.24, 0], ['#ffd873', -0.02, -0.26], ['#3fa8a0', -0.28, -0.52]].map(([q, a, b]) => box(q as string, -0.97, b as number, 0.97, a as number)),
   ice: () => many(6, (i) => { const u = -0.8 + i * 0.32; return { color: i % 2 ? '#ffffff' : '#bfeaff', at: [[u, -0.9], [u + 0.1, -0.9], [u + 0.3, 0.9], [u + 0.24, 0.9]] as [number, number][] }; }),
   bee: () => many(5, (i) => box('#23202b', -0.86 + i * 0.4, -0.94, -0.68 + i * 0.4, 0.94)),
   pizza: () => [oval('#d8913f', 0, 0, 0.93, 0, 24, 0.35), oval('#ffd466', 0, 0, 0.85, 0, 24, 0.335), ...many(9, (i) => { const a = i * 2.3, r = i ? 0.3 + 0.32 * ((i * 0.41) % 1) : 0; return oval('#d8402f', Math.cos(a) * r, Math.sin(a) * r * 1.1, 0.085, 0, 10, 0.9); }), ...many(8, (i) => { const a = i * 1.7 + 0.8, r = 0.5; return oval('#3f8f4a', Math.cos(a) * r, Math.sin(a) * r * 1.2, 0.034, i, 6, 0.7); })],

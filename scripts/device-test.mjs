@@ -89,6 +89,16 @@ try {
   const fps = await page(`new Promise(r => { let n = 0; const t = performance.now(); const f = () => ++n < 20 ? requestAnimationFrame(f) : r(Math.round(20000 / (performance.now() - t))); f(); })`);
   console.log(`    ${fps} frames a second here, ${await page('navigator.userAgent.match(/Chrome.[0-9.]+/)[0]')}`);
 
+  // No speakers here, but the recordings must unpack in the app and the motor must answer.
+  const sounds = await page(`(async () => {
+    const files = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.endsWith('.ogg'));
+    const long = await Promise.all(files.map(async (f) => Math.round((await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await (await fetch(f)).arrayBuffer())).duration)));
+    return JSON.stringify({ long, knock: typeof FlipNative.feel('click:0.90:0,tick:0.40:45'), wave: typeof FlipNative.feel('~60:255,40:80') });
+  })()`);
+  console.log(`    sounds ${sounds}`);
+  const heard = JSON.parse(sounds);
+  if (heard.long.length !== 2 || heard.long.some((s) => s < 60) || heard.knock !== 'boolean' || heard.wave !== 'boolean') throw new Error('the sounds or the motor do not work in the app');
+
   await page(`document.querySelector('#open-cliff').click()`);
   await sleep(1500);
   shot('2-cliff');

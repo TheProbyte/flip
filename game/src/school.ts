@@ -1,0 +1,109 @@
+import type { Floor } from './sim/floor';
+import { STEP, type Controls } from './sim/trampoline';
+
+/** What the thumb should be doing, and how it is drawn. */
+export type Cue = { show: 'press' | 'held' | 'lift' | 'swipe'; text: string } | null;
+
+/** A pass to watch: '' lets go at the lights with no swipe. */
+const PASS = ['', '', 'swipe'];
+const SWIPE = 80; // px
+/** How many of the floor's lessons come with a thumb to copy and time that waits. */
+export const GUIDED = 3;
+
+/**
+ * The first go on the spring floor. First she does a pass by herself, with the thumb that does it drawn beside her. Then it
+ * is the player's turn, and time slows right down at each thing there is to do until they have done it.
+ */
+export class School {
+  /** She is showing how it goes, and the player is watching. */
+  watching = false;
+  /** How fast time runs. */
+  pace = 1;
+  cue: Cue = null;
+  private n = 0; // moves done
+  private since = 0; // s the thumb has been down for this one
+  private let = false; // gone for this landing
+  private at = 0;
+  private after = 0;
+
+  watch(): void {
+    Object.assign(this, { watching: true, pace: 0.7, cue: null, n: 0, since: 0, let: false, at: 0, after: 0 });
+  }
+
+  stop(): void {
+    this.watching = false;
+    this.pace = 1;
+    this.cue = null;
+  }
+
+  /** The pass is over and has been looked at. */
+  get shown(): boolean {
+    return this.watching && this.after > 1.3;
+  }
+
+  /** What the thumb that shows the pass does next. */
+  told(sim: Floor): Controls {
+    const c: Controls = { down: false, dx: 0, dy: 0 }, { phase } = sim, move = PASS[this.n];
+    this.at += STEP;
+    if (phase !== 'bed') this.let = false;
+    if (phase === 'stand') {
+      if (this.n) {
+        this.after += STEP;
+        this.cue = null;
+      } else {
+        c.down = this.at > 1;
+        this.cue = { show: 'press', text: 'Hold to run' };
+      }
+      return c;
+    }
+    if (phase === 'air') {
+      c.down = sim.airTime > 0.25 && sim.airTime < 0.62;
+      this.cue = c.down ? { show: 'held', text: 'Hold to tuck' } : sim.airTime < 0.25 ? this.cue : { show: 'lift', text: 'Thumb off to stick it' };
+      return c;
+    }
+    if (move === undefined || this.let) return c;
+    if (phase === 'link' && sim.left > 0.4) {
+      if (sim.left < 0.5) this.cue = { show: 'press', text: 'Hold again' };
+      return c;
+    }
+    this.since += STEP;
+    c.down = true;
+    if (move) c.dx = SWIPE * Math.min(1, Math.max(0, this.since - 0.1) / 0.16);
+    this.cue = move ? { show: 'swipe', text: 'Swipe right to flip' } : { show: 'held', text: 'Hold' };
+    if (phase === 'bed' && sim.countdown >= 1) {
+      c.down = false;
+      this.let = true;
+      this.since = 0;
+      this.n++;
+      this.cue = { show: 'lift', text: 'Let go when the lights meet' };
+    }
+    return c;
+  }
+
+  /** The player's turn. `lesson` is what they are on, `picked` that a flip has been chosen. */
+  guide(sim: Floor, lesson: number, down: boolean, real: number): void {
+    const { phase } = sim, flip = lesson === 2 && (phase === 'link' || sim.moves > 0), close = sim.countdown;
+    let pace = 1, cue: Cue = null;
+    if (lesson < GUIDED) {
+      if (phase === 'stand') cue = { show: 'press', text: sim.at < 1.1 ? '' : 'Hold to run' };
+      else if (phase === 'run' || phase === 'link' || (phase === 'bed' && !sim.thrownNow)) {
+        const land = phase === 'bed' ? 0 : sim.left;
+        if (!down && phase === 'link' && lesson > 0) {
+          cue = { show: 'press', text: flip ? 'Hold, then swipe right' : 'Hold again' };
+          pace = land > 0.3 ? 0.55 : 0.05;
+        } else if (down && flip && !sim.chosen) {
+          cue = { show: 'swipe', text: 'Swipe right' };
+          pace = land > 0.3 ? 0.55 : 0.05;
+        } else if (down && close < 0.97) {
+          cue = { show: 'held', text: 'Keep holding' };
+          pace = 1 - 0.65 * Math.max(0, (close - 0.55) / 0.42);
+        } else if (down) {
+          cue = { show: 'lift', text: 'Let go!' };
+          pace = 0.03;
+        }
+      }
+    }
+    this.cue = cue?.text ? cue : null;
+    this.pace += (pace - this.pace) * (1 - Math.exp(-(pace < this.pace ? 26 : 14) * real));
+  }
+}

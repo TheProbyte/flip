@@ -4,6 +4,7 @@
   --ink: #0f2233;
   --paper: #fff3d6;
   --amber: #ffb14a;
+  --cream: #fff5dc;
   --coral: #ff5d4d;
   --sheet: #101f45;
   --line: #ffffff24;
@@ -253,6 +254,24 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #hint:empty { opacity: 0; transition: none; }
 #hint.line { font-size: 17px; }
 #hint small { display: block; font-size: 14px; font-weight: 500; opacity: 0.8; }
+/* A thumb to copy: pressing, held, lifting off or sliding across. */
+#cue { position: fixed; left: 50%; translate: -50% 0; width: 320px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.18s; }
+#cue.on { opacity: 1; }
+#cue b { display: inline-block; padding: 8px 18px 9px; border-radius: 20px; background: #0b1a3acc; font-size: 21px; font-weight: 700; line-height: 1.2; }
+#cue i { position: relative; display: block; width: 62px; height: 62px; margin: 0 auto 12px; border: 3px solid var(--cream); border-radius: 50%; background: #fff5dc55; box-shadow: 0 2px 14px #0b1a3a55; }
+#cue i::before, #cue i::after { content: ''; position: absolute; inset: -3px; border: 3px solid var(--cream); border-radius: 50%; opacity: 0; }
+#cue.press i { animation: cue-press 0.9s ease-in-out infinite; }
+#cue.held i { background: var(--amber); scale: 0.86; }
+#cue.lift b { background: var(--amber); color: #0b1a3a; }
+#cue.lift i { animation: cue-lift 0.6s ease-out infinite; }
+#cue.lift i::before { animation: cue-ring 0.6s ease-out infinite; }
+#cue.swipe i { background: var(--amber); animation: cue-swipe 1s ease-in-out infinite; }
+#cue.swipe::before { content: ''; position: absolute; left: 104px; top: 27px; width: 112px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fff5dc00, var(--amber)); }
+@keyframes cue-press { 0%, 100% { scale: 1.18; background: #fff5dc22; } 45%, 70% { scale: 0.86; background: var(--amber); } }
+@keyframes cue-lift { from { scale: 0.86; background: var(--amber); } to { scale: 1.3; background: #fff5dc00; } }
+@keyframes cue-ring { from { scale: 0.9; opacity: 1; } to { scale: 1.9; opacity: 0; } }
+@keyframes cue-swipe { 0%, 15% { translate: -56px; } 70%, 100% { translate: 56px; } }
+body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #spot, #fan) { visibility: hidden; }
 .names span { white-space: nowrap; }
 .names i { font-style: normal; opacity: 0.55; margin: 0 0.35em; }
 .names .got { color: var(--amber); }

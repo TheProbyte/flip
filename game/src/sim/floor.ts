@@ -62,6 +62,8 @@ const standing = (p: Pose) => -lowest(placeJoints(shapeOf(p), 0, 0, 0, 0));
 
 /** Landed it: arms high, then at ease. */
 const SALUTE = pose({ hip: 0.02, knee: 0.06, shoulder: 2.75, elbow: 0.08, spine: -0.08, look: -0.05, wide: 0.55 });
+/** m lower than on the toes, so the heels come down. */
+const HEELS = 0.085;
 const EASE = pose({ hip: 0.05, knee: 0.09, shoulder: 0.2, elbow: 0.25, spine: 0.02, look: 0.05, wide: 0.15 });
 
 /**
@@ -75,7 +77,7 @@ export class Floor extends Trampoline {
   go = 0;
   /** Moves so far in this pass. */
   moves = 0;
-  private at = 0; // s into standing, running or a move on the hands
+  at = 0; // s into standing, running or a move on the hands
   private ground = 0; // strides still to run, counting up to 0
   private together = 0; // 0..1 landing the run on both feet, to jump
   private carryOn = false; // tapped: keep going, though no thumb is down now
@@ -154,7 +156,7 @@ export class Floor extends Trampoline {
       }
       // The heel stays off the floor, and not straight above the toes.
       const ankle = j[`ankle${side}`], h = ankle.y - at.y, hip = from[side].hip, up = smooth((Math.hypot(hip[0] - x, hip[1] - y) - 0.82) / 0.12); // on to the toes as the leg runs out
-      const flat = l.led ? l.heel : clamp(h, 0.05, 0.12), high = h + (flat + (0.136 - flat) * up - h) * l.flat;
+      const flat = (l.led ? l.heel : clamp(h, 0.05, 0.12)) * (1 - this.heels) + 0.04 * this.heels, high = h + (flat + (0.136 - flat) * up - h) * l.flat;
       const wide = Math.sqrt(Math.max(0, 0.14 ** 2 - high * high)), spin = this.twist + this.turned;
       const dx = ankle.x - at.x + (-Math.cos(spin) * wide - ankle.x + at.x) * l.flat, dz = (ankle.z ?? 0) - z + (Math.sin(spin) * wide - (ankle.z ?? 0) + z) * l.flat;
       const leg = reach(from[side].hip, j[`knee${side}`], ankle, [x + dx, y + high, z + dz], from, true, l.flat);
@@ -176,8 +178,12 @@ export class Floor extends Trampoline {
     for (const k of LIMBS) this.hold(k, false);
   }
 
+  private heels = 0; // 1 = both heels down, standing
+
   /** Keeps what is on the floor there, eases the rest back to the pose, and lets nothing through the floor. */
   private stepLimbs(): void {
+    const still = this.phase === 'stand' || (this.phase === 'bed' && this.bedPhase > 0.4 && !(this.loading || this.picked || this.carryOn));
+    this.heels += ((still ? 1 : 0) - this.heels) * (1 - Math.exp(-14 * STEP));
     const j = super.place();
     // Coming down on two feet they reach out ahead, the way the body is moving, to stop it.
     const block = this.phase === 'air' && this.vy < 0 && !this.styleNow() && !this.style ? smooth(1.4 - this.timeToBed() / 0.18) * smooth(2 - Math.abs(offUpright(this.angle)) / 0.4) : 0;
@@ -267,7 +273,7 @@ export class Floor extends Trampoline {
   }
 
   /** s until this move meets the floor again. */
-  private get left(): number {
+  get left(): number {
     return this.phase === 'run' ? RUN - this.at : this.phase === 'link' ? (lastsFor(this.link) - this.at) / this.rate : 9;
   }
 
@@ -280,6 +286,16 @@ export class Floor extends Trampoline {
   protected override get facing(): number {
     if (this.phase === 'link') return Math.cos(this.fromTwist + (this.link === 'roundoff' ? Math.PI : 0)) >= 0 ? 1 : -1;
     return this.phase === 'run' ? 1 : super.facing;
+  }
+
+  /** The thumb has chosen a flip or a throw for the next one. */
+  get chosen(): boolean {
+    return this.lean !== 0 || (this.picked && !!(this.swing.way || this.swing.lead));
+  }
+
+  /** It has let go for this landing, so what comes next is settled. */
+  get thrownNow(): boolean {
+    return this.phase === 'bed' && this.released;
   }
 
   protected override get canChoose(): boolean {
@@ -328,10 +344,13 @@ export class Floor extends Trampoline {
     this.shapeTo(held ? SALUTE : { ...EASE, spine: EASE.spine + breath, shoulder: EASE.shoulder - breath }, held ? 11 : 6);
     this.x += this.over(8) * STEP;
     const low = lowest(placeJoints(shapeOf(this.pose), 0, 0, this.angle, this.twist));
-    this.vy += ((-low - this.y) * 260 - this.vy * 32) * STEP;
+    this.vy += ((-low - HEELS - this.y) * 260 - this.vy * 32) * STEP;
     this.y += this.vy * STEP;
     this.joints = this.place();
-    for (const k of ['toeL', 'toeR'] as const) if (!this.limbs[k].on && this.joints[k].y < 0.02) this.hold(k, true);
+    for (const k of ['toeL', 'toeR'] as const) if (!this.limbs[k].on && this.joints[k].y < 0.02) {
+      this.limbs[k].gone = false;
+      this.hold(k, true);
+    }
     this.stepLimbs();
     if (!pressed) return;
     this.phase = 'run';
@@ -509,7 +528,7 @@ export class Floor extends Trampoline {
   /** The knees give and push: one smooth curve from how it came down to how it leaves. */
   protected override rest(): void {
     const { p, y, v } = this.dive!, going = this.loading || this.picked || this.carryOn, wide = Math.max(0.05, 1 - p), T = wide * this.bedTime;
-    const u = clamp((this.bedPhase - p) / wide, 0, 1), end = standing(going ? this.setFor() : { ...this.pose, hip: 0.08, knee: 0.1 }), out = going ? this.vOut : 0, q = u * (1 - u);
+    const u = clamp((this.bedPhase - p) / wide, 0, 1), end = standing(going ? this.setFor() : { ...this.pose, hip: 0.08, knee: 0.1 }) - (going ? 0 : HEELS), out = going ? this.vOut : 0, q = u * (1 - u);
     const middle = (y + end) / 2 + (T * (v - out)) / 8, deep = clamp(middle, 0.62, going ? 0.86 : 0.93);
     this.y = y * (1 + 2 * u) * (1 - u) ** 2 + v * T * u * (1 - u) ** 2 + end * u * u * (3 - 2 * u) - out * T * u * u * (1 - u) + (deep - middle) * 16 * q * q;
   }

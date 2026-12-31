@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 9;
+const VERSION = 10;
 
 export interface Save {
   version: number;
@@ -121,6 +121,7 @@ export function upgrade(old: Save): Save {
     old.combo = old.combo?.map(name);
   }
   old.fit = { ...freshFit(), ...old.fit };
+  if (old.version < 10) old.floorLessons = 0; // the floor is taught from the start now
   return { ...old, version: VERSION };
 }
 

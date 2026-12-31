@@ -11,6 +11,7 @@ import { Replay } from './replay';
 import { load, store, tuningOf } from './save';
 import type { Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
+import { GUIDED, School } from './school';
 import { Floor, floorTuning } from './sim/floor';
 import { Tape, type Kind } from './sim/tape';
 import { Settings } from './settings';
@@ -19,7 +20,7 @@ import { STEP, THROWS, Trampoline, type GameEvent, type Timing } from './sim/tra
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 
 const save = load();
-const canvas = $<HTMLCanvasElement>('#stage'), fade = $<HTMLCanvasElement>('#fade');
+const canvas = $<HTMLCanvasElement>('#stage'), fade = $<HTMLCanvasElement>('#fade'), cueBox = $('#cue');
 const bed = new Trampoline(tuningOf(save)), floor = new Floor(floorTuning(tuningOf(save)));
 let sim: Trampoline = save.floor ? floor : bed;
 const scene = new Scene(canvas);
@@ -72,12 +73,52 @@ function diveHint(): string {
 /** Tumbling, one step at a time. */
 const PASSES: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold to run. Let go when the lights meet for a roundoff', done: (e) => e.type === 'link' },
+  { text: 'Hold again as you come over. Let go at the lights for a handspring', done: (e) => e.type === 'link' && e.name === 'Handspring' },
   { text: 'Off a roundoff, hold again and swipe right for a flip', done: (e) => e.type === 'land' && !!e.trick && combo.length > 1 && e.grade !== 'flop' },
-  { text: 'No swipe out of a roundoff is a handspring. Each one adds speed, and speed adds height', done: (e) => e.type === 'link' && e.name === 'Handspring' },
-  { text: 'Keep your thumb off as you land to stick it', done: (e) => e.type === 'stick' && e.moves > 2 },
-  { text: 'Straight off the run, swipe right for a front flip. Slant it up for a webster, down for a B-twist', done: (e) => e.type === 'land' && /webster|b-twist/i.test(e.trick) },
+  { text: 'More handsprings, higher flip. Thumb off as you land to stick it', done: (e) => e.type === 'stick' && e.moves > 3 },
+  { text: 'Off the run, swipe right and up for a webster, right and down for a B-twist', done: (e) => e.type === 'land' && /webster|b-twist/i.test(e.trick) },
   { text: 'Swipe left off the run to throw it backwards: up is a gainer, down is a cork', done: (e) => e.type === 'land' && /gainer|cork/i.test(e.trick) },
 ];
+
+const school = new School();
+/** She shows a short pass first, until the player has done one. */
+function showPass(): void {
+  if (save.floorLessons >= GUIDED) return;
+  input.release();
+  school.watch();
+  news = '';
+  makeRoom();
+  showHint();
+}
+/** The player's turn, from the start of the floor. */
+function endPass(): void {
+  melt();
+  school.stop();
+  sim.restart();
+  sim.events.length = 0;
+  tape.cut(sim, false, false);
+  scene.cut();
+  showHint();
+}
+/** What is on screen now stays a moment and melts into whatever comes next. */
+function melt(): void {
+  fade.width = canvas.width;
+  fade.height = canvas.height;
+  fade.getContext('2d')!.drawImage(canvas, 0, 0);
+  fade.classList.remove('go');
+  void fade.offsetWidth;
+  fade.classList.add('go');
+}
+let cueWas = '';
+function showCue(): void {
+  const { cue } = school, now = !save.floor || !cue ? '' : `${cue.show} ${cue.text}`;
+  document.body.classList.toggle('shown', school.watching);
+  if (now) cueBox.style.top = `${scene.bedOnScreen() + 66}px`;
+  if (now === cueWas) return;
+  cueWas = now;
+  cueBox.className = cue && now ? `on ${cue.show}` : '';
+  if (cue && now) cueBox.querySelector('b')!.textContent = cue.text;
+}
 
 fade.onanimationend = () => { fade.width = fade.height = 0; };
 
@@ -89,12 +130,8 @@ function moveTo(to: Place): void {
   const cliff = to === 'cliff';
   if (to === 'floor' || place === 'floor') {
     // Nothing to travel across between these, so one picture melts into the other.
-    fade.width = canvas.width;
-    fade.height = canvas.height;
-    fade.getContext('2d')!.drawImage(canvas, 0, 0);
-    fade.classList.remove('go');
-    void fade.offsetWidth;
-    fade.classList.add('go');
+    melt();
+    school.stop();
     sim = to === 'floor' ? floor : bed;
     input.release();
     sim.restart();
@@ -107,6 +144,8 @@ function moveTo(to: Place): void {
     scene.cut();
   }
   place = to;
+  if (to === 'floor' && playing) showPass();
+  makeRoom();
   scene.high = cliff;
   sim.armed = false;
   if (sim.diving) {
@@ -175,7 +214,7 @@ function showHint(): void {
   if (lesson) return;
   // Someone who learned to swipe at the lights hears once that it is the other way round now.
   const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights' : '';
-  const text = save.floor ? PASSES[save.floorLessons]?.text ?? '' : diveHint() || LESSONS[save.lessons]?.text || moved;
+  const text = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : save.floorLessons < GUIDED ? '' : PASSES[save.floorLessons]?.text ?? '') : diveHint() || LESSONS[save.lessons]?.text || moved;
   const line = playing && !save.floor && !news && !text && !sim.diving && sim.phase !== 'water' && save.showLine && !save.day!.done;
   hint.classList.toggle('line', line);
   if (!line) hint.textContent = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? diveHint() : news || text;
@@ -212,7 +251,8 @@ function practise(entry: Entry | null): void {
 
 /** Lifts the trampoline so the steps never cover the lights. */
 function makeRoom(): void {
-  scene.room = lesson ? Math.max(190, coach.offsetHeight + 56) : 190;
+  // On the floor's first lessons the thumb to copy goes under the lights.
+  scene.room = lesson ? Math.max(190, coach.offsetHeight + 56) : save.floor && playing && save.floorLessons < GUIDED ? 276 : 190;
 }
 
 /** What the last go was, against what it was meant to be. */
@@ -483,6 +523,7 @@ function handle(e: GameEvent): void {
   if (sim.hard && PASSES[save.floorLessons]?.done(e)) {
     save.floorLessons++;
     store(save);
+    makeRoom();
     showHint();
   }
   if (!sim.hard && LESSONS[save.lessons]?.done(e)) {
@@ -500,6 +541,7 @@ input.onFirstTouch = () => {
   if (playing) return;
   playing = true;
   document.body.classList.add('playing');
+  if (save.floor) showPass();
   showRewatch();
   showHint();
 };
@@ -607,7 +649,7 @@ function showFan(): void {
   // The trick being practised, and otherwise only what the lessons have got to.
   const { t } = lesson?.entry ?? { t: null }, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
   const known = (name: string) => (save.used[`pick ${name}`] ?? 0) >= 4;
-  const upTo = save.floor ? [4, 1, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
+  const upTo = save.floor ? [4, 2, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
   const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : far >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
   const state = names.some(Boolean) ? `${names}|${all!.now}` : '';
   if (state === fanWas) return;
@@ -688,6 +730,14 @@ function frame(now: number): void {
     if (replay.isOpen) sound.air(0, 0);
     return;
   }
+  if (save.floor && playing) {
+    if (school.watching && (input.state.down || school.shown)) endPass();
+    else if (!school.watching) {
+      school.guide(floor, save.floorLessons, input.state.down, real);
+      if (floor.phase === 'stand' && floor.at > 16 && floor.at < 17) showPass(); // still not sure what to do
+    }
+  }
+  showCue();
   // A crash stops for a blink, then plays slowly and picks up speed. A tap skips it.
   let passed = real;
   if (frozen > 0) {
@@ -698,6 +748,7 @@ function frame(now: number): void {
     slowed = (lifted && input.state.down) || !sim.ragdoll ? 0 : slowed - real;
     passed = real * (slowed > 0.15 ? 0.28 : 1 - 4.8 * Math.max(0, slowed));
   }
+  if (save.floor && playing) passed *= school.pace;
   if (easing > 0) {
     easing -= real;
     passed *= Math.min(1, 1.15 - easing);
@@ -705,6 +756,12 @@ function frame(now: number): void {
   owed += passed;
   while (owed >= STEP) {
     owed -= STEP;
+    if (school.watching) {
+      floor.step(school.told(floor));
+      scene.trace(sim);
+      for (const e of sim.events.splice(0)) echo(e, sim);
+      continue;
+    }
     const told = input.next();
     tape.note(sim, told, save.cliff);
     sim.step(told);
@@ -720,7 +777,7 @@ function frame(now: number): void {
   if (import.meta.env.PROD && sim.phase === 'bed') scene.pace(real);
   scene.draw(sim, passed, { glow: save.glow, calm: save.calm, title: !playing }, owed / STEP);
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + (sim.hard ? 62 : 50), innerHeight - 90)}px`;
-  if (playing) { showMoves(); showJump(); }
+  if (playing) { if (!school.watching) showMoves(); showJump(); }
   const text = sim.height.toFixed(1);
   if (text !== shown) heightNow.textContent = shown = text;
 }

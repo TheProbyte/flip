@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOINTS, lowest } from '../src/sim/body';
 import { Floor, floorTuning } from '../src/sim/floor';
 import { Playback, Tape } from '../src/sim/tape';
+import { School } from '../src/school';
 import { STEP, type Controls, type GameEvent } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
 
@@ -100,6 +101,62 @@ describe('the spring floor', () => {
       });
       expect(deep).toBeLessThan(0.13);
       expect(jump).toBeLessThan(0.11);
+    }
+  });
+
+  it('flows through roundoffs and handsprings: never backwards, never braking hard, never slipping', () => {
+    let was = { x: 0, y: 0 }, slow = 9, up = 0, slip = 0, before: Floor['joints'] | null = null;
+    pass(['', '', '', { x: R, hold: 0.5 }], (s) => {
+      if (s.phase === 'link') {
+        const { x, y } = s;
+        if (before) {
+          slow = Math.min(slow, (x - was.x) / STEP);
+          up = Math.max(up, Math.abs(y - was.y) / STEP);
+          for (const k of ['handL', 'handR', 'toeL', 'toeR'] as const) if (before[k].y < 0.005 && s.joints[k].y < 0.005) slip = Math.max(slip, Math.abs(s.joints[k].x - before[k].x) / STEP);
+        }
+        was = { x, y };
+        before = structuredClone(s.joints);
+      } else before = null;
+    });
+    expect(slow).toBeGreaterThan(0.8);
+    expect(up).toBeLessThan(2.5);
+    expect(slip).toBeLessThan(0.9);
+  });
+
+  it('shows a pass that ends stuck, and the thumb drawn beside it is the one doing it', () => {
+    const s = new Floor(floorTuning(DEFAULTS)), school = new School(), seen: string[] = [], said: string[] = [];
+    school.watch();
+    for (let i = 0; i < 240 * 20 && !school.shown; i++) {
+      s.step(school.told(s));
+      if (school.cue && said[said.length - 1] !== school.cue.text) said.push(school.cue.text);
+      for (const e of s.events.splice(0)) seen.push(e.type === 'link' ? e.name : e.type === 'land' ? e.trick : e.type === 'stick' ? 'stuck' : '');
+    }
+    expect(seen.filter(Boolean)).toEqual(['Roundoff', 'Handspring', 'Back tuck', 'stuck']);
+    expect(said[0]).toBe('Hold to run');
+    expect(said).toContain('Swipe right to flip');
+  });
+
+  it('waits at the lights for someone new, however long they take', () => {
+    for (const late of [0.2, 1.5, 4]) {
+      const s = new Floor(floorTuning(DEFAULTS)), school = new School();
+      let down = false, cue = '', since = 0, owed = 0, call = '', link = false;
+      for (let f = 0; f < 60 * 30 && !link; f++) { // frames of real time
+        school.guide(s, 0, down, 1 / 60);
+        const now = school.cue?.show ?? '';
+        since = now === cue ? since + 1 / 60 : 0;
+        cue = now;
+        if (since > late && now === 'press') down = true;
+        if (since > late && now === 'lift') down = false;
+        for (owed += school.pace / 60; owed >= STEP; owed -= STEP) {
+          s.step({ down, dx: 0, dy: 0 });
+          for (const e of s.events.splice(0)) {
+            if (e.type === 'timing') call = e.call;
+            link ||= e.type === 'link';
+          }
+        }
+      }
+      expect([late, link]).toEqual([late, true]);
+      if (late < 2) expect(call).toBe('perfect');
     }
   });
 

@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "demos": "bash tests/demos.sh"
+    "demos": "bash tests/demos.sh",
+    "tumble": "node --experimental-strip-types tools/tumble.ts"
   },
   "devDependencies": {
     "@fontsource-variable/gabarito": "^6.0.0",

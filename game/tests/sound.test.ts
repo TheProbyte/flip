@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { FEELS, spell } from '../src/haptics';
 import { LIST, type Take } from '../src/sound/list';
 import type { Mixer } from '../src/sound/mixer';
-import { CHORDS, Music, pitched, tune } from '../src/sound/music';
+import { CHORDS, Music, pitched } from '../src/sound/music';
 import { RECIPES } from '../tools/sound/recipes';
-import { loop, loudness, peak, pluck, rand, SR, spectrum } from '../tools/sound/dsp';
+import { hz, loop, loudness, peak, rand, SR, spectrum, type Buf } from '../tools/sound/dsp';
 
 /** s of audio in an Ogg file, from the clock on its last page. */
 const lasts = (file: string) => {
@@ -31,7 +31,7 @@ describe('the recordings', () => {
   });
 
   it('come out at the loudness asked for, never clipped', () => {
-    for (const name of ['bedIn', 'crash', 'kalimba', 'pad']) {
+    for (const name of ['bedIn', 'floorIn', 'slam', 'step', 'tap', 'pad']) {
       const made = RECIPES[name].make(rand(5), 0), chans = made instanceof Float32Array ? [made] : (made as Float32Array[]);
       expect(peak(chans), name).toBeGreaterThan(0);
       expect(chans.every((c) => c.every(Number.isFinite)), name).toBe(true);
@@ -40,9 +40,14 @@ describe('the recordings', () => {
   });
 
   it('are in tune', () => {
-    const f = 293.66, s = spectrum(pluck(1.3, f, rand(2), 0.4, 0.5), 1 << 16), hz = SR / (1 << 16);
-    const near = (at: number) => { let best = 0, k = 0; for (let i = Math.round((at * 0.97) / hz); i < (at * 1.03) / hz; i++) if (s[i] > best) [best, k] = [s[i], i]; return k * hz; };
-    expect(Math.abs(1200 * Math.log2(near(f) / f))).toBeLessThan(6);
+    const [left] = RECIPES.pad.make(rand(2), 1) as [Buf, Buf], s = spectrum(left, 1 << 17), top = s.indexOf(Math.max(...s)) * (SR / (1 << 17));
+    expect(Math.abs(1200 * Math.log2(top / hz(62)))).toBeLessThan(20);
+  });
+
+  it('credit every real recording used', () => {
+    const at = (p: string) => new URL(`../tools/sound/${p}`, import.meta.url), credits = readFileSync(at('nature/CREDITS.md'), 'utf8');
+    for (const [, name] of readFileSync(at('recipes.ts'), 'utf8').matchAll(/wild\('(\w+)'/g)) expect(credits, name).toContain(`| \`${name}\` |`);
+    for (const name of ['thrush', 'lark', 'robin', 'sparrow']) expect(credits).toContain(`| \`${name}\` |`);
   });
 
   it('go round without a seam', () => {
@@ -52,38 +57,40 @@ describe('the recordings', () => {
 });
 
 describe('the music', () => {
+  const stage = () => {
+    const mix = { ready: false, now: 0, on: 0, struck: 0, play() { mix.struck++; }, hold() { if (!mix.ready) throw new Error('nothing to hold'); mix.on++; return { level() {}, rate() {}, tone: { frequency: { setTargetAtTime() {} } }, stop() { mix.on--; } }; } };
+    return { mix, music: new Music(mix as unknown as Mixer) };
+  };
+
   it('plays every note from a take close to it', () => {
-    for (const c of CHORDS) {
-      for (const n of c.held) expect(pitched('pad', n).rate).toBeLessThan(1.9);
-      for (const n of c.ladder) for (const name of ['harp', 'kalimba'] as const) {
-        const { rate } = pitched(name, n);
-        expect(rate).toBeGreaterThan(0.6);
-        expect(rate).toBeLessThan(2.3);
-      }
+    for (const n of CHORDS.flat()) {
+      expect(pitched(n).rate).toBeGreaterThan(0.6);
+      expect(pitched(n).rate).toBeLessThan(1.6);
     }
   });
-  it('climbs and falls with the jump, and fills out in a run', () => {
-    const calm = tune(1.6, 0), wild = tune(1.6, 1), steps = wild.map((n) => n.step);
-    expect(wild.length).toBeGreaterThan(calm.length);
-    expect(wild.every((n, i) => n.at >= 0 && n.at < 1 && (!i || n.at > wild[i - 1].at))).toBe(true);
-    const top = steps.indexOf(Math.max(...steps)) / steps.length;
-    expect(top).toBeGreaterThan(0.2);
-    expect(top).toBeLessThan(0.8);
-  });
-});
 
-it('a landing before the sounds are unpacked is only quiet', () => {
-  let held = 0;
-  const mix = { ready: false, now: 0, play() {}, hold() { if (!this.ready) throw new Error('nothing to hold'); held++; return { level() {}, stop() {}, rate() {} }; } };
-  const music = new Music(mix as unknown as Mixer);
-  music.land(1, false);
-  music.trick(1, 1, 1);
-  music.cheer();
-  music.fall();
-  expect(held).toBe(0);
-  mix.ready = true;
-  music.start();
-  expect(held).toBe(4);
+  it('is not there for plain bouncing or one trick, comes with a run, and leaves by itself', () => {
+    const { mix, music } = stage();
+    mix.ready = true;
+    music.trick(1);
+    expect(mix.on).toBe(0);
+    music.trick(2);
+    expect(mix.on).toBe(4);
+    music.trick(3);
+    expect(mix.on).toBe(4); // the last chord made way
+    for (let t = 0; t < 6; t += 0.1) music.follow(0.1, 0.5);
+    expect(mix.on).toBe(0);
+    expect(mix.struck).toBe(0);
+  });
+
+  it('is only quiet when a landing comes before the sounds are unpacked', () => {
+    const { mix, music } = stage();
+    music.trick(5);
+    music.cheer();
+    music.fall();
+    music.follow(0.1, 1);
+    expect(mix.on).toBe(0);
+  });
 });
 
 it('asks the motor only for what it can do', () => {

@@ -9,15 +9,15 @@ export class Foley {
   private was: { angle: number; twist: number; folded: boolean; feet: number; phase: string; vy: number } | null = null;
   private wind: Held;
   private under: Held;
-  private places: Record<'meadow' | 'dusk' | 'sea' | 'glass', Held>;
-  private bird = 2;
+  private places: Record<'meadow' | 'dusk' | 'sea', Held>;
+  private bird = 3; // s until the next one sings
 
   constructor(private mix: Mixer) {
     this.wind = mix.hold('wind', 'world', { tone: 500 });
     this.wind.tone!.type = 'bandpass';
     this.wind.tone!.Q.value = 0.7;
     this.under = mix.hold('under', 'near');
-    this.places = { meadow: mix.hold('meadow', 'far'), dusk: mix.hold('dusk', 'far'), sea: mix.hold('sea', 'far'), glass: mix.hold('glass', 'music') };
+    this.places = { meadow: mix.hold('meadow', 'far'), dusk: mix.hold('dusk', 'far'), sea: mix.hold('sea', 'far') };
   }
 
   /** After a jump in time nothing should be heard of what was skipped. */
@@ -40,18 +40,19 @@ export class Foley {
     }
     const spin = Math.abs(angle - was.angle) / dt, turn = Math.abs(twist - was.twist) / dt, air = phase === 'air';
     const rush = clamp(speed / (sim.diving ? 20 : 15)), blow = air ? clamp(rush ** 1.6 * (sim.diving ? 1 : 0.6) + spin * 0.018) : rush * 0.15;
-    this.wind.level(blow * 0.62, 0.05);
-    this.wind.tone!.frequency.setTargetAtTime((260 + 900 * rush + 55 * spin) * slow, mix.now, 0.06);
+    this.wind.level(blow * 0.42, 0.09);
+    this.wind.tone!.frequency.setTargetAtTime((240 + 620 * rush + 30 * spin) * slow, mix.now, 0.1);
 
     if (air) {
-      // Once every half turn something sweeps past: quicker, higher and louder the faster it goes.
-      if (Math.floor(angle / Math.PI + 0.3) !== Math.floor(was.angle / Math.PI + 0.3) && spin > 1.4) {
+      // Once every time round the air goes past: closer the faster it is.
+      const round = (at: number) => Math.floor(at / (2 * Math.PI) + 0.4), rolls = round(angle), turns = round(twist);
+      if (rolls !== round(was.angle) && spin > 2) {
         const v = clamp(spin / 13);
-        mix.play('swish', { gain: 0.25 + 1.05 * v ** 1.2, rate: (0.72 + 0.75 * v) * slow, pan: pan + (Math.floor(angle / Math.PI + 0.3) % 2 ? 0.28 : -0.28), wet: 0.1 });
+        mix.play('swish', { gain: 0.3 + 0.9 * v, rate: (0.78 + 0.4 * v) * slow, pan: pan + (rolls % 2 ? 0.25 : -0.25), wet: 0.12 });
       }
-      if (Math.floor(twist / Math.PI + 0.5) !== Math.floor(was.twist / Math.PI + 0.5) && turn > 2.5) {
+      if (turns !== round(was.twist) && turn > 2.5) {
         const v = clamp(turn / 26);
-        mix.play('twist', { gain: 0.3 + 0.9 * v, rate: (0.8 + 0.6 * v) * slow, pan: pan + (Math.floor(twist / Math.PI + 0.5) % 2 ? 0.35 : -0.35), wet: 0.1 });
+        mix.play('twist', { gain: 0.3 + 0.7 * v, rate: (0.82 + 0.35 * v) * slow, pan: pan + (turns % 2 ? 0.3 : -0.3), wet: 0.12 });
       }
       if (folded !== was.folded) mix.play(folded ? 'fold' : 'open', { gain: folded ? 0.75 : 0.55 + 0.05 * Math.min(10, spin), rate: (0.92 + 0.02 * Math.min(12, spin)) * slow, pan, wet: 0.14 });
     }
@@ -69,16 +70,22 @@ export class Foley {
     if (!deep) this.mix.play('surface', { wet: 0.2 });
   }
 
-  /** `up` is m above the ground. The day gets later the higher it is seen from. */
-  around(place: Place, up: number, dt: number): void {
-    const { meadow, dusk, sea, glass } = this.places, at = (lo: number, hi: number) => clamp((up - lo) / (hi - lo));
-    const low = 1 - at(2.5, 9);
-    meadow.level(place === 'cliff' ? 0.4 * low : 0.35 + 0.65 * low, 0.4);
-    sea.level(place === 'cliff' ? 0.45 + 0.55 * low : 0, 0.7);
-    dusk.level(place === 'cliff' ? 0 : at(4, 8) * (1 - 0.7 * at(10, 15)), 0.5);
-    glass.level(0.9 * at(6, 13), 0.4);
-    if ((this.bird -= dt) > 0) return;
-    this.bird = 2.2 + Math.random() * 6;
-    if (low > 0.25) this.mix.play(place === 'cliff' ? 'gull' : 'bird', { gain: (0.45 + 0.55 * Math.random()) * low, rate: 0.94 + Math.random() * 0.12, pan: Math.random() * 1.6 - 0.8, wet: 0.35, bus: 'far' });
+  /** `up` is m above the ground. The day gets later the higher it is seen from. `flow` is 0..1: the better it goes, the more the birds join in. */
+  around(place: Place, up: number, dt: number, flow: number): void {
+    const { meadow, dusk, sea } = this.places, at = (lo: number, hi: number) => clamp((up - lo) / (hi - lo));
+    const low = 1 - at(3, 10), shore = place === 'cliff';
+    meadow.level(shore ? 0.3 * low : 0.5 + 0.5 * low, 0.6);
+    sea.level(shore ? 0.5 + 0.5 * low : 0, 0.9);
+    dusk.level(shore ? 0 : at(4, 9), 0.7);
+    if ((this.bird -= dt * (0.7 + 1.1 * flow)) > 0) return;
+    this.bird = 5 + Math.random() * 7;
+    if (low > 0.25) this.sing((shore ? 0.5 : 0.8) * low * (0.6 + 0.4 * Math.random()));
+  }
+  sing(gain: number, after = 0): void {
+    this.mix.play('bird', { gain, after, rate: 0.95 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, wet: 0.3, bus: 'far' });
+  }
+  /** Something fell. Nobody sings for a bit. */
+  hush(): void {
+    this.bird = 7;
   }
 }

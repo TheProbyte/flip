@@ -424,7 +424,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
     keep(dive.name, 'dive');
     say(dive.name, `${FOLD[entry]}. ${score.toFixed(1)}${score > best && best ? ', your best yet' : ''}`, entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
     if (entry === 'perfect') sound.cheer();
-    else if (entry === 'good') sound.bell(3);
+    else if (entry === 'good') sound.perfect(2);
     save.dives[dive.name] = Math.max(save.dives[dive.name] ?? 0, score);
   }
   combo = [];
@@ -438,7 +438,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
 
 /** What a replay shows and sounds like. It changes nothing about the game. */
 function echo(e: GameEvent, ghost: Trampoline): void {
-  if (e.type === 'touch') { sound.touch(Math.min(1, e.speed / 14), false, true); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
+  if (e.type === 'touch') { sound.touch(Math.min(1, e.speed / 14)); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
   if (e.type === 'slam') { sound.slam(e.force); scene.bump(0.1 * e.force); }
   if (e.type === 'launch') sound.launch(e.height, e.timing);
   if (e.type === 'kick') sound.kick();
@@ -470,7 +470,7 @@ rewatch.onclick = () => {
 function handle(e: GameEvent): void {
   if (e.type === 'touch') {
     const strength = Math.min(1, e.speed / 14);
-    sound.touch(strength, tricked);
+    sound.touch(strength);
     if (playing && !tricked) buzz(FEELS.touch(strength));
     scene.puff(strength, sim.hard ? sim.x : undefined);
     if (!sim.hard) scene.ripple(sim.x, strength, false);
@@ -509,7 +509,7 @@ function handle(e: GameEvent): void {
     combo.push(e.name);
     pass.add(e.name);
     sound.run = combo.length;
-    sound.step(combo.length);
+    sound.trick(combo.length, 0.5, 0.6);
     tape.name(e.name, 'trick', true);
     buzz(FEELS.link());
     showCombo(false);
@@ -551,7 +551,7 @@ function handle(e: GameEvent): void {
   }
   if (e.type === 'pick') { // chosen: a small tick, so there is no need to look
     buzz(FEELS.pick());
-    sound.tap(e.early ? 1 : 0);
+    sound.tap(e.early ? 1 : 0, 0.5);
     use(`pick ${e.name}`);
     if (e.early) use('early');
     showHint();
@@ -559,10 +559,10 @@ function handle(e: GameEvent): void {
   if (e.type === 'lowest' && e.loading) buzz(FEELS.lowest()); // a tick to feel the moment by
   if (e.type === 'timing') {
     callTiming(e.call, e.row, e.loaded);
-    sound.timing(e.call, e.row);
     if (e.call === 'good') buzz(FEELS.good());
     scene.swing(e.call, sim.countdown, sim.x);
     if (e.call === 'perfect') {
+      sound.perfect(e.row);
       buzz(FEELS.perfect(e.row));
       if (!sim.hard) scene.ripple(sim.x, 1, true);
       save.perfects = Math.max(save.perfects, e.row);
@@ -865,9 +865,9 @@ let counted = 0, tickedAt = 0;
 function count(total: number, now: number): number {
   if (total <= counted) return (counted = total);
   counted = Math.min(total, counted + Math.max(5, Math.ceil(((total - counted) * 0.14) / 5) * 5));
-  if (now - tickedAt > 42) {
+  if (now - tickedAt > 75) {
     tickedAt = now;
-    sound.tick(0.85 + (0.6 * counted) / total);
+    sound.tick(0.9 + (0.2 * counted) / total);
   }
   return counted;
 }

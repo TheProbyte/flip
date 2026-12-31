@@ -110,35 +110,6 @@ export function ring(s: number, modes: [freq: number, amp: number, half: number]
   return o;
 }
 
-/** What it is struck with: a softer mallet leaves the top out. */
-export const strike = (x: Buf, ms: number): Buf => {
-  const n = Math.round((ms / 1000) * SR);
-  return x.map((v, i) => (i < n ? v * (0.5 - 0.5 * Math.cos((Math.PI * i) / n)) : v));
-};
-
-/** A plucked string. */
-export function pluck(s: number, f: number, r: Rand, bright: number, half: number, where = 0.22): Buf {
-  const len = SR / f, n = Math.floor(len - 0.5), frac = len - 0.5 - n, line = new Float32Array(n), o = buf(s);
-  let low = 0, prev = 0;
-  const burst = new Float32Array(n).map(() => r() * 2 - 1);
-  for (let i = 0; i < n; i++) line[i] = low += (burst[i] - low) * bright;
-  const mean = line.reduce((a, b) => a + b, 0) / n, comb = Math.round(n * where), first = line.slice();
-  for (let i = 0; i < n; i++) line[i] = first[i] - mean - (first[(i - comb + n) % n] - mean) * 0.8;
-  const keep = 0.5 ** (len / SR / half), ap = (1 - frac) / (1 + frac);
-  let x1 = 0, y1 = 0;
-  for (let i = 0, k = 0; i < o.length; i++) {
-    const v = line[k], w = keep * (0.5 * v + 0.5 * prev);
-    prev = v;
-    const y = ap * w + x1 - ap * y1; // tunes it between samples
-    x1 = w;
-    y1 = y;
-    line[k] = y;
-    o[i] = v;
-    k = (k + 1) % n;
-  }
-  return o;
-}
-
 /** A bubble of air in water: it rings at a pitch set by its size, rising as it nears the surface. */
 export function bubble(f: number, rise: number, r: Rand): Buf {
   const half = 0.7 * 2.2 / (0.13 * f + 0.0072 * f ** 1.5) * 4, s = Math.min(0.5, half * 9);

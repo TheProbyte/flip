@@ -15,7 +15,7 @@ const SWITCHES: [keyof Save & ('cliff' | 'floor' | 'sound' | 'music' | 'vibratio
   ['floor', 'Spring floor'],
   ['cliff', 'Cliff diving'],
   ['sound', 'Sound'],
-  ['music', 'Music'],
+  ['music', 'Soft music in combos'],
   ['vibration', 'Vibration'],
   ['glow', 'Landing glow'],
   ['guides', 'Name moves until I know them'],
@@ -79,6 +79,8 @@ export class Settings extends Panel {
       });
     };
     out.push(el('div', { className: 'actions' }, copy, reset));
+    out.push(el('h3', { textContent: 'Thanks' }));
+    out.push(el('p', { textContent: 'The wind, birds, crickets, frogs and stream were recorded in US national parks by the National Park Service and the MSU Acoustic Atlas (Jennifer Jerrett). Waves by Felicity Ford, leaves by Peter Cusack, splashes by gradha.' }));
     return out;
   }
 

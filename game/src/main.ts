@@ -539,6 +539,14 @@ rewatch.onclick = () => {
   replay.open(tape.clips());
 };
 
+/** How it landed, and for one that was off, which way. */
+function graded({ grade, over, flips, did }: Extract<GameEvent, { type: 'land' }>): string {
+  if (grade === 'stomped') return 'Stomped it';
+  const way = !flips || did.to !== 'feet' ? '' : over > 0 ? 'over' : 'short';
+  if (grade === 'clean') return Math.abs(over) > 24 && way ? `Clean, a touch ${way}` : 'Clean';
+  return way ? (way === 'over' ? 'Saved it. Turned too far' : 'Saved it. A bit short') : 'Sketchy';
+}
+
 function handle(e: GameEvent): void {
   if (e.type === 'touch') {
     const strength = Math.min(1, e.speed / 14);
@@ -676,7 +684,7 @@ function handle(e: GameEvent): void {
         if (e.grade === 'stomped' && !sim.hard) scene.ripple(sim.x, 0.8, true);
         keep(e.trick, 'trick');
         save.tricks[e.trick] = (save.tricks[e.trick] ?? 0) + 1;
-        const won = checkCombo(), how = { stomped: 'Stomped it', clean: 'Clean', sketchy: 'Sketchy' }[e.grade];
+        const won = checkCombo(), how = graded(e);
         const plus = sim.hard ? `. +${pass.add(e.trick, e)}` : '';
         say(e.trick, `${won || how}${plus}`, won ? 'line' : e.grade);
         showCombo(false);

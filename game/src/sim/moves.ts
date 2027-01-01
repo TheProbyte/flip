@@ -198,3 +198,41 @@ export function dropMove(back: boolean, near: number, drift: number): Pose {
 
 /** A plain jump. `speed` is -1 leaving the bed, 0 at the top and 1 coming back to it. */
 export const jumpMove = (speed: number): Pose => along(JUMP, speed);
+
+/** What the body does with a plain jump after something worth it, or after nearly losing one. */
+export type Cheer = 'pump' | 'star' | 'heels' | 'sky' | 'wave' | 'phew' | 'shake';
+export const CHEERS: Cheer[] = ['pump', 'star', 'wave', 'heels', 'sky'];
+const CHEER: Record<Cheer, (t: number) => Pose> = {
+  pump: (t) => pose({ hip: 0.3, knee: 0.55, shoulder: 1.6, elbow: 0.75 + 0.6 * Math.sin(t * 11), spine: -0.06, swing: 1.15 + 0.15 * Math.sin(t * 11), split: 0.35, kick: -0.4, look: -0.25, point: 0.9, wide: 0.2 }),
+  star: () => pose({ hip: 0.06, knee: 0.04, shoulder: 2.7, elbow: 0.06, spine: -0.06, wide: 0.66, apart: 0.72, look: -0.1, point: 1 }),
+  heels: () => pose({ hip: -0.2, knee: 1.75, shoulder: 2.75, elbow: 0.25, spine: -0.24, wide: 0.6, apart: 0.2, look: -0.35, point: 1 }),
+  sky: (t) => pose({ hip: 0.35, knee: 1.05 + 0.25 * Math.sin(t * 10), shoulder: 2.75, elbow: 0.35 + 0.3 * Math.sin(t * 10), spine: -0.08, wide: 0.5, apart: 0.22, look: -0.3, point: 1 }),
+  wave: (t) => pose({ hip: 0.1, knee: 0.3, shoulder: 1.65, elbow: 0.45 + 0.4 * Math.sin(t * 9), spine: -0.02, swing: 1.2, wide: 0.45, split: 0.16, kick: 0.2, look: -0.05, point: 0.8 }),
+  phew: () => pose({ hip: 0.2, knee: 0.35, shoulder: 1.25, elbow: 1.35, spine: 0.16, swing: 0.95, wide: 0.1, split: 0.1, look: 0.35, point: 0.4 }),
+  shake: (t) => pose({ hip: 0.1, knee: 0.22, shoulder: 0.3, elbow: 0.35, spine: 0.08, swing: 0.25 * Math.sin(t * 17), look: 0.25 + 0.4 * Math.sin(t * 17), split: 0.05, point: 0.3, wide: 0.25 }),
+};
+/** How far each turns to face us, in quarter turns. */
+export const CHEER_TURN: Record<Cheer, number> = { pump: 0.55, star: 1, wave: 0.9, heels: 0.12, sky: 0.85, phew: 0.6, shake: 0.5 };
+/** The same jump with that in it. `speed` as for `jumpMove`: it comes in after the take-off and is over in time to land. */
+export function cheerMove(what: Cheer, speed: number, t: number): Pose {
+  const much = Math.max(0, Math.min(1, (0.78 - Math.abs(speed)) / 0.3));
+  return mixPose(jumpMove(speed), CHEER[what](t), much * much * (3 - 2 * much));
+}
+
+/** Standing still, only the arms and the head get to do it. */
+export function cheerStanding(base: Pose, what: Cheer, t: number, much: number): Pose {
+  const { shoulder, elbow, swing, wide, look } = CHEER[what](t);
+  return mixPose(base, { ...base, shoulder, elbow, swing, wide, look }, much);
+}
+
+/**
+ * Catching a landing that came in off balance: `tip` is how far it was falling forward (or back, below 0), `t` s since.
+ * Falling forward the chest lifts and the arms wind backwards. Falling back the hips fold and the arms shoot out in front.
+ */
+export function catchPose(base: Pose, tip: number, rough: boolean, t: number): Pose {
+  const k = Math.min(1, Math.abs(tip) * 1.7), wheel = rough ? Math.sin(t * 19) : 0;
+  const caught = tip > 0
+    ? pose({ hip: 0.35, knee: 1.05, shoulder: 3.5, elbow: 0.2, spine: -0.14, swing: 1.3 * wheel, split: 0.34 * k, wide: 0.5, look: 0.2 })
+    : pose({ hip: 1.5, knee: 1.25, shoulder: 1.75, elbow: 0.1, spine: 0.72, swing: 0.9 * wheel, split: -0.07 * k, wide: 0.25, look: -0.2 });
+  return mixPose(base, caught, k);
+}

@@ -1,4 +1,5 @@
 import { lowest, placeJoints, pose, reach, shapeOf, sockets, STILL, type Joints, type Pose } from './body';
+import { cheerStanding, type Cheer } from './moves';
 import { CLIPS } from './clips';
 import { Ragdoll } from './ragdoll';
 import { clamp, COUNT, offUpright, STEP, TAU, Trampoline, type Controls } from './trampoline';
@@ -357,7 +358,10 @@ export class Floor extends Trampoline {
     this.twist += this.twistVel * STEP;
     this.unwind();
     const breath = Math.sin(this.at * 1.9) * 0.03, held = this.at < 1.1;
-    this.shapeTo(held ? SALUTE : { ...EASE, spine: EASE.spine + breath, shoulder: EASE.shoulder - breath }, held ? 11 : 6);
+    const ease = held ? SALUTE : { ...EASE, spine: EASE.spine + breath, shoulder: EASE.shoulder - breath };
+    // Then what it felt like: a good pass is worth a cheer, and a near thing a wipe of the brow.
+    const cheer = this.finish ? smooth((this.at - 0.85) / 0.25) * smooth((2.7 - this.at) / 0.3) : 0;
+    this.shapeTo(cheer ? cheerStanding(ease, this.finish || 'pump', this.at, cheer) : ease, held && !cheer ? 11 : 7);
     this.x += this.over(8) * STEP;
     const low = lowest(placeJoints(shapeOf(this.pose), 0, 0, this.angle, this.twist));
     this.vy += ((-low - HEELS - this.y) * 260 - this.vy * 32) * STEP;
@@ -685,6 +689,8 @@ export class Floor extends Trampoline {
     }
   }
 
+  private finish: Cheer | '' = '';
+
   private stick(): void {
     this.phase = 'stand';
     this.at = this.sag = 0;
@@ -694,6 +700,7 @@ export class Floor extends Trampoline {
     this.following = '';
     this.loading = this.picked = this.picking = false;
     this.events.push({ type: 'stick', moves: this.moves, clean: this.clean });
+    this.finish = this.moves < 2 ? '' : !this.clean ? 'phew' : this.moves > 2 ? (['pump', 'sky', 'wave'] as const)[this.cheered++ % 3] : '';
     this.moves = this.go = 0;
   }
 
@@ -703,7 +710,8 @@ export class Floor extends Trampoline {
 
   protected override getUp(): void {
     this.phase = 'stand';
-    this.at = 2;
+    this.at = 0.6;
+    this.finish = 'shake';
     this.sag = this.moves = this.go = this.vy = 0;
     this.settleHere();
   }

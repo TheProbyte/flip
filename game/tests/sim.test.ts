@@ -221,6 +221,52 @@ describe('drops', () => {
     for (const h of [3, 5, 9]) expect(jumpOnce({ h, flicks: [[0.5, -50]], then: 'kaboom' }).lands.map((e) => [e.trick, e.grade === 'flop'])).toEqual([['Back drop', false], ['Kaboom', false]]);
   });
 
+  it('the jump after a good run is a cheer, and after a near thing or a fall it is not', () => {
+    // Comes down `off` rad from upright out of a flip, having landed `line` already, then does nothing, or swipes.
+    const after = (off: number, line = 0, swipe = 0) => {
+      const s = new Trampoline({ ...DEFAULTS });
+      Object.assign(s, { y: 2.1, vy: -7, angle: off + 2 * Math.PI, startAngle: 0, momentum: 0.02, jumpHeight: 5, assistLeft: 0, line });
+      let land: GameEvent | undefined, moved = 0;
+      for (let i = 0; i < 5 / STEP; i++) {
+        s.step({ down: s.phase === 'bed' && !!swipe && s.bedProgress < 0.55, dx: swipe * Math.min(1, s.bedProgress * 5), dy: 0 });
+        for (const e of s.events.splice(0)) {
+          if (e.type === 'land') land ??= e;
+          if (e.type === 'launch' && land && !(land.type === 'land' && land.grade === 'flop' && s.cheer === '')) return { land, cheer: s.cheer, moved, s };
+        }
+        if (s.phase === 'bed') moved = Math.max(moved, Math.abs(s.x));
+      }
+      throw new Error('never left again');
+    };
+    expect(after(0, 6).cheer).toBe('pump');
+    expect(after(0).cheer).toBe(''); // one flip is nothing special
+    expect(after(0, 6, 70).cheer).toBe(''); // busy
+    const near = after(0.8, 6);
+    expect(near.cheer).toBe('phew');
+    expect(near.land).toMatchObject({ grade: 'sketchy' });
+    expect(near.land.type === 'land' && near.land.over).toBeGreaterThan(33);
+    expect(near.moved).toBeGreaterThan(0.1); // a step to catch it
+    expect(near.moved).toBeLessThan(0.5);
+    expect(after(-0.8).land).toMatchObject({ over: expect.closeTo(-48, -1) });
+    expect(after(2.6, 6).cheer).toBe('shake');
+  });
+  it('a cheer is only for show: it comes down square, at the same moment', () => {
+    const fly = (line: number) => {
+      const s = new Trampoline({ ...DEFAULTS });
+      Object.assign(s, { y: 2.1, vy: -7, jumpHeight: 5, line, landing: { grade: 'stomped', flips: 1 } });
+      for (let i = 0, up = false; i < 8 / STEP; i++) {
+        s.step({ down: false, dx: 0, dy: 0 });
+        for (const e of s.events.splice(0)) {
+          if (e.type === 'launch') up = true;
+          if (e.type === 'land' && up) return { at: s.airTime, grade: e.grade, trick: e.trick };
+        }
+      }
+      throw new Error('never landed');
+    };
+    const plain = fly(0), cheer = fly(9);
+    expect(cheer).toMatchObject({ grade: 'stomped', trick: '' });
+    expect(Math.abs(cheer.at - plain.at)).toBeLessThan(0.03);
+  });
+
   it('names a plain pike jump', () => {
     const pike = (s: Trampoline) => ({ down: s.airTime > 0.3 && s.airTime < 0.8, dx: 0, dy: s.airTime > 0.32 ? 60 : 0 });
     expect(jump(() => {}, pike).trick).toBe('Pike jump');

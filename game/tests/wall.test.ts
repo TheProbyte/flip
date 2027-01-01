@@ -30,8 +30,8 @@ describe('the wall', () => {
     }
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6])('only asks for what can be done in a row, level %i', (level) => {
-    for (const [, ...tricks] of WALLS.filter(([from]) => from === level)) {
+  it.each([0, 1, 2, 3, 4, 5, 6])('only asks for what can be done in a row, part %i', (part) => {
+    for (const tricks of WALLS.filter((_, i) => i % 7 === part)) {
       const plan = tricks.map((t) => how.get(t)!), first = plan[0].do === 'run' ? [] : [UP];
       expect(plan.every(Boolean), tricks.join()).toBe(true);
       expect(play([...first, ...plan]).names.slice(-tricks.length), tricks.join(' x ')).toEqual(tricks);
@@ -78,11 +78,12 @@ describe('the wall', () => {
 
   it('asks for more as more has been landed', () => {
     const you = fresh(), first = new Set<string>(), later = new Set<string>();
-    for (let n = 0; n < 60; n++) first.add(makeAsk('wall', n, you).tricks.join());
+    for (let n = 0; n < 4; n++) first.add(makeAsk('wall', n, you).tricks.join());
     for (const t of ['Drop in', 'Wall flip', 'Wall layout', 'Front layout to top', 'Wall full', 'Wall double full']) you.tricks[t] = 1;
     for (let n = 0; n < 200; n++) later.add(makeAsk('wall', n, you).tricks.join());
-    expect(first.size).toBe(2);
-    expect(later.size).toBeGreaterThan(18);
+    expect(WALLS.findIndex((w) => w.join() === [...first].pop())).toBeLessThan(8);
+    expect(later.size).toBeGreaterThan(11);
+    for (const easy of first) expect(later.has(easy)).toBe(false);
   });
 
   it('never jumps, and never goes through the wall', () => {

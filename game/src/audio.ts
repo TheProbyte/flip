@@ -1,3 +1,4 @@
+import { Spot } from './sim/spot';
 import { Foley, type Place } from './sound/foley';
 import { fetchSounds, Mixer } from './sound/mixer';
 import { Music } from './sound/music';
@@ -16,6 +17,7 @@ export class Sound {
   private tuneful = true;
   private away = false; // a sheet is over the game
   private hard = false;
+  private grass = false;
   private slow = 1;
 
   constructor() {
@@ -71,6 +73,7 @@ export class Sound {
     const { mix, foley } = this, real = dt / (pace || 1);
     if (!mix || !foley) return;
     this.hard = sim.hard;
+    this.grass = sim instanceof Spot;
     this.slow = 0.62 + 0.38 * pace;
     foley.follow(sim, dt, pace);
     foley.around(place, Math.max(0, sim.y), real, watched ? 0 : this.music.heat);
@@ -89,6 +92,11 @@ export class Sound {
   /** Down on it, 0..1 hard. */
   touch(strength: number): void {
     const s = this.slow;
+    if (this.grass) { // feet on soft ground: a thud, and the grass giving way
+      this.mix?.play('step', { gain: 0.5 + 0.4 * strength, rate: about((0.84 - 0.14 * strength) * s), wet: 0.08 });
+      this.mix?.play('leaves', { gain: 0.05 + 0.1 * strength, rate: about(1.25 * s, 0.08), wet: 0.05 });
+      return;
+    }
     this.mix?.play(this.hard ? 'floorIn' : 'bedIn', { gain: 0.24 + 0.4 * strength, rate: about((1.02 - 0.16 * strength) * s), wet: 0.12 });
     if (!this.hard && strength > 0.25) this.mix?.play('bedDown', { gain: 0.2 + 0.35 * strength, rate: about((1.0 - 0.15 * strength) * s), after: 0.02, wet: 0.05 });
   }
@@ -96,6 +104,11 @@ export class Sound {
   /** Off it again. `drive`: 0..1 how well the moment was met. */
   launch(height: number, drive: number): void {
     const v = Math.min(1, height / 8);
+    if (this.grass) {
+      this.mix?.play('step', { gain: 0.3 + 0.3 * drive, rate: about(1.12 * this.slow), wet: 0.08 });
+      this.mix?.play('swish', { gain: 0.16 + 0.2 * v + 0.12 * drive, rate: about(0.86 * this.slow), wet: 0.12 });
+      return;
+    }
     this.mix?.play(this.hard ? 'floorOut' : 'bedOut', { gain: 0.2 + 0.32 * v + 0.16 * drive, rate: about((0.82 + 0.16 * v) * this.slow, 0.03), wet: 0.12 });
   }
 

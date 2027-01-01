@@ -41,7 +41,7 @@ export function leavePage(save: Save): void {
 export const isPlace = (key: string): boolean => /^(scene|bed|track|wall|trail):/.test(key);
 const partOf = (key: string): string[] => (key.startsWith('set:') ? ['Fits'] : PARTS.filter((p) => p.style && key.startsWith(`${p.style === 'legsPrint' ? 'print' : p.style}:`)).map((p) => p.title));
 
-export const PLACE_NAMES: Record<Place, string> = { bed: 'Trampoline', wall: 'Wall', floor: 'Tumble track', cliff: 'Diving' };
+export const PLACE_NAMES: Record<Place, string> = { bed: 'Trampoline', wall: 'Wall', floor: 'Tumble track', spot: 'Tricking', cliff: 'Diving' };
 /** What a locked thing takes, and how far along it is when it is the one being gone for. */
 export function price(save: Save, g: Gift): HTMLElement {
   const from = g.place ?? placeOf(save), has = save.toward[from], all = costOf(g, save), on = nextGift(save, from) === g, box = el('div', { className: 'price' });
@@ -51,7 +51,7 @@ export function price(save: Save, g: Gift): HTMLElement {
 }
 
 /** Says so when a thing can't be unlocked just anywhere. */
-const onlyFrom = (g: Gift): Node[] => (g.place ? [el('span', { className: `from ${g.place}`, textContent: { floor: 'Track only', cliff: 'Dives only', wall: 'Wall only' }[g.place] })] : []);
+const onlyFrom = (g: Gift): Node[] => (g.place ? [el('span', { className: `from ${g.place}`, textContent: { floor: 'Track only', spot: 'Tricking only', cliff: 'Dives only', wall: 'Wall only' }[g.place] })] : []);
 
 /** One thing to choose. What isn't unlocked yet can be picked as the next to go for. */
 function card(save: Save, kind: string, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void): Node {

@@ -2,20 +2,21 @@ import { ENTRIES, type Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import type { Surface } from './sim/tricks';
 
-export type Place = 'bed' | 'wall' | 'floor' | 'cliff';
-export const PLACES: Place[] = ['bed', 'wall', 'floor', 'cliff'];
-interface At { floor: boolean; cliff: boolean; atWall: boolean }
-export const placeOf = (s: At): Place => (s.floor ? 'floor' : s.cliff ? 'cliff' : s.atWall ? 'wall' : 'bed');
+export type Place = 'bed' | 'wall' | 'floor' | 'spot' | 'cliff';
+export const PLACES: Place[] = ['bed', 'wall', 'floor', 'spot', 'cliff'];
+interface At { floor: boolean; cliff: boolean; atWall: boolean; spot: boolean }
+export const placeOf = (s: At): Place => (s.floor ? 'floor' : s.spot ? 'spot' : s.cliff ? 'cliff' : s.atWall ? 'wall' : 'bed');
 /** One place at a time. */
-export const setPlace = (s: At, p: Place): void => { [s.floor, s.cliff, s.atWall] = [p === 'floor', p === 'cliff', p === 'wall']; };
+export const setPlace = (s: At, p: Place): void => { [s.floor, s.spot, s.cliff, s.atWall] = [p === 'floor', p === 'spot', p === 'cliff', p === 'wall']; };
+/** Whether that is the place it is at. */
+export const isAt = (s: At, p: Place): boolean => (p === 'floor' ? s.floor : p === 'spot' ? s.spot : p === 'cliff' ? s.cliff : p === 'wall' && s.atWall);
 /** A combo to land: tricks in a row. There is always one, and the next comes as soon as this one is landed. */
 export interface Ask {
   n: number; // how many there have been here, landed or swapped
   tricks: string[];
-  away?: boolean; // off the screen until the next one
 }
 /** What makes a combo fit the player. */
-export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number; lines?: number }
+export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number; spotBest?: number; lines?: number }
 
 function random(seed: string): () => number {
   let s = 7;
@@ -24,46 +25,182 @@ function random(seed: string): () => number {
   return () => ((s = (s * 48271) % 2147483647) / 2147483647);
 }
 
-/** Passes down the floor, easy ones first, as `points` of the best pass so far unlock them. What lands facing forward goes into a roundoff, and a B-twist lands facing back. */
-export const PASSES: [from: number, ...moves: string[]][] = [
-  [0, 'Roundoff', 'Back tuck'], [0, 'Roundoff', 'Handspring'], [0, 'Roundoff', 'Back layout'], [0, 'Front tuck', 'Roundoff'],
-  [150, 'Roundoff', 'Handspring', 'Back tuck'], [150, 'Roundoff', 'Handspring', 'Back layout'], [250, 'Roundoff', 'Handspring', 'Handspring', 'Back layout'], [250, 'Webster', 'Roundoff'],
-  [400, 'Roundoff', 'Full'], [400, 'Webster', 'B-twist'], [400, 'Gainer', 'Cork'], [400, 'B-twist', 'Handspring'], [400, 'Front tuck', 'Roundoff', 'Back tuck'],
-  [600, 'Roundoff', 'Handspring', 'Full'], [600, 'Webster', 'Roundoff', 'Back layout'], [600, 'Gainer', 'Roundoff', 'Back tuck'], [600, 'Roundoff', 'Back tuck', 'Back tuck'],
-  [600, 'B-twist', 'Handspring', 'Back tuck'],
-  [900, 'B-twist', 'Handspring', 'Handspring', 'Back layout'], [900, 'Webster', 'Roundoff', 'Handspring', 'Full'], [900, 'Roundoff', 'Back layout', 'Full'],
-];
-/** Dives, easy ones first. The next few come once the ones before have been done. All of them work from any height, which a gainer layout doesn't: from high up it goes round twice. */
-export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webster', 'Full twist classic', 'Cork', 'B-twist', 'Double front', 'Gainer double back'];
+const lines = (text: string): string[][] => text.trim().split('\n').map((l) => l.trim().split(' x '));
 
-/** By the wall, easy ones first, as the wall tricks landed so far unlock them. A trick off the wall starts on the back, and so does the run up it. */
-export const WALLS: [from: number, ...tricks: string[]][] = [
-  [0, 'Wall walk', 'Drop in'], [0, 'Wall walk', 'Drop in', 'Wall walk'], [1, 'Drop in', 'Wall flip'], [1, 'Wall flip', 'Wall walk'],
-  [2, 'Wall flip', 'Wall flip'], [2, 'Wall walk', 'Back tuck'], [2, 'Front layout to top', 'Drop in'], [2, 'Wall layout', 'Wall walk', 'Drop in'], [2, 'Wall walk', 'Front tuck'],
-  [3, 'Front tuck to top', 'Back tuck'], [3, 'Wall layout', 'Wall flip', 'Wall walk'], [3, 'Front layout to top', 'Front tuck'], [3, 'Wall flip', 'Front tuck to top', 'Drop in'],
-  [4, 'Wall full', 'Wall walk'], [4, 'Wall walk', 'Gainer layout'], [4, 'Front tuck to top', 'Back tuck', 'Wall flip'], [4, 'Drop in', 'Wall full', 'Front layout to top'], [4, 'Wall walk', 'Cork'],
-  [5, 'Wall full', 'Front tuck to top', 'Gainer layout'], [5, 'Wall layout', 'Wall full', 'Wall flip'], [5, 'Front full to top', 'Drop in'], [5, 'Cork', 'Wall flip', 'Wall full'],
-  [6, 'Wall double full', 'Wall walk'], [6, 'Front full to top', 'Cork', 'Wall full'], [6, 'Wall walk', 'Double back'], [6, 'Wall full', 'Front full to top', 'Back tuck', 'Wall double full'], [6, 'Front tuck to top', 'Double back', 'Wall flip'],
-];
+/** Passes down the floor, easiest first. What lands facing forward goes into a roundoff, and what lands facing back into a handspring. */
+export const PASSES = lines(`
+  Roundoff x Back tuck
+  Roundoff x Handspring
+  Roundoff x Back layout
+  Front tuck x Roundoff
+  Roundoff x Handspring x Back tuck
+  Roundoff x Handspring x Back layout
+  Webster x Roundoff
+  Roundoff x Full
+  Roundoff x Handspring x Handspring x Back layout
+  Front tuck x Roundoff x Back tuck
+  Gainer x Cork
+  Webster x B-twist
+  B-twist x Handspring
+  Roundoff x Back tuck x Back tuck
+  Roundoff x Handspring x Full
+  Webster x Roundoff x Back layout
+  Gainer x Roundoff x Back tuck
+  B-twist x Handspring x Back tuck
+  Front layout x Front full
+  Roundoff x Back layout x Full
+  Roundoff x Double back
+  B-twist x Handspring x Handspring x Back layout
+  Webster x Roundoff x Handspring x Full
+  Roundoff x Back 1½ x Front tuck
+  Roundoff x Handspring x Double back
+  Cork x Roundoff x Back layout
+  Front full x Roundoff x Back layout
+  Roundoff x Handspring x Double full
+  Roundoff x Full x Back tuck
+  Gainer x Cork x Roundoff x Full
+  Roundoff x Back 1½ x Roundoff x Full
+  Front layout x Rudi
+  Roundoff x Full x Full
+  Roundoff x Handspring x Handspring x Double back
+  Roundoff x Back 1½ x Front full
+  Gainer x Double cork
+  Cork x Cork x Roundoff x Double back
+  Front full x Roundoff x Handspring x Double full
+  Roundoff x Handspring x Back tuck x Double back
+  Roundoff x Back 1½ x Roundoff x Double back
+  Roundoff x Back 1½ x Front double full
+  Roundoff x Handspring x Triple full
+  Roundoff x Full x Double back
+  Cork x Double cork
+  Front layout x Front full x Roundoff x Double back
+  Roundoff x Handspring x Full x Double full
+  Roundoff x Double back x Handspring x Back layout
+  Front layout x Front double full
+  Roundoff x Handspring x Back 1½ x Roundoff x Double full
+  Roundoff x Double back x Double back
+  Roundoff x Double full x Double full
+  Front full x Roundoff x Handspring x Triple full
+  Roundoff x Back 1½ x Front full x Roundoff x Double back
+  Cork x Double cork x Triple cork
+  Roundoff x Handspring x Double back x Triple full
+  Roundoff x Double back x Handspring x Double full x Double back
+`);
+
+/** On flat ground, easiest first. A kick to end on is a tornado kick, and one to go on from a 540. */
+export const TRICKING = lines(`
+  540 kick x Back tuck
+  Gainer x Back tuck
+  540 kick x Tornado kick
+  Webster x Tornado kick
+  540 kick x Gainer
+  Gainer x Gainer
+  540 kick x B-twist
+  Gainer x Cork
+  B-twist x Tornado kick
+  540 kick x Cork
+  Cork x Back tuck
+  540 kick x 540 kick x Back tuck
+  Webster x B-twist
+  B-twist x Cork
+  Cork x Cork
+  Raiz x Cork
+  540 kick x Full
+  B-twist x B-twist
+  Cork x Full
+  540 kick x Cork x Back tuck
+  Aerial x B-twist
+  Full x Cork
+  Gainer x Cork x Tornado kick
+  B-twist x Cork x Back tuck
+  Cork x Cork x Cork
+  Butterfly kick x Cork
+  Cork x 540 kick x Full
+  540 kick x B-twist x Cork
+  Full x Full
+  Gainer x Cork x Full
+  Cork x Double cork
+  Raiz x Cork x Full
+  B-twist x Cork x Full
+  540 kick x Cork x Double cork
+  Cork x Double full
+  Double cork x Cork
+  Full x Cork x Double cork
+  540 kick x B-twist x Double cork
+  Cork x Snatch cannon
+  Double full x Cork
+  Cork x Cork x Double cork x Back tuck
+  B-twist x Double B-twist
+  Gainer x Double cork x Full
+  Double cork x Double cork
+  540 kick x Cork x B-twist x Double full
+  Cork x Triple cork
+  Raiz x Double cork x Double full
+  Full x Double full x Double cork
+  Double cork x Double full
+  540 kick x Double cork x Cork x Double full
+  Cork x Cork x Cork x Triple cork
+  Double cork x Double full x Triple cork
+`);
+const TWO_THUMBS = /Raiz|Aerial|Butterfly|Side flip/;
+
+/** Dives, easiest first. All of them work from any height. */
+export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webster', 'Full twist classic', 'Cork', 'B-twist', 'Double front', 'Gainer double back', 'Barani', 'Gainer half', 'Double Webster', 'Rudi', 'Snatch cannon', 'Triple front', 'Gainer triple back'];
+
+/** By the wall, easiest first. A trick off the wall starts on the back, and so does the run up it. */
+export const WALLS = lines(`
+  Wall walk x Drop in
+  Wall walk x Drop in x Wall walk
+  Drop in x Wall flip
+  Wall flip x Wall walk
+  Wall flip x Wall flip
+  Wall walk x Back tuck
+  Front layout to top x Drop in
+  Wall layout x Wall walk x Drop in
+  Wall walk x Front tuck
+  Front tuck to top x Back tuck
+  Wall layout x Wall flip x Wall walk
+  Front layout to top x Front tuck
+  Wall flip x Front tuck to top x Drop in
+  Wall full x Wall walk
+  Wall walk x Gainer layout
+  Front tuck to top x Back tuck x Wall flip
+  Drop in x Wall full x Front layout to top
+  Wall walk x Cork
+  Wall full x Front tuck to top x Gainer layout
+  Wall layout x Wall full x Wall flip
+  Front full to top x Drop in
+  Cork x Wall flip x Wall full
+  Wall double full x Wall walk
+  Front full to top x Cork x Wall full
+  Wall walk x Double back
+  Wall full x Front full to top x Back tuck x Wall double full
+  Front tuck to top x Double back x Wall flip
+`);
 const WALL_TRICKS = ['Drop in', 'Wall flip', 'Wall layout', 'Front layout to top', 'Front tuck to top', 'Wall full', 'Wall double full', 'Wall double back', 'Front full to top'];
+
+/**
+ * One from a list that starts easy, a little further up it for each one landed, and never the same twice running.
+ * `ahead` is how far up someone starts who could do it already. At the top it keeps to the hard half.
+ */
+function climb<T>(list: T[], place: Place, n: number, ahead: number): T {
+  const at = (k: number): number => {
+    const top = Math.min(list.length, Math.max(3, Math.round(4 + ahead + k * 0.8))), from = Math.max(0, Math.min(top - 6, Math.round(list.length * 0.55)));
+    return k < 2 && !ahead ? k : from + Math.floor(random(`${place}#${k}`)() * (top - from));
+  };
+  const now = at(n);
+  return list[n && now === at(n - 1) ? (now ? now - 1 : 1) : now];
+}
 
 /** How many tricks a combo has, by how many have been landed. */
 const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, [3, 3, 4, 4, 5]], [25, [3, 3, 3, 4]], [8, [2, 3, 3, 4]], [0, [2, 2, 3]]];
 
 export function makeAsk(place: Place, n: number, you: Level): Ask {
   const r = random(`${place}#${n}`), pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
-  if (place === 'cliff') {
-    const done = DIVES.filter((d) => you.dives[d]).length;
-    return { n, tricks: [DIVES[n < 2 && !done ? n : Math.floor(r() * Math.min(DIVES.length, 3 + done))]] };
-  }
-  if (place === 'floor') {
-    const some = PASSES.filter(([from]) => you.passBest >= from);
-    return { n, tricks: (n < 2 && you.passBest < 150 ? PASSES[n] : pick(some)).slice(1) as string[] };
-  }
-  if (place === 'wall') {
-    const done = WALL_TRICKS.filter((t) => you.tricks[t]).length;
-    return { n, tricks: (n < 2 && !done ? WALLS[n] : pick(WALLS.filter(([from]) => done >= from))).slice(1) as string[] };
-  }
+  if (place === 'cliff') return { n, tricks: [climb(DIVES, place, n, DIVES.filter((d) => you.dives[d]).length)] };
+  if (place === 'floor') return { n, tricks: climb(PASSES, place, n, Math.min(12, Math.floor(you.passBest / 75))) };
+  if (place === 'spot') return { n, tricks: climb(you.twoHands ? TRICKING : TRICKING.filter((c) => !c.some((t) => TWO_THUMBS.test(t))), place, n, Math.min(12, Math.floor((you.spotBest ?? 0) / 75))) };
+  if (place === 'wall') return { n, tricks: climb(WALLS, place, n, 2 * WALL_TRICKS.filter((t) => you.tricks[t]).length) };
   // Tricks within reach, joined up so each starts where the last one landed. Now and then one is new to them.
   // The more combos they have landed, the longer these get, and the more they lean on the big tricks.
   const { lines = 0 } = you, deep = Math.min(1, lines / 150);
@@ -94,8 +231,8 @@ export function progress(ask: string[], combo: string[]): number {
   return 0;
 }
 
-/** Two tricks 1, three 2, four 4, five 6. The harder dives 2. A perfect fold adds one to a dive. */
-export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 4 ? 2 : 1);
+/** Two tricks 1, three 2, four 4, five 6. The harder dives 2, the hardest 3. A perfect fold adds one to a dive. */
+export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 11 ? 3 : DIVES.indexOf(tricks[0]) > 4 ? 2 : 1);
 
 export const MIXED = 5;
 export interface Won { points: number; asked: boolean }

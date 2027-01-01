@@ -10,6 +10,7 @@ import { matArt, padArt } from './mats';
 import { BED, hourAt, mixColor, paletteAt, RIBBON, TRAIL, WALL, type Palette } from './palette';
 import { Plate } from './plates';
 import { SCENE, texture } from './scenery';
+import { Spot } from '../sim/spot';
 import { Track } from './track';
 import { WallFace } from './wall';
 import { WALL_H, WALL_X } from '../sim/wall';
@@ -188,7 +189,7 @@ export class Scene {
     const half = { x: w / this.scale / 2, y: h / this.scale / 2 };
     this.cliff.set(this.open, half.x + Math.abs(this.camX));
     if (this.open) this.cliff.draw(c, hourAt(this.camY), this.time, pal);
-    if (sim.hard) this.track.draw(c, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y);
+    if (sim.hard) this.track.draw(c, sim instanceof Spot, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y);
     else this.lawn();
     if (this.open) this.cliff.sea(c, this.camX, half.x, this.camY - half.y, this.time, pal);
     if (!sim.hard) this.weather.drops(c, this.camX, half.x * 2, GROUND + 0.1, 0.9);
@@ -252,7 +253,7 @@ export class Scene {
     if (sim.diving) {
       this.cliff.cue(c, { x: sim.x, y: now.y }, opts.title ? 0 : sim.closeCount, this.time);
     }
-    if (sim.hard) this.track.over(c, hourAt(this.camY), this.camX - half.x - 0.1, this.camX + half.x + 0.1, dt);
+    if (sim.hard && !(sim instanceof Spot)) this.track.over(c, hourAt(this.camY), this.camX - half.x - 0.1, this.camX + half.x + 0.1, dt);
     if (this.open) this.cliff.spray(c, dt, pal);
     this.drawCap(dt, !!sim.ragdoll, sim.diving ? -CLIFF : 0.05);
     if (sim.phase === 'pit') { /* no lights to meet in there */ } else if (sim.hard) {

@@ -1,4 +1,5 @@
 import { Floor, floorTuning } from '../src/sim/floor';
+import { Spot, spotTuning } from '../src/sim/spot';
 import { STEP, type Controls, type GameEvent } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
 
@@ -6,8 +7,8 @@ import { DEFAULTS } from '../src/sim/tuning';
 export type Move = '' | { x: number; y?: number; hold?: number; twist?: number; second?: boolean };
 
 /** Plays the moves as a thumb would, then takes it away. */
-export function pass(moves: Move[], each?: (s: Floor, c: Controls) => void) {
-  const s = new Floor(floorTuning(DEFAULTS)), events: GameEvent[] = [];
+export function pass(moves: Move[], each?: (s: Floor, c: Controls) => void, s = new Floor(floorTuning(DEFAULTS))) {
+  const events: GameEvent[] = [];
   let n = 0, since = 0, wait = false, over = 0;
   for (let i = 0; i < 240 * 30 && over < 120; i++) {
     const { phase, airTime } = s, m = moves[n], prev = n ? moves[n - 1] : '';
@@ -38,8 +39,10 @@ export function pass(moves: Move[], each?: (s: Floor, c: Controls) => void) {
     s.step(c);
     events.push(...s.events.splice(0));
   }
-  const names = events.flatMap((e) => (e.type === 'link' ? [e.name] : e.type === 'land' ? [e.grade === 'flop' ? 'crash' : e.trick] : []));
+  const names = events.flatMap((e) => (e.type === 'link' ? [e.name] : e.type === 'pit' ? [e.trick] : e.type === 'land' ? [e.grade === 'flop' ? 'crash' : e.trick] : []));
   return { s, events, names, stuck: events.find((e) => e.type === 'stick') };
 }
+/** The same on flat ground. */
+export const trick = (moves: Move[], each?: (s: Floor, c: Controls) => void) => pass(moves, each, new Spot(spotTuning(DEFAULTS)));
 /** A clear swipe, px. */
 export const R = 80;

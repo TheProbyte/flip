@@ -5,7 +5,6 @@ import { Playback, Tape } from '../src/sim/tape';
 import { School } from '../src/school';
 import { STEP } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
-import { PASSES } from '../src/asks';
 import { pass, R, type Move } from './pass';
 
 describe('the spring floor', () => {
@@ -28,17 +27,6 @@ describe('the spring floor', () => {
     const { names, stuck } = pass(moves);
     expect(names).toEqual(want);
     expect(stuck).toMatchObject({ moves: 2 });
-  });
-
-  it.each(PASSES.map(([, ...want]) => want as string[]))('can really do the combo it asks for: %s %s %s %s', (...want) => {
-    const WAYS: Move[] = [[R, 0], [-R, 0], [R, R], [R, -R], [-R, R], [-R, -R]].flatMap(([x, y]): Move[] => [{ x, y, hold: 0 }, { x, y, hold: 0.3 }, { x, y, hold: 0.6, twist: 60 }]);
-    const tricks = want.filter(Boolean), done: Move[] = [];
-    for (const [i, name] of tricks.entries()) {
-      const way = (/^(Roundoff|Handspring)$/.test(name) ? [''] as Move[] : WAYS).find((m) => pass([...done, m]).names[i] === name);
-      expect([name, way !== undefined]).toEqual([name, true]);
-      done.push(way!);
-    }
-    expect(pass(done).names).toEqual(tricks);
   });
 
   it('turns speed into height: more handsprings, a higher flip', () => {

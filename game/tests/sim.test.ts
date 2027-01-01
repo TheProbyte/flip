@@ -1037,8 +1037,8 @@ describe('looks', () => {
     let first = 0;
     for (let n = 0; n < 2000 && nextGift(s, 'bed'); n++) { if (earn(s, 1, 'bed').length && !first) first = n + 1; }
     expect(first).toBe(1);
-    expect(GIFTS.filter((g) => !owns({ id: '', name: '', gift: g.key }, s)).every((g) => g.place)).toBe(true); // the rest is for the other two
-    for (const place of ['floor', 'cliff'] as const) {
+    expect(GIFTS.filter((g) => !owns({ id: '', name: '', gift: g.key }, s)).every((g) => g.place)).toBe(true); // the rest is for the others
+    for (const place of ['floor', 'spot', 'cliff'] as const) {
       for (let n = 0; n < 2000 && nextGift(s, place); n++) earn(s, 1, place);
       expect(nextGift(s, place)).toBeUndefined();
     }
@@ -1076,20 +1076,29 @@ describe('looks', () => {
     expect(nextGift(s, 'cliff')).toBe(next);
     expect(nextGift(s, 'bed')).not.toBe(next);
   });
-  it('swaps a saved pass that could not be done', () => {
+  it('picks the saved combos again now that they get harder, once', () => {
     const now = upgrade({ ...fresh(), version: 15, passBest: 500, asks: { floor: { n: 6, tricks: ['B-twist', 'Roundoff'] } } } as never);
-    expect(PASSES.map((p) => p.slice(1))).toContainEqual(now.asks.floor!.tricks);
+    expect(PASSES).toContainEqual(now.asks.floor!.tricks);
     const fine = { n: 6, tricks: ['Roundoff', 'Full'] };
-    expect(upgrade({ ...fresh(), version: 15, asks: { floor: fine } } as never).asks.floor).toEqual(fine);
+    expect(PASSES.findIndex((p) => p.join() === upgrade({ ...fresh(), version: 18, passBest: 2000, asks: { floor: { n: 40, tricks: fine.tricks } } } as never).asks.floor!.tricks.join())).toBeGreaterThan(20);
+    expect(upgrade({ ...fresh(), asks: { floor: fine } } as never).asks.floor).toEqual(fine);
+  });
+  it('brings back a combo card that was put away for good, as a button', () => {
+    expect(upgrade({ ...fresh(), version: 18, showLine: false } as never)).toMatchObject({ showLine: true, lineAway: true });
+    expect(upgrade({ ...fresh(), version: 18 } as never)).toMatchObject({ showLine: true, lineAway: false });
+    expect(upgrade({ ...fresh(), showLine: false } as never)).toMatchObject({ showLine: false, lineAway: false });
+  });
+  it('moves what was picked to the place it comes from now', () => {
+    expect(upgrade({ ...fresh(), version: 18, want: { bed: 'scene:autumn', wall: '', floor: '', cliff: '' } } as never).want).toMatchObject({ bed: '', spot: 'scene:autumn' });
   });
   it('keeps some things for the track and some for dives', () => {
     const s = blank({ gifts: [] }), at = (key: string) => GIFTS.find((g) => g.key === key)!;
-    for (const place of ['floor', 'cliff'] as const) {
+    for (const place of ['floor', 'spot', 'cliff'] as const) {
       expect(GIFTS.filter((g) => g.place === place).length).toBeGreaterThan(20);
       expect(nextGift(s, place)!.place).toBe(place);
     }
     for (let n = 0; n < 40; n++) for (const g of earn(s, 1, 'bed')) expect(g.place).toBeUndefined();
-    expect(s.toward.floor + s.toward.cliff).toBe(0);
+    expect(s.toward.floor + s.toward.spot + s.toward.cliff).toBe(0);
     s.gifts = [];
     goFor(s, at('scene:reef'), 'bed'); // picked while on the trampoline: still one for dives
     goFor(s, at('scene:moon'), 'floor'); // from anywhere, so from there as well
@@ -1166,7 +1175,7 @@ describe('looks', () => {
     expect(reward({ n: 0, tricks: ['Classic'] }, ['Classic'])!.points).toBeLessThan(reward({ n: 0, tricks: [DIVES[7]] }, [DIVES[7]])!.points);
     expect(reward({ n: 0, tricks: ['A', 'B', 'C', 'D'] }, ['A', 'B', 'C', 'D'])!.points).toBeGreaterThan(reward({ n: 0, tricks: ['A', 'B', 'C'] }, ['A', 'B', 'C'])!.points);
     for (let n = 0; n < 50; n++) {
-      expect(PASSES.map((p) => p.slice(1))).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);
+      expect(PASSES).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);
       expect(DIVES).toContain(makeAsk('cliff', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 0 }).tricks[0]);
     }
   });
@@ -1266,7 +1275,7 @@ describe('cliff', () => {
   });
 
   it.each(DIVES)('can really do the dive it asks for: %s', (want) => {
-    const slant = want === 'Webster' ? -62 : /^(Cork|B-twist)$/.test(want) ? 62 : 0, ways = [[], [[0, 0.7, 't']], [[0, 1.4, 't']], [[0.9, 1.4, 'x']]] as Parameters<typeof dive>[0]['holds'][];
+    const slant = /Webster/.test(want) ? -62 : /^(Cork|B-twist|Snatch cannon)$/.test(want) ? 62 : 0, ways = [[], [[0, 0.7, 't']], [[0, 1.4, 't']], [[0.9, 1.4, 'x']], [[0, 1.1, 't']], [[0, 1.9, 't']], [[0, 2.4, 't']], [[0.5, 0.9, 'x']], [[0.5, 1.4, 'x']], [[0.4, 2, 'x']], [[0.3, 0.6, 'x']]] as Parameters<typeof dive>[0]['holds'][];
     for (const h of [2, 5, 11]) { // from any height, as the card doesn't say which
       const names = (slant ? [70, -70] : [0, 70, -70]).flatMap((swipe) => ways.map((holds) => dive({ h, swipe, slant, holds }).dive.name));
       expect([h, names.includes(want)]).toEqual([h, true]);
@@ -1278,9 +1287,18 @@ describe('cliff', () => {
       const { dive: d, log } = dive({ h, swipe }), at = log.map((l) => Number(l.split(':')[1])), n = Math.floor(at.length * 0.7);
       expect([h, swipe, d.entry]).toEqual([h, swipe, 'perfect']);
       expect(d.name).toMatch(/layout/i);
-      // Never slower than about 70 degrees a second, and never back the other way.
-      for (let i = 2; i < n; i++) expect((at[i] - at[i - 1]) * Math.sign(swipe)).toBeGreaterThan(6);
+      // Once round in the time there is, so it floats from high up, but never stops or goes back the other way.
+      for (let i = 2; i < n; i++) expect((at[i] - at[i - 1]) * Math.sign(swipe)).toBeGreaterThan(4.5);
     }
+  });
+
+  it('makes one of whatever is thrown, from any height, and more only for a huge swipe', () => {
+    for (const h of [2.5, 4, 7, 11, 16, 24]) {
+      for (const [swipe, slant, name] of [[-70, 62, 'Cork'], [70, 62, 'B-twist'], [-70, -62, 'Gainer layout'], [-70, 0, 'Gainer layout'], [70, 0, 'Front layout']] as const) {
+        for (const much of [1, 1.35]) expect([h, much, dive({ h, swipe: swipe * much, slant: slant * much }).dive.name]).toEqual([h, much, name]);
+      }
+    }
+    expect(dive({ h: 8, swipe: -150, slant: 130 }).dive.name).toMatch(/double|triple|Snatch cannon/);
   });
 
   it('leaves the ordinary bounce as it was afterwards', () => {

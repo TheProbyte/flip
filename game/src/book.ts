@@ -133,6 +133,20 @@ export class Book extends Panel {
       [{ icon: 'down' }, 'On top, touch and let go', 'Drop back in. Swipe left or right instead to flip in, and slant it for a cork or a gainer'],
       [{ icon: 'swipe', way: [0, 1] }, 'Quick flick down in the air', 'Land on your feet instead'],
     ];
+    const SPOT: typeof MOVES = [
+      [{ icon: 'up' }, 'Hold to run, let go at the lights', 'A tornado kick. Slide left or right in the air for a 720 or a 900'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe before you let go', 'The same swipes as everywhere else. Slanted ones go off one leg, straight ones off two'],
+      [{ icon: 'down' }, 'Hold again before you land', 'You come down on the leg that trick lands on and go straight into the next one'],
+      [{ icon: 'low' }, 'Thumb off as you land', 'Both feet down, and you stick it'],
+    ];
+    const LINKS: [string, string][] = [
+      ['Swingthrough', 'Land on one leg, swing the other past without touching, and take off from the leg you landed on. Cork into cork'],
+      ['Reversal', 'The same, but the free foot taps the ground on its way. Happens when the landing was sketchy'],
+      ['Vanish', 'Land on one leg, step onto the other and take off from that. B-twist into webster'],
+      ['Pop', 'Land one foot then the other, and jump off both. Cork into full'],
+      ['Reverse pop', 'Land on both, leave from one. Backflip into cork'],
+      ['Punch', 'Two feet to two feet, straight back up'],
+    ];
     const OTHER: typeof MOVES = [
       [{ icon: 'both' }, 'Both down when you swipe', 'Side flips: aerial, raiz, butterfly kick'],
       [{ icon: 'other' }, 'Tap it in the air', 'Kick'],
@@ -141,14 +155,18 @@ export class Book extends Panel {
     return el('details', { className: 'how' }, el('summary', { textContent: 'How to play' }),
       el('h4', { textContent: 'One thumb, anywhere on the screen' }), list(MOVES),
       el('h4', { textContent: 'By the wall' }), list(WALL),
+      el('h4', { textContent: 'On the tricking spot' }), list(SPOT),
+      el('h4', { textContent: 'Getting from one trick to the next' }), el('p', { textContent: 'These happen by themselves. Which one you get depends on the two tricks.' }),
+      el('ul', {}, ...LINKS.map(([what, does]) => el('li', {}, el('div', {}, el('b', { textContent: what }), el('span', { textContent: does }))))),
       el('h4', { textContent: 'Your other thumb' }),
       el('p', { textContent: "Optional. Use the opposite side of the screen from the thumb you swipe with, so it doesn't matter which hand is which." }), list(OTHER));
   }
 
   private line(): Node {
     const { save } = this, place = placeOf(save), ask = (save.asks[place] ??= makeAsk(place, 0, save));
-    const card = el('div', { className: 'card' }, el('h3', { textContent: { cliff: 'Dive to do', floor: 'Combo for the track', wall: 'Combo for the wall', bed: 'Combo to land' }[place] }), lineText(ask, 0));
+    const card = el('div', { className: 'card' }, el('h3', { textContent: { cliff: 'Dive to do', floor: 'Combo for the track', spot: 'Combo for the grass', wall: 'Combo for the wall', bed: 'Combo to land' }[place] }), lineText(ask, 0));
     card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
+    if (place === 'spot' && ask.tricks.some((t) => /kick$/.test(t) && !/^Butterfly/.test(t))) card.append(el('p', { textContent: 'For a kick, hold and let go without a swipe. It is a 540 when your thumb is down again before you land, and a tornado kick when it isn\'t.' }));
     const from: Page[] = place === 'wall' ? [...CLIMBS, ...ENTRIES] : ENTRIES;
     const known = [...new Set(ask.tricks)].map((name) => from.find((e) => e.name === name)).filter((e) => !!e);
     if (known.length) card.append(el('div', { className: 'hows' }, el('span', { textContent: 'See how:' }), ...known.map((e) => el('button', { textContent: e.name, onclick: () => this.showTrick(e.name, isClimb(e)) }))));
@@ -171,7 +189,7 @@ export class Book extends Panel {
         el('div', {}, el('small', { textContent: place === 'cliff' ? 'Dives' : `${PLACE_NAMES[place]} combos` }), el('strong', { textContent: g?.name ?? 'All unlocked' }), ...(g ? [price(save, g)] : [])),
         ...(g ? [el('span', { className: 'pick', textContent: 'Change' })] : [])));
     }
-    card.append(el('p', { textContent: `Some things only come from the wall, the track or the dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
+    card.append(el('p', { textContent: `Some things only come from the wall, the track, the tricking spot or the dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
     return card;
   }
 

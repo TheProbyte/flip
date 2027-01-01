@@ -1,11 +1,11 @@
-import { DIVES, makeAsk, PASSES, type Ask, type Place } from './asks';
+import { makeAsk, PLACES, type Ask, type Place } from './asks';
 import { earn, freshFit, GIFTS, goFor, SETS, type Fit } from './looks';
 import { count } from './sim/tricks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 18;
+const VERSION = 19;
 
 export interface Save {
   version: number;
@@ -19,7 +19,8 @@ export interface Save {
   toldPractice: boolean; // has been told tricks can be practised
   asks: Partial<Record<Place, Ask>>; // the combo to land next in each place
   lines: number; // combos landed so far
-  showLine: boolean;
+  showLine: boolean; // combos on the screen at all
+  lineAway: boolean; // and the card put away for now, with a button to bring it back
   gifts: string[]; // what they unlocked
   toward: Record<Place, number>; // points paid into the next one at each place
   want: Record<Place, string>; // the one picked to be next, if any
@@ -54,6 +55,11 @@ export interface Save {
   floorLessons: number;
   pass: string[]; // the moves of the best pass
   passBest: number; // and its points
+  spot: boolean; // tricking on flat ground instead
+  spotSeen: boolean;
+  spotLessons: number;
+  spotRun: string[]; // the tricks of the best combo there
+  spotBest: number; // and its points
   dives: Record<string, number>; // best score for each
   autoCheck: boolean;
   lastCheck: number;
@@ -63,8 +69,8 @@ export interface Save {
 
 export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
-  asks: {}, lines: 0, showLine: true, gifts: [], toward: { bed: 0, wall: 0, floor: 0, cliff: 0 }, want: { bed: '', wall: '', floor: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', wall: 'match', trail: 'ribbon', scene: 'lake', looks: [],
-  sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, atWall: false, wallSeen: false, wallLessons: 0, pass: [], passBest: 0, dives: {},
+  asks: {}, lines: 0, showLine: true, lineAway: false, gifts: [], toward: { bed: 0, wall: 0, floor: 0, spot: 0, cliff: 0 }, want: { bed: '', wall: '', floor: '', spot: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', wall: 'match', trail: 'ribbon', scene: 'lake', looks: [],
+  sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, atWall: false, wallSeen: false, wallLessons: 0, pass: [], passBest: 0, spot: false, spotSeen: false, spotLessons: 0, spotRun: [], spotBest: 0, dives: {},
   weather: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
@@ -166,8 +172,6 @@ export function upgrade(old: Save): Save {
   if (old.version === 12 || old.version === 13) { // tricks could pay over and over, and that count makes the combos harder
     old.lines = Math.min(old.lines, Object.values(old.asks).reduce((a, q) => a + q.n, 0));
   }
-  if (old.version < 16 && old.asks?.floor && !PASSES.some((p) => p.slice(1).join() === old.asks.floor!.tricks.join())) old.asks.floor = makeAsk('floor', old.asks.floor.n, old); // it couldn't be done
-  if (old.version < 16 && old.asks?.cliff && !DIVES.includes(old.asks.cliff.tricks[0])) old.asks.cliff = makeAsk('cliff', old.asks.cliff.n, old);
   if (old.version < 18) { // by the wall the back is home now, and the swipes mean other things
     old.wallLessons = 0;
     if (old.asks) delete old.asks.wall;
@@ -176,6 +180,14 @@ export function upgrade(old: Save): Save {
       old.tricks[now] = (old.tricks[now] ?? 0) + n;
       delete old.tricks[t];
     }
+  }
+  if (old.version < 19 && !old.showLine) [old.showLine, old.lineAway] = [true, true]; // putting the card away twice used to turn it off for good
+  for (const p of PLACES) { // some of it only comes from the tricking spot now
+    const g = old.want[p] && GIFTS.find((q) => q.key === old.want[p]);
+    if (g && g.place && g.place !== p) { old.want[p] = ''; old.want[g.place] ||= g.key; }
+  }
+  if (old.version < 19 && old.asks) { // these get harder as they are landed now, so the next one is picked again
+    for (const p of ['floor', 'wall', 'cliff'] as const) if (old.asks[p]) old.asks[p] = makeAsk(p, old.asks[p]!.n, old);
   }
   return { ...old, version: VERSION };
 }

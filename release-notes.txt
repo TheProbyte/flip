@@ -1,5 +1,6 @@
-Every map has its own sounds now. Gulls at the beach, ravens in the canyon, whales in the reef, bubbling mud at the volcano, and next to nothing on the moon. No more birds where there are none
-Big jumps are easier to keep small. A normal swipe is one flip from any height, so small then big works. Hold the tuck for more, or swipe really long
-Twists are easier to stop on time. Front flips settle on the half, like a Frydolph, and back flips on the full. You feel a tick for each half
-The wall slides in and out while you keep bouncing, and the same to and from the cliff
-Lighter on your phone. About a fifth less drawing each frame, less memory for sound, and it rests sooner when you stop
+New place: a tricking spot, flat on the grass. Hold to run, swipe, let go at the lights. She lands on the leg that trick really lands on and goes again from there
+Real transitions, named as you do them: swingthrough, reversal, vanish, pop, reverse pop and punch. 540s and tornado kicks too
+Combos get harder as you go now, at the tumble track, the wall, the tricking spot and the cliff. The same one never comes twice in a row
+A cork off the cliff is a cork from any height. It used to go round twice
+Put the combo card away with its X and a small Combo button brings it back
+New things to unlock with tricking combos, and three new outfits

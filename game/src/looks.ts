@@ -199,6 +199,9 @@ export const SETS: Outfit[] = [
   set('Viking', { hat: 'viking', hatColor: '#c8963c', top: 'vest', front: '#8a5a38', back: '#6a4228', legs: 'kilt', legsColor: '#7a4a2c', feet: 'boots', feetColor: '#4a3020', hands: 'warmers', trim: '#c8a06a' }, 4),
   set('Skater', { hat: 'back', hatColor: '#ff8a4c', top: 'tee', front: '#262a3a', back: '#262a3a', print: 'flames', legs: 'cargo', legsColor: '#8a7a5a', feet: 'skates', feetColor: '#ffffff', hands: 'bands', trim: '#ff8a4c' }, 4),
   set('Butterfly', { hat: 'feelers', hatColor: '#ffb14a', top: 'crop', front: '#7a4ad0', back: '#7a4ad0', legs: 'tights', legsColor: '#3a2a6a', feet: 'wraps', feetColor: '#ffb14a', hands: 'warmers', extra: 'butterfly', extraColor: '#8a5af0', trim: '#ffb14a' }, 4),
+  set('Cypher', { front: '#15161c', back: '#15161c', legsColor: '#b6f23c', trim: '#b6f23c', hatColor: '#15161c', feetColor: '#f4f4ee', top: 'vest', legs: 'baggy', hat: 'beanie', feet: 'high', hands: 'bands' }, 4),
+  set('Night owl', { front: '#3a2f7a', back: '#241c52', legsColor: '#1c1838', trim: '#ffd85c', hatColor: '#ffd85c', feetColor: '#ffd85c', top: 'hoodie', legs: 'cargo', hat: 'back', feet: 'high', hands: 'warmers', print: 'stars' }, 4),
+  set('Dragon', { front: '#c8321f', back: '#8f1d17', legsColor: '#1f1a1c', trim: '#ffc23a', hatColor: '#ffc23a', feetColor: '#fff3d6', top: 'vest', legs: 'loose', hat: 'band', feet: 'wraps', hands: 'wraps', print: 'flames' }, 4),
 ];
 
 /** Everything a costume is made of comes with it. */
@@ -346,7 +349,7 @@ export function newLooks(s: Save): string[] {
 export interface Gift { place?: Exclude<Place, 'bed'>; key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
 const WHAT: Record<string, string> = { set: 'Outfit', scene: 'Place', bed: 'Trampoline', track: 'Tumble track', wall: 'Wall', trail: 'Trail', print: 'Pattern' };
 const LISTS: Record<string, Gift[]> = {};
-/** Some things only come from combos on the track, and some only from dives. Everything else comes from anywhere. */
+/** Some things only come from combos on the track, some only from tricking, and some only from dives. Everything else comes from anywhere. */
 const ONLY = {
   floor: `track:* scene:city scene:canyon scene:wave bed:checker bed:target bed:neon trail:fire trail:bolts trail:confetti
     set:cheer set:skater set:cowboy set:tiger set:boxer set:rockstar hat:cone hat:cowboy top:varsity feet:skates feet:western hands:pompoms hands:boxing print:bolts print:tiger face:stripes`,
@@ -354,8 +357,10 @@ const ONLY = {
     set:heatwave set:shark set:turtle set:beachday set:luau set:pirate hat:shark hat:duck hat:straw hat:pineapple hat:melon hat:sombrero legs:grass extra:shell face:goggles face:patch
     bed:melon trail:petals print:bananas print:cherries`,
   wall: 'wall:*',
+  spot: `scene:autumn scene:lavender trail:neon trail:rainbow trail:leaves set:cypher set:nightowl set:disco set:fox set:bat set:blacktie set:dragon set:viking hat:propeller hat:tophat hat:beret
+    hat:mushroom legs:flares print:camo print:tiedye print:plaid print:galaxy print:smileys extra:backpack extra:scarf extra:foxtail extra:bat hat:grad`,
 };
-const placeFor = (key: string): Gift['place'] => (['floor', 'cliff', 'wall'] as const).find((p) => ONLY[p].split(/\s+/).some((k) => k === key || k === `${key.split(':')[0]}:*`));
+const placeFor = (key: string): Gift['place'] => (['floor', 'spot', 'cliff', 'wall'] as const).find((p) => ONLY[p].split(/\s+/).some((k) => k === key || k === `${key.split(':')[0]}:*`));
 {
   const add = (l: Look, what: string, change: Partial<Fit>, world: Partial<World> = {}) => {
     if (l.gift) (LISTS[l.gift.split(':')[0]] ??= []).push({ place: placeFor(l.gift.replace(/ /g, '')), key: l.gift, name: l.name, what, cost: l.cost!, change, world });

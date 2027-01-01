@@ -43,12 +43,16 @@ body.floor #height b::after { content: none; }
 }
 #hud button { flex: none; }
 #hud button + button { margin-left: 11px; }
-@media (max-width: 400px) {
-  #hud button + button { margin-left: 8px; }
+@media (max-width: 470px) {
+  #hud { inset-inline: 14px; }
+  #hud button, #hud button + button { width: 43px; height: 43px; margin: -2px 0 0 5px; }
+  #hud svg { width: 25px; }
+  #height b { font-size: 31px; }
 }
-@media (max-width: 370px) {
-  #hud button, #hud button + button { width: 40px; height: 40px; margin-left: 7px; }
-  #hud b { font-size: 32px; }
+@media (max-width: 385px) {
+  #hud button, #hud button + button { width: 38px; height: 38px; margin-left: 4px; }
+  #hud svg { width: 22px; }
+  #height b { font-size: 26px; }
 }
 #hud button:active { transform: scale(0.9); }
 #hud svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
@@ -134,9 +138,18 @@ body.floor #height b::after { content: none; }
 #rewatch:active { transform: scale(0.94); }
 body:has(#gift:not([hidden])) #rewatch { translate: 0 64px; }
 #rewatch.new { opacity: 1; animation: pop 0.3s ease-out; transition-duration: 0.15s; }
+/* Brings the combo card back, where the replay button's column goes on. */
+#show-line {
+  position: fixed; left: 14px; top: calc(34% + 92px); display: grid; justify-items: center; gap: 1px; min-width: 76px; padding: 9px 14px 11px; border: 0; border-radius: 26px;
+  background: #0b1a3aa6; color: var(--paper); font: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; opacity: 0.7; transition: transform 0.15s;
+}
+#show-line[hidden] { display: none; }
+#show-line svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#show-line:active { transform: scale(0.94); }
+body:has(#gift:not([hidden])) #show-line { translate: 0 64px; }
 #replay { position: fixed; inset: 0; animation: dip 0.25s ease-out; touch-action: none; }
 @keyframes dip { 0% { background: #0b1a3ab0; } 100% { background: transparent; } }
-body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #gift, #pad, #spot, #fan, #hint, #coach) { visibility: hidden; }
+body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #show-line, #gift, #pad, #spot, #fan, #hint, #coach) { visibility: hidden; }
 .deck {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 12px); translate: -50% 0; width: min(calc(100% - 24px), 460px);
   display: grid; gap: 10px; padding: 12px 14px 14px; border-radius: 26px; background: #0b1a3ad9;
@@ -163,6 +176,7 @@ body.watching :is(#hud, #callout, #combo, #timing, #threw, #jump, #rewatch, #gif
   font-size: 18px; font-weight: 700; opacity: 0; transition: opacity 0.2s;
 }
 #threw.show { opacity: 1; transition-duration: 0.05s; }
+#threw.crowded { opacity: 0 !important; }
 /* Where the other thumb goes. Only a mark: that whole side of the screen works. */
 #pad {
   position: fixed; top: 58%; width: 92px; height: 92px; display: grid; place-content: center; justify-items: center; border-radius: 50%; pointer-events: none;
@@ -297,16 +311,16 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #cue.lift i { animation: cue-lift 0.6s ease-out infinite; }
 #cue.lift i::before { animation: cue-ring 0.6s ease-out infinite; }
 #cue.swipe i { background: var(--amber); animation: cue-swipe 1s ease-in-out infinite; }
-#cue.swipe::before { content: ''; position: absolute; left: 104px; top: 27px; width: 112px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fff5dc00, var(--amber)); }
+#cue.swipe::before { content: ''; position: absolute; left: 104px; top: 27px; width: 112px; height: 8px; rotate: var(--way, 0deg); border-radius: 4px; background: linear-gradient(90deg, #fff5dc00, var(--amber)); }
 @keyframes cue-press { 0%, 100% { scale: 1.18; background: #fff5dc22; } 45%, 70% { scale: 0.86; background: var(--amber); } }
 @keyframes cue-lift { from { scale: 0.86; background: var(--amber); } to { scale: 1.3; background: #fff5dc00; } }
 @keyframes cue-ring { from { scale: 0.9; opacity: 1; } to { scale: 1.9; opacity: 0; } }
-@keyframes cue-swipe { 0%, 15% { translate: -56px; } 70%, 100% { translate: 56px; } }
+@keyframes cue-swipe { 0% { transform: rotate(var(--way, 0deg)) translateX(-52px); opacity: 0; } 20% { transform: rotate(var(--way, 0deg)) translateX(-52px); opacity: 1; } 70%, 100% { transform: rotate(var(--way, 0deg)) translateX(52px); opacity: 1; } }
 /* The first bounces show the thumb to copy and nothing else. The other places come in once there are flips to do there. */
-body.first :is(#timing, #threw, #rewatch, #gift, #spot, #fan, #hint) { visibility: hidden; }
+body.first :is(#timing, #threw, #rewatch, #show-line, #gift, #spot, #fan, #hint) { visibility: hidden; }
 #hud button { transition: opacity 0.6s, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
-body.few #hud :is(#open-wall, #open-floor, #open-cliff, #open-book) { visibility: hidden; opacity: 0; transform: translateY(-20px); }
-body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #gift, #spot, #fan) { visibility: hidden; }
+body.few #hud :is(#open-wall, #open-floor, #open-spot, #open-cliff, #open-book) { visibility: hidden; opacity: 0; transform: translateY(-20px); }
+body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #show-line, #gift, #spot, #fan) { visibility: hidden; }
 .names span { white-space: nowrap; }
 .names i { font-style: normal; opacity: 0.55; margin: 0 0.35em; }
 .names .got { color: var(--amber); }
@@ -387,6 +401,7 @@ progress::-webkit-progress-value { background: var(--amber); }
 .panel .tabs.where button { flex: auto; padding: 0 5px; font-size: 15px; white-space: nowrap; }
 .panel .looks button.shut .from { min-height: 0; color: #ffb877; }
 .panel .looks button.shut .from.cliff { color: #7fdcf2; }
+.panel .looks button.shut .from.spot { color: #d6f27a; }
 .panel .looks button.shut .from.wall { color: #a8f0b4; }
 .hows { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 16px; font-weight: 700; }
 .panel .card .hows button { margin: 0; min-height: 44px; padding: 0 16px; background: #ffffff33; color: #fff; font-size: 16px; }

@@ -17,6 +17,8 @@ const HEDGE = 0.34; // m of picture above it
 const COILS = 12;
 const CUBE = 0.3; // m across a block of foam
 const RIM = NEAR + 0.12; // the near wall of the pit
+const TALL = 2.5; // m of picture for the things standing about
+const STANDS = FIELD - 0.14; // where they stand, behind the jumper
 const HEAP = 0.62; // m of picture above the foam's level, for blocks that stick up
 
 function seeded(seed: number) {
@@ -33,6 +35,8 @@ export class Track {
   private tile!: Plate;
   private flag!: Plate;
   private bare!: Plate; // the meadow with no floor on it
+  private worn!: Plate; // and where people have been tricking on it
+  private things: Plate[] = []; // what they brought along
   private foam!: Plate; // the pit, behind and in front of whoever is in it
   private front!: Plate;
   private bits: { x: number; y: number; vx: number; vy: number; a: number; va: number; color: string; age: number }[] = [];
@@ -45,19 +49,24 @@ export class Track {
     this.look = '';
   }
 
-  private prepare(): void {
-    const look = `${TRACK.art}${TRACK.carpet}${TRACK.pad}${SCENE.id}`;
+  private prepare(spot: boolean): void {
+    const look = `${spot}${TRACK.art}${TRACK.carpet}${TRACK.pad}${SCENE.id}`;
     if (look === this.look) return;
     this.look = look;
-    const { m } = this;
-    this.tile = new Plate(Math.round(TILE * m), (DEEP + HEDGE) * m, (c, p) => this.paint(c, p, true), true);
-    this.bare = new Plate(Math.round(TILE * m), (DEEP + HEDGE) * m, (c, p) => this.paint(c, p, false), true);
+    const { m } = this, ground = (what: 'floor' | 'bare' | 'worn') => new Plate(Math.round(TILE * m), (DEEP + HEDGE) * m, (c, p) => this.paint(c, p, what), true);
+    if (spot) {
+      this.worn = ground('worn');
+      this.things = [0, 1].map((n) => new Plate(TILE * 2 * m, TALL * m, (c, p) => this.paintThings(c, p, n)));
+      return;
+    }
+    this.tile = ground('floor');
+    this.bare = ground('bare');
     this.foam = new Plate(PIT * m, (HEAP - RIM) * m, (c) => this.paintFoam(c, false));
     this.front = new Plate(PIT * m, (0.3 - SOIL) * m, (c, p) => this.paintFoam(c, true, p));
     this.flag = new Plate(TILE * 2 * m, 1.7 * m, (c, p) => this.paintFlags(c, p));
   }
 
-  private paint(c: Ctx, p: Palette, floor: boolean): void {
+  private paint(c: Ctx, p: Palette, what: 'floor' | 'bare' | 'worn'): void {
     const sx = c.canvas.width / TILE, r = seeded(31);
     c.setTransform(sx, 0, 0, -this.m, 0, (HEDGE + FIELD) * this.m);
     const dark = mixColor(p.lawn[1], '#04142a', 0.25), green = p.lawn[0], tip = mixColor(p.lawn[0], p.sun[0], 0.35);
@@ -89,7 +98,8 @@ export class Track {
     if (grass) for (const color of [dark, tip]) blades(color, 120, 0.014, () => [r() * TILE, SOIL - 0.1 - r() * 2.4, 0.05 + r() * 0.05]);
     c.globalAlpha = 1;
     if (!grass) texture(c, p, TILE, FIELD, DEEP, r, true);
-    if (!floor) return;
+    if (what === 'worn') this.wear(c, p, r, grass);
+    if (what !== 'floor') return;
     // Its shadow on the grass, then the coils that hold it up.
     c.globalAlpha = 0.6;
     c.fillStyle = mixColor(p.lawn[1], '#04142a', 0.6);
@@ -128,6 +138,99 @@ export class Track {
     padArt(c, TRACK.padArt, TRACK.padInk, 0, TILE, NEAR - THICK / 2 + 0.004, THICK - 0.052, 0.24);
     c.fillStyle = mixColor(TRACK.pad, '#fff6e0', 0.42);
     c.fillRect(0, NEAR - 0.022, TILE, 0.022);
+  }
+
+  /** The ground where everyone lands has been worn pale, with tufts and crumbs along it. */
+  private wear(c: Ctx, p: Palette, r: () => number, grass: boolean): void {
+    const pale = mixColor(mixColor(p.lawn[0], grass ? '#d9b27a' : '#ffffff', grass ? 0.5 : 0.25), p.sun[0], 0.12), TURN = (Math.PI * 2) / TILE;
+    const edge = (x: number, a: number) => 0.035 * Math.sin(x * TURN * 2 + a) + 0.022 * Math.sin(x * TURN * 5 + a * 2) + 0.012 * Math.sin(x * TURN * 11 + a * 3);
+    for (const [grow, alpha] of [[0.08, 0.22], [0.03, 0.3], [-0.03, 0.42]] as const) {
+      c.globalAlpha = alpha;
+      c.fillStyle = pale;
+      c.beginPath();
+      for (let x = 0; x <= TILE + 0.01; x += TILE / 96) c.lineTo(x, 0.16 + grow + edge(x, 0.4));
+      for (let x = TILE; x >= -0.01; x -= TILE / 96) c.lineTo(x, -0.24 - grow + edge(x, 2.1));
+      c.fill();
+    }
+    c.fillStyle = mixColor(pale, '#3a2414', 0.35);
+    for (let i = 0; i < 70; i++) {
+      const x = r() * TILE, y = -0.27 + r() * 0.42, s = 0.005 + r() * 0.009;
+      c.globalAlpha = 0.3 + r() * 0.3;
+      for (const k of [-TILE, 0, TILE]) c.fillRect(x + k, y, s * 2, s);
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** What a session looks like: lights on a line over a bench with the bags, then a speaker, and a phone filming it all. */
+  private paintThings(c: Ctx, p: Palette, n: number): void {
+    const { m } = this, W = TILE * 2;
+    c.setTransform(m, 0, 0, -m, 0, TALL * m);
+    const shade = (color: string, k = 0.2) => mixColor(color, p.haze, k), dark = (color: string) => mixColor(shade(color), '#0b1826', 0.35);
+    const box = (x: number, y: number, w: number, h: number, color: string, round = 0.03) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, y, w, h, round); c.fill(); };
+    const line = (color: string, wide: number, ...at: number[]) => {
+      c.strokeStyle = color;
+      c.lineWidth = wide;
+      c.lineCap = c.lineJoin = 'round';
+      c.beginPath();
+      for (let i = 0; i < at.length; i += 2) c.lineTo(at[i], at[i + 1]);
+      c.stroke();
+    };
+    const under = (x: number, wide: number) => { c.globalAlpha = 0.28; c.fillStyle = '#04142a'; c.beginPath(); c.ellipse(x, 0.02, wide, 0.045, 0, 0, 7); c.fill(); c.globalAlpha = 1; };
+    // The lights run on from one picture to the next, from pole to pole.
+    const wood = '#8a5a3c', top = 2.3, hang = (x: number) => top - 0.06 - 0.5 * (1 - ((x / W) * 2 - 1) ** 2);
+    for (const x of [0, W]) { line(dark(wood), 0.085, x, 0, x, top); line(shade(wood), 0.05, x + 0.012, 0, x + 0.012, top); }
+    line(dark('#3a3048'), 0.014, ...Array.from({ length: 41 }, (_, i) => [(W * i) / 40, hang((W * i) / 40)]).flat());
+    for (let i = 0; i < 15; i++) {
+      const x = ((i + 0.5) / 15) * W, y = hang(x) - 0.07;
+      c.fillStyle = '#ffe2a0';
+      for (const [r, a] of [[0.17, 0.1], [0.1, 0.16], [0.042, 1]] as const) { c.globalAlpha = a; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+      c.globalAlpha = 1;
+      line(dark('#3a3048'), 0.022, x, y + 0.045, x, y + 0.07);
+    }
+    if (n === 0) {
+      under(3.2, 1); // a bench, with a bag and a hoodie left on it
+      for (const x of [2.5, 3.9]) { line(dark(wood), 0.07, x, 0, x + 0.03, 0.46); line(dark(wood), 0.06, x + 0.03, 0.44, x + 0.1, 0.9); }
+      for (const y of [0.62, 0.78]) box(2.34, y, 1.82, 0.11, shade(wood));
+      box(2.3, 0.42, 1.9, 0.085, shade('#a5704b'));
+      box(2.52, 0.5, 0.42, 0.46, dark('#ff5d4d'), 0.12);
+      box(2.55, 0.52, 0.38, 0.44, shade('#ff5d4d'), 0.12);
+      box(2.6, 0.55, 0.28, 0.17, shade('#d8433b'), 0.05);
+      box(3.62, 0.5, 0.055, 0.2, shade('#8fe0f5'), 0.02);
+      box(3.632, 0.7, 0.03, 0.035, shade('#fff3d6'), 0.01);
+      c.fillStyle = shade('#ffd25c');
+      c.beginPath();
+      for (const [x, y] of [[3.14, 0.505], [3.1, 0.62], [3.24, 0.7], [3.45, 0.64], [3.5, 0.5]]) c.lineTo(x, y);
+      c.fill();
+      under(7.2, 0.62); // a board, upside down against nothing in particular
+      line(shade('#2fb4a8'), 0.05, 6.72, 0.2, 6.86, 0.14, 7.5, 0.14, 7.64, 0.2);
+      for (const x of [6.95, 7.4]) { c.fillStyle = shade('#fff3d6'); c.beginPath(); c.arc(x, 0.065, 0.055, 0, 7); c.fill(); }
+      return;
+    }
+    under(2.4, 0.5); // a speaker on a crate
+    box(2.05, 0, 0.7, 0.4, dark('#b98a52'));
+    for (const y of [0.03, 0.155, 0.28]) box(2.05, y, 0.7, 0.095, shade('#c89a60'), 0.015);
+    box(1.96, 0.4, 0.88, 0.42, dark('#2b2440'), 0.08);
+    box(1.985, 0.42, 0.83, 0.39, shade('#3d3460', 0.1), 0.07);
+    for (const x of [2.2, 2.6]) for (const [r, color] of [[0.145, '#171226'], [0.11, '#5a4f86'], [0.045, '#171226']] as const) { c.fillStyle = shade(color, 0.1); c.beginPath(); c.arc(x, 0.6, r, 0, 7); c.fill(); }
+    line(shade('#3d3460', 0.1), 0.035, 2.12, 0.82, 2.18, 0.92, 2.62, 0.92, 2.68, 0.82);
+    under(6.6, 0.34); // a phone on a stand, filming
+    for (const x of [-0.25, 0.02, 0.27]) line(dark('#2b2440'), 0.032, 6.6 + x, 0, 6.6, 0.72);
+    line(dark('#2b2440'), 0.04, 6.6, 0.7, 6.6, 1.02);
+    box(6.42, 1, 0.36, 0.21, '#171226', 0.03);
+    box(6.44, 1.02, 0.32, 0.17, shade('#8fd0e8', 0.1), 0.015);
+    c.fillStyle = '#ff4a3d';
+    c.beginPath();
+    c.arc(6.71, 1.15, 0.018, 0, 7);
+    c.fill();
+    for (const [x, color] of [[8.3, '#ff8a3a'], [8.62, '#ff8a3a']] as const) { // two cones
+      under(x, 0.16);
+      c.fillStyle = shade(color);
+      c.beginPath();
+      for (const [dx, y] of [[-0.11, 0.03], [-0.025, 0.36], [0.025, 0.36], [0.11, 0.03]]) c.lineTo(x + dx, y);
+      c.fill();
+      box(x - 0.075, 0.13, 0.15, 0.07, shade('#fff6ea'), 0);
+      box(x - 0.14, 0, 0.28, 0.04, shade(color), 0.01);
+    }
   }
 
   private get blocks(): string[] {
@@ -263,14 +366,19 @@ export class Track {
   }
 
   /** The floor from the far edge to under the hints. `from` and `to` are what can be seen of it. */
-  draw(c: Ctx, hour: Hour, p: Palette, from: number, to: number, low: number): void {
-    this.prepare();
+  draw(c: Ctx, spot: boolean, hour: Hour, p: Palette, from: number, to: number, low: number): void {
+    this.prepare(spot);
     if (low < FIELD - DEEP + 0.1) {
       c.fillStyle = p.lawn[1];
       c.fillRect(from, low - 0.1, to - from, FIELD - DEEP + 0.2 - low);
     }
     const put = (plate: Plate, x: number, top: number, w: number, h: number) => this.put(c, hour, plate, x, top, w, h);
     const W = TILE * 2, every = W * 2;
+    if (spot) {
+      for (let i = Math.floor(from / TILE); i * TILE < to; i++) put(this.worn, i * TILE, FIELD + HEDGE, TILE + 0.012, DEEP + HEDGE);
+      for (let i = Math.floor(from / W); i * W < to; i++) put(this.things[((i % 2) + 2) % 2], i * W, STANDS + TALL, W, TALL);
+      return;
+    }
     for (let i = Math.floor((from - W) / every); i * every < to; i++) put(this.flag, i * every, FIELD + 1.56, W, 1.7);
     // A hair wider than it is, so no gap shows between lengths.
     for (let i = Math.floor(from / TILE); i * TILE < to; i++) put(i * TILE < END - 0.1 ? this.tile : this.bare, i * TILE, FIELD + HEDGE, TILE + 0.012, DEEP + HEDGE);

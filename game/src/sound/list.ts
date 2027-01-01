@@ -34,5 +34,6 @@ export const LIST = {
   tick: {takes: [[2811534, 2994], [2817408, 2991], [2823279, 2977], [2829136, 3015], [2835031, 2983]]},
   tap: {takes: [[2840894, 5802], [2849576, 5814], [2858270, 5790], [2866940, 5819]]},
   paper: {takes: [[2875639, 15753], [2894272, 15751], [2912903, 15743]]},
+  rain: {wide: true, loop: true, takes: [[5205127, 480000]]},
 } satisfies Record<string, Take>;
 export type SoundName = keyof typeof LIST;

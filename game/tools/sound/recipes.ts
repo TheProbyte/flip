@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { add, between, bubble, buf, choir, filter, gain, hit, hz, loop, mix, noise, reverb, ring, shape, sine, soft, spread, SR, swell, type Buf, type Rand } from './dsp';
+import { add, between, bubble, buf, choir, filter, gain, hit, hz, loop, mix, noise, pink, reverb, ring, shape, sine, soft, spread, SR, swell, type Buf, type Rand } from './dsp';
 
 export interface Recipe {
   /** How many different takes, so nothing repeats exactly. */
@@ -133,4 +133,6 @@ export const RECIPES: Record<string, Recipe> = {
   tick: { takes: 5, level: -38, make: (r) => filter(mix(0.09, [ring(0.09, [[between(r, 520, 620), 1, 0.009], [between(r, 1150, 1300), 0.3, 0.005]], r)], [puff(r, 0.05, 1200, 500, 0.004), 0.5]), 'low', 2600) },
   tap: { takes: 4, level: -32, make: (r) => filter(mix(0.14, [ring(0.14, [[between(r, 300, 330), 1, 0.016], [between(r, 720, 790), 0.4, 0.009]], r)], [puff(r, 0.08, 1300, 300, 0.007), 0.7]), 'low', 2800) },
   paper: { takes: 3, level: -32, make: (r) => filter(mix(0.4, [shape(filter(gust(r, 0.36), 'band', (t) => 700 + 2600 * t, 0.7), swell(0.34, 0.5)), 1], [rustle(r, 0.26, 22, 900, 3000, (u) => u), 0.35]), 'low', 4000) },
+  // A soft shower on leaves: drops too small to tell apart, and some near ones that are not
+  rain: { level: -33, wide: true, loop: true, make: (r) => both(() => loop(mix(11.5, [filter(filter(pink(11.5, r), 'high', 420), 'low', 3400), 0.5], [rustle(r, 11.5, 900, 700, 2600, (u) => u), 0.5], [bubbles(r, 11.5, 70, 500, 1500, (u) => u), 0.05]), 1.5)) },
 };

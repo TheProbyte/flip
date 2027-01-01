@@ -1,6 +1,7 @@
 import { blend, hourAt, LAYERS, mixColor, type Hour, type Palette } from './palette';
 import { Plate } from './plates';
 import { paintRange, plant, SCENE, type Plant } from './scenery';
+import { rainbow, SKY } from './weather';
 
 type Ctx = CanvasRenderingContext2D;
 type P = [number, number];
@@ -261,6 +262,7 @@ export class Backdrop {
     // The far shore of the lake: the line everything hangs from.
     const shore = h * 0.705 + v.up * 0.1;
     this.sky(c, v, p, hour, shore, night);
+    if (SCENE.sun === 'sun') rainbow(c, w, shore);
     this.hills.draw(c, hour, 0, shore - h * RISE, w, h * RISE);
     this.lake(c, v, p, hour, shore, night);
     this.bloom(c, v, hour, night);
@@ -330,7 +332,9 @@ export class Backdrop {
 
     const { x, y, R } = this.sunAt(v);
     if (y - R * 1.1 > shore + v.h * 0.02) return;
-    this.shine(c, this.halo, hour, x, y, R * 2, 1 - (SCENE.sun === 'bands' ? 0 : night) * 0.4);
+    const veil = 1 - 0.62 * SKY.rain - 0.3 * SKY.snow; // behind cloud
+    this.shine(c, this.halo, hour, x, y, R * 2, veil * (1 - (SCENE.sun === 'bands' ? 0 : night) * 0.4));
+    if (SCENE.sun === 'sun') c.globalAlpha = veil;
     const face = c.createLinearGradient(0, y - R, 0, y + R);
     face.addColorStop(0, p.sun[0]);
     face.addColorStop(1, p.sun[1]);
@@ -353,6 +357,7 @@ export class Backdrop {
       return;
     }
     c.fill();
+    c.globalAlpha = 1;
     if (SCENE.sun === 'sun') return;
     c.save();
     c.beginPath();

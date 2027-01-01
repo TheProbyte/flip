@@ -1,5 +1,6 @@
 import type { Trampoline } from '../sim/trampoline';
 import { SCENE } from '../render/scenery';
+import { SKY } from '../render/weather';
 import type { Held, Mixer } from './mixer';
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -10,7 +11,7 @@ export class Foley {
   private was: { angle: number; twist: number; folded: boolean; feet: number; phase: string; vy: number } | null = null;
   private wind: Held;
   private under: Held;
-  private places: Record<'meadow' | 'dusk' | 'sea', Held>;
+  private places: Record<'meadow' | 'dusk' | 'sea' | 'rain', Held>;
   private rounds = 0; // times round since the feet left, over and across. Each is heard less than the last
   private bird = 3; // s until the next one sings
 
@@ -19,7 +20,7 @@ export class Foley {
     this.wind.tone!.type = 'bandpass';
     this.wind.tone!.Q.value = 0.7;
     this.under = mix.hold('under', 'near');
-    this.places = { meadow: mix.hold('meadow', 'far'), dusk: mix.hold('dusk', 'far'), sea: mix.hold('sea', 'far') };
+    this.places = { meadow: mix.hold('meadow', 'far'), dusk: mix.hold('dusk', 'far'), sea: mix.hold('sea', 'far'), rain: mix.hold('rain', 'far') };
   }
 
   /** After a jump in time nothing should be heard of what was skipped. */
@@ -78,14 +79,15 @@ export class Foley {
 
   /** `up` is m above the ground. The day gets later the higher it is seen from. `flow` is 0..1: the better it goes, the more the birds join in. */
   around(place: Place, up: number, dt: number, flow: number): void {
-    const { meadow, dusk, sea } = this.places, at = (lo: number, hi: number) => clamp((up - lo) / (hi - lo));
+    const { meadow, dusk, sea, rain } = this.places, at = (lo: number, hi: number) => clamp((up - lo) / (hi - lo));
     const low = 1 - at(3, 10), { sound } = SCENE, shore = place === 'cliff' || sound === 'sea', day = sound === 'meadow';
-    meadow.level(shore ? (day ? 0.3 : 0.12) * low : day ? 0.5 + 0.5 * low : sound === 'wind' ? 0.45 : 0.15, 0.6);
+    rain.level(SKY.rain * (0.25 + 0.75 * low), 0.6);
+    meadow.level((1 + 0.7 * SKY.gust) * (shore ? (day ? 0.3 : 0.12) * low : day ? 0.5 + 0.5 * low : sound === 'wind' ? 0.45 : 0.15), 0.6);
     sea.level(shore ? 0.5 + 0.5 * low : 0, 0.9);
     dusk.level(shore ? 0 : sound === 'night' ? 1 : day ? at(4, 9) : 0, 0.7);
     if ((this.bird -= dt * (0.7 + 1.1 * flow)) > 0) return;
     this.bird = 5 + Math.random() * 7;
-    if (low > 0.25 && day) this.sing((shore ? 0.5 : 0.8) * low * (0.6 + 0.4 * Math.random()));
+    if (low > 0.25 && day && SKY.rain < 0.3) this.sing((shore ? 0.5 : 0.8) * low * (0.6 + 0.4 * Math.random()));
   }
   sing(gain: number, after = 0): void {
     this.mix.play('bird', { gain, after, rate: 0.95 + Math.random() * 0.08, pan: Math.random() * 1.6 - 0.8, wet: 0.3, bus: 'far' });

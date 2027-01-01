@@ -302,6 +302,10 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes cue-lift { from { scale: 0.86; background: var(--amber); } to { scale: 1.3; background: #fff5dc00; } }
 @keyframes cue-ring { from { scale: 0.9; opacity: 1; } to { scale: 1.9; opacity: 0; } }
 @keyframes cue-swipe { 0%, 15% { translate: -56px; } 70%, 100% { translate: 56px; } }
+/* The first bounces show the thumb to copy and nothing else. The other places come in once there are flips to do there. */
+body.first :is(#timing, #threw, #rewatch, #gift, #spot, #fan, #hint) { visibility: hidden; }
+#hud button { transition: opacity 0.6s, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
+body.few #hud :is(#open-wall, #open-floor, #open-cliff, #open-book) { visibility: hidden; opacity: 0; transform: translateY(-20px); }
 body.shown :is(#height, #callout, #combo, #timing, #threw, #jump, #rewatch, #gift, #spot, #fan) { visibility: hidden; }
 .names span { white-space: nowrap; }
 .names i { font-style: normal; opacity: 0.55; margin: 0 0.35em; }

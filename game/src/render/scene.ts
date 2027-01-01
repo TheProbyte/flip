@@ -13,6 +13,7 @@ import { SCENE, texture } from './scenery';
 import { Track } from './track';
 import { WallFace } from './wall';
 import { WALL_H, WALL_X } from '../sim/wall';
+import { SKY, Weather } from './weather';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.72; // m, half the length of the frame
@@ -22,6 +23,7 @@ const MAT_U = 0.86; // the mat's share of the length
 const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
+const MOTES = 26; // that are always about. Some weather brings more
 const WALL_W = 1.2; // m, how far along the wall goes: just past the edge of the view
 const TURF_W = 7.6;
 const TURF_H = 2.1;
@@ -59,6 +61,7 @@ export class Scene {
   private lastSag = 0;
   private glow = 0;
   private backdrop = new Backdrop();
+  readonly weather = new Weather();
   private kick = 0;
   private grass: { x: number; y: number; s: number }[] = [];
   private turf!: Plate;
@@ -101,7 +104,7 @@ export class Scene {
     }
     this.flowers.sort((a, b) => b.y - a.y);
     this.grass.sort((a, b) => b.y - a.y);
-    for (let i = 0; i < 26; i++) this.motes.push({ x: (r() - 0.5) * 6, y: r() * 9, s: 0.008 + r() * 0.016, at: r() * 20, vy: 0 });
+    for (let i = 0; i < MOTES * 3; i++) this.motes.push({ x: (r() - 0.5) * 6, y: r() * 9, s: 0.008 + r() * 0.016, at: r() * 20, vy: 0 });
     this.resize();
   }
 
@@ -154,6 +157,7 @@ export class Scene {
   /** `t` is how far between the last two physics steps this frame falls. */
   draw(sim: Trampoline, dt: number, opts: { glow: boolean; calm: boolean; title: boolean }, t = 1): void {
     this.time += dt;
+    this.weather.step(dt);
     const now = sim.view(t);
     this.outAt = this.fresh ? +this.high : Math.max(0, Math.min(1, this.outAt + (this.high ? dt : -dt) / 1.5));
     this.open = smooth(this.outAt);
@@ -179,6 +183,13 @@ export class Scene {
     if (sim.hard) this.track.draw(c, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y);
     else this.lawn();
     if (this.open) this.cliff.sea(c, this.camX, half.x, this.camY - half.y, this.time, pal);
+    if (!sim.hard) this.weather.drops(c, this.camX, half.x * 2, GROUND + 0.1, 0.9);
+    const seen = { w, h, x: this.camX * this.scale, y: this.camY * this.scale, m: this.scale }, high = Math.max(0, Math.min(1, (12 - this.camY) / 4));
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    this.weather.light(c, seen);
+    this.weather.draw(c, seen, high);
+    c.restore();
     const sag = this.bedSag(sim, now.sag, dt);
     const out = opts.glow ? sim.outlook() : { good: 0, flips: 0 };
     this.glow += (out.good - this.glow) * ease(dt, 16);
@@ -244,6 +255,10 @@ export class Scene {
     } else this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
     this.drawMotes(pal, now.y, sim.phase === 'air' ? sim.vy : 0, dt);
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    this.weather.draw(c, seen, high, true);
+    c.restore();
     this.word(out.good > 0.8 && !opts.title ? out.flips : 0, opts.glow && !opts.title ? sim.halfTwists : 0, sim.x, now.y, dt);
     Object.assign(this, steady);
   }
@@ -493,7 +508,8 @@ export class Scene {
   }
 
   private wind(x: number): number {
-    return 0.03 * Math.sin(this.time * 1.4 + x * 2) + 0.014 * Math.sin(this.time * 3.1 + x * 5);
+    const { wind } = this.weather;
+    return 0.03 * Math.sin(this.time * 1.4 + x * 2) + 0.014 * Math.sin(this.time * 3.1 + x * 5) * (1 + wind) + 0.06 * wind;
   }
 
   /** Pollen in the evening light. It floats on its own and is stirred by the jumper going past. */
@@ -502,15 +518,17 @@ export class Scene {
     const d = SCENE.drift, fall = d?.fall ?? 0;
     c.fillStyle = p.sun[0];
     this.motes.forEach((m, i) => {
+      const there = i < MOTES ? 1 : SKY.flurry;
+      if (!there) return;
       const near = Math.exp(-((m.x * m.x + (m.y - y) ** 2) * 1.6));
       m.vy += (vy * near * 0.35 - m.vy) * ease(dt, near > 0.05 ? 6 : 1.4);
-      m.x += (0.07 + 0.09 * Math.sin(this.time * 0.6 + m.at) + Math.sign(m.x || 1) * near * 0.8) * dt;
+      m.x += (0.07 + 1.1 * SKY.gust + 0.09 * Math.sin(this.time * 0.6 + m.at) + Math.sign(m.x || 1) * near * 0.8) * dt;
       m.y += (m.vy - fall * (0.6 + m.s * 28) + 0.05 * Math.cos(this.time * 0.8 + m.at * 2)) * dt;
       // Keep them around the view, coming back in on the other side.
       const w2 = wide + 0.3, h2 = half + 0.3;
       m.x = ((((m.x - this.camX + w2) % (2 * w2)) + 2 * w2) % (2 * w2)) - w2 + this.camX;
       m.y = ((((m.y - this.camY + h2) % (2 * h2)) + 2 * h2) % (2 * h2)) - h2 + this.camY;
-      c.globalAlpha = 0.75 * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 0.9 + m.at)));
+      c.globalAlpha = there * 0.75 * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 0.9 + m.at)));
       if (!d) {
         c.beginPath();
         c.arc(m.x, m.y, m.s, 0, 7);
@@ -519,7 +537,7 @@ export class Scene {
       }
       const s = d.size * (0.6 + m.s * 28), t = this.time * 1.6 + m.at;
       c.fillStyle = c.strokeStyle = d.colors[i % d.colors.length];
-      if (d.shape !== 'dot' && d.shape !== 'star') c.globalAlpha = 0.9;
+      if (d.shape !== 'dot' && d.shape !== 'star') c.globalAlpha = 0.9 * there;
       c.beginPath();
       if (d.shape === 'petal') { c.ellipse(m.x, m.y, s, s * (0.25 + 0.35 * Math.abs(Math.cos(t))), t * 0.6, 0, 7); c.fill(); }
       else if (d.shape === 'leaf') glyph(c, 'leaf', m.x, m.y, s, t * 0.7);

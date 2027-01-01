@@ -1,5 +1,5 @@
 import type { Floor } from './sim/floor';
-import { STEP, type Controls } from './sim/trampoline';
+import { STEP, type Controls, type Trampoline } from './sim/trampoline';
 
 /** What the thumb should be doing, and how it is drawn. */
 export type Cue = { show: 'press' | 'held' | 'lift' | 'swipe'; text: string } | null;
@@ -9,6 +9,9 @@ const PASS = ['', '', 'swipe'];
 const SWIPE = 80; // px
 /** How many of the floor's lessons come with a thumb to copy and time that waits. */
 export const GUIDED = 3;
+/** The same for the trampoline: letting go at the lights, picking a flip, and tucking it round. */
+export const FIRST = 3;
+const PATIENCE = 4; // s time waits for one thing before going on without it
 
 /**
  * The first go on the spring floor. First she does a pass by herself, with the thumb that does it drawn beside her. Then it
@@ -25,6 +28,7 @@ export class School {
   private let = false; // gone for this landing
   private at = 0;
   private after = 0;
+  private waited = 0;
 
   watch(): void {
     Object.assign(this, { watching: true, pace: 0.7, cue: null, n: 0, since: 0, let: false, at: 0, after: 0 });
@@ -80,6 +84,34 @@ export class School {
     return c;
   }
 
+  /** The first bounces. Time slows at each thing to do, so the very first flip can be landed by following along. */
+  bounce(sim: Trampoline, lesson: number, down: boolean, real: number): void {
+    const { phase, countdown: close } = sim;
+    let pace = 1, cue: Cue = null;
+    if (lesson < FIRST && phase === 'air' && sim.spinning && lesson === 2 && sim.airTime > 0.1) {
+      const { good, flips } = sim.outlook(), round = flips >= 1 && good > 0.8;
+      if (down && round) [cue, pace] = [{ show: 'lift', text: 'Let go!' }, 0.05];
+      else if (down) [cue, pace] = [{ show: 'held', text: 'Hold the tuck' }, 0.8];
+      else if (!round && !sim.nearBed) [cue, pace] = [{ show: 'press', text: 'Hold to tuck' }, 0.08];
+    } else if (lesson < FIRST && (phase === 'bed' || (phase === 'air' && sim.vy < 0 && close > 0)) && sim.surface === 'feet') {
+      const flip = lesson > 0, wait = sim.nearBed ? 0.05 : 0.5;
+      if (!down) {
+        if (phase === 'air') [cue, pace] = [{ show: 'press', text: flip && !sim.next ? 'Hold, then swipe right' : 'Hold' }, wait];
+      } else if (flip && !sim.next && phase === 'air') [cue, pace] = [{ show: 'swipe', text: 'Swipe right to flip' }, wait];
+      else if (close < 0.97) [cue, pace] = [{ show: 'held', text: 'Keep holding' }, 1 - 0.65 * Math.max(0, (close - 0.55) / 0.42)];
+      else [cue, pace] = [{ show: 'lift', text: 'Let go!' }, 0.03];
+    }
+    // It does not wait for ever: someone just looking at it still sees bounces.
+    if (pace > 0.1) this.waited = 0;
+    else if ((this.waited += real) > PATIENCE) pace = 1;
+    if (lesson < FIRST || this.pace < 0.99) this.settle(cue, pace, real);
+    else this.stop();
+  }
+  private settle(cue: Cue, pace: number, real: number): void {
+    this.cue = cue?.text ? cue : null;
+    this.pace += (pace - this.pace) * (1 - Math.exp(-(pace < this.pace ? 26 : 14) * real));
+  }
+
   /** The player's turn. `lesson` is what they are on, `picked` that a flip has been chosen. */
   guide(sim: Floor, lesson: number, down: boolean, real: number): void {
     const { phase } = sim, flip = lesson === 2 && (phase === 'link' || sim.moves > 0), close = sim.countdown;
@@ -103,7 +135,6 @@ export class School {
         }
       }
     }
-    this.cue = cue?.text ? cue : null;
-    this.pace += (pace - this.pace) * (1 - Math.exp(-(pace < this.pace ? 26 : 14) * real));
+    this.settle(cue, pace, real);
   }
 }

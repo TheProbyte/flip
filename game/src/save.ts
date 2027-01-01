@@ -39,6 +39,7 @@ export interface Save {
   guides: boolean; // say what each swipe was, until it is known
   used: Record<string, number>; // times each move was named on screen
   calm: boolean;
+  weather: boolean; // rain, snow, wind, and light that changes
   replays: boolean; // offer to watch things again
   replaySpeed: number;
   replayLoop: boolean;
@@ -64,6 +65,7 @@ export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
   asks: {}, lines: 0, showLine: true, gifts: [], toward: { bed: 0, wall: 0, floor: 0, cliff: 0 }, want: { bed: '', wall: '', floor: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', wall: 'match', trail: 'ribbon', scene: 'lake', looks: [],
   sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, atWall: false, wallSeen: false, wallLessons: 0, pass: [], passBest: 0, dives: {},
+  weather: true,
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });

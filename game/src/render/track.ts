@@ -1,4 +1,5 @@
 import { END, PAD, PIT } from '../sim/floor';
+import { Crew } from './crew';
 import { laneArt, padArt } from './mats';
 import { BED, mixColor, TRACK, type Hour, type Palette } from './palette';
 import { Plate } from './plates';
@@ -40,12 +41,15 @@ export class Track {
   private foam!: Plate; // the pit, behind and in front of whoever is in it
   private front!: Plate;
   private bits: { x: number; y: number; vx: number; vy: number; a: number; va: number; color: string; age: number }[] = [];
+  readonly crew = new Crew();
   private m = 1; // px per metre the pictures are painted at
+  private sizes = { floor: 1, spot: 1 };
   private look = '';
   private wave = { x: 0, deep: 0 }; // where the floor gives, for a moment
 
-  resize(m: number): void {
-    this.m = m;
+  /** px per metre at each of the two places. */
+  resize(floor: number, spot: number): void {
+    this.sizes = { floor, spot };
     this.look = '';
   }
 
@@ -53,8 +57,10 @@ export class Track {
     const look = `${spot}${TRACK.art}${TRACK.carpet}${TRACK.pad}${SCENE.id}`;
     if (look === this.look) return;
     this.look = look;
+    this.m = this.sizes[spot ? 'spot' : 'floor'];
     const { m } = this, ground = (what: 'floor' | 'bare' | 'worn') => new Plate(Math.round(TILE * m), (DEEP + HEDGE) * m, (c, p) => this.paint(c, p, what), true);
     if (spot) {
+      this.crew.resize(m);
       this.worn = ground('worn');
       this.things = [0, 1].map((n) => new Plate(TILE * 2 * m, TALL * m, (c, p) => this.paintThings(c, p, n)));
       return;
@@ -321,6 +327,7 @@ export class Track {
     }
   }
   clear(): void {
+    this.crew.clear();
     this.bits = [];
   }
 
@@ -366,7 +373,7 @@ export class Track {
   }
 
   /** The floor from the far edge to under the hints. `from` and `to` are what can be seen of it. */
-  draw(c: Ctx, spot: boolean, hour: Hour, p: Palette, from: number, to: number, low: number): void {
+  draw(c: Ctx, spot: boolean, hour: Hour, p: Palette, from: number, to: number, low: number, dt: number): void {
     this.prepare(spot);
     if (low < FIELD - DEEP + 0.1) {
       c.fillStyle = p.lawn[1];
@@ -377,6 +384,7 @@ export class Track {
     if (spot) {
       for (let i = Math.floor(from / TILE); i * TILE < to; i++) put(this.worn, i * TILE, FIELD + HEDGE, TILE + 0.012, DEEP + HEDGE);
       for (let i = Math.floor(from / W); i * W < to; i++) put(this.things[((i % 2) + 2) % 2], i * W, STANDS + TALL, W, TALL);
+      this.crew.draw(c, hour, STANDS, from, to, every, dt);
       return;
     }
     for (let i = Math.floor((from - W) / every); i * every < to; i++) put(this.flag, i * every, FIELD + 1.56, W, 1.7);

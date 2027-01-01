@@ -35,6 +35,8 @@ function seeded(seed: number) {
 }
 
 /** Draws one frame of the trampoline. Reads the simulation, never changes it. */
+const CLOSE = 3.7; // m across the screen at the tricking spot, where everything is low
+
 export class Scene {
   private c: CanvasRenderingContext2D;
   private w = 1;
@@ -142,7 +144,7 @@ export class Scene {
     this.scale = 0;
     this.paintLawn();
     this.cliff.resize(Math.min(this.w / 4.1, this.h / 7.4));
-    this.track.resize(Math.min(this.w / 5, this.h / 7.4));
+    this.track.resize(Math.min(this.w / 5, this.h / 7.4), Math.min(this.w / CLOSE, this.h / 6.2));
   }
 
   /** Follow the feet. Called every physics step, so the ribbon is smooth however slow the drawing is. */
@@ -189,7 +191,7 @@ export class Scene {
     const half = { x: w / this.scale / 2, y: h / this.scale / 2 };
     this.cliff.set(this.open, half.x + Math.abs(this.camX));
     if (this.open) this.cliff.draw(c, hourAt(this.camY), this.time, pal);
-    if (sim.hard) this.track.draw(c, sim instanceof Spot, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y);
+    if (sim.hard) this.track.draw(c, sim instanceof Spot, hourAt(this.camY), pal, this.camX - half.x - 0.1, this.camX + half.x + 0.1, this.camY - half.y, dt);
     else this.lawn();
     if (this.open) this.cliff.sea(c, this.camX, half.x, this.camY - half.y, this.time, pal);
     if (!sim.hard) this.weather.drops(c, this.camX, half.x * 2, GROUND + 0.1, 0.9);
@@ -259,7 +261,7 @@ export class Scene {
     if (sim.phase === 'pit') { /* no lights to meet in there */ } else if (sim.hard) {
       c.save();
       c.translate(this.camX - this.ahead(), 0);
-      this.lights(Track.LIGHTS, 1.75, opts.title ? 0 : sim.countdown, sim.perfectWindow);
+      this.lights(Track.LIGHTS, sim instanceof Spot ? 1.3 : 1.75, opts.title ? 0 : sim.countdown, sim.perfectWindow);
       c.restore();
     } else this.bedFront(sag, opts.title ? 0 : sim.countdown, sim.perfectWindow);
     this.drawSparks(dt);
@@ -313,7 +315,7 @@ export class Scene {
   private follow(sim: Trampoline, y: number, dt: number, calm: boolean): void {
     const { diving } = sim, jump = diving ? 13 : sim.jumpHeight;
     // Frame the whole jump: closer when low, wider when high. On the cliff there is an edge to fit in.
-    const base = Math.min(this.w / (sim.hard ? 5 : 4.1 + Math.max(0.9 * this.open, 0.8 * this.wallIn)), this.h / 7.4);
+    const spot = sim instanceof Spot, base = Math.min(this.w / (spot ? CLOSE : sim.hard ? 5 : 4.1 + Math.max(0.9 * this.open, 0.8 * this.wallIn)), this.h / (spot ? 6.2 : 7.4));
     const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
@@ -322,7 +324,7 @@ export class Scene {
     // The bed sits near the bottom of the screen, with room under it for the hints.
     const rest = Math.min(GROUND - GRASS, (-this.roomNow * this.css) / this.scale) + half;
     // Round the corner where it starts to follow, so the camera never starts or stops dead.
-    const over = y - half * 0.1 - rest;
+    const over = y - half * (spot ? 0.45 : 0.1) - rest;
     const target = rest + (over + Math.sqrt(over * over + 0.5)) / 2;
     if (this.fresh) this.down = diving ? 1 - Math.exp(-2.2 * sim.airTime) : 0; // as far over as it would be by now
     this.down += ((diving ? 1 : 0) - this.down) * ease(dt, 2.2);
@@ -1058,6 +1060,10 @@ export class Scene {
   }
 
   /** What the face says, for a while. */
+  /** The friends at the tricking spot shout for it, or wince. */
+  cheer(much: number): void {
+    this.track.crew.feel(much);
+  }
   feel(mood: number): void {
     this.mood = mood;
   }

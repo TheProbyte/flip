@@ -9,7 +9,7 @@ import { canDo } from './cando';
 import { R, trick, type Move } from './pass';
 
 const M: Record<string, Move> = {
-  kick: '', back: { x: -R, hold: 0.45 }, full: { x: -R, twist: 70, hold: 0.6 }, front: { x: R, hold: 0.45 }, gainer: { x: -R, y: -R, hold: 0.3 }, cork: { x: -R, y: R },
+  kick: '', back: { x: -R, hold: 0.35 }, full: { x: -R, twist: 70, hold: 0.6 }, front: { x: R, hold: 0.35 }, gainer: { x: -R, y: -R, hold: 0.3 }, cork: { x: -R, y: R },
   webster: { x: R, y: -R, hold: 0.3 }, btwist: { x: R, y: R }, raiz: { x: -R, y: R, second: true }, aerial: { x: R, second: true }, bkick: { x: R, y: R, second: true },
 };
 const play = (line: string, each?: Parameters<typeof trick>[1]) => trick(line.split(' ').map((k) => M[k]), each);
@@ -20,9 +20,9 @@ describe('the tricking spot', () => {
 
   it('gets from one trick to the next the way it is really done', () => {
     for (const [line, link] of [
-      ['cork cork', 'Swingthrough'], ['btwist cork', 'Swingthrough'], ['kick btwist', 'Swingthrough'], ['kick kick', 'Swingthrough'], ['cork btwist', 'Vanish'], ['gainer cork', 'Vanish'], ['btwist webster', 'Vanish'],
+      ['cork cork', 'Swingthrough'], ['btwist cork', 'Swingthrough'], ['kick btwist', 'Swingthrough'], ['kick kick', 'Swingthrough'], ['webster cork', 'Wrap'], ['cork btwist', 'Vanish'], ['gainer cork', 'Wrap'], ['btwist webster', 'Vanish'],
       ['cork full', 'Pop'], ['btwist back', 'Pop'], ['back cork', 'Reverse pop'], ['front webster', 'Reverse pop'], ['back back', 'Punch'], ['front front', 'Punch'],
-    ]) expect([line, flows(line)]).toEqual([line, [link]]);
+    ]) expect([line, flows(line)]).toEqual([line, ['J-step', link]]);
   });
 
   it('names kicks by whether they go on', () => {
@@ -89,5 +89,15 @@ describe('the tricking spot', () => {
       at.seek(clip.steps, (sim) => { expect(sim).toBeInstanceOf(Spot); x.push(sim.x); });
       expect(seen.some((q) => x.some((v) => v === q))).toBe(true);
     }
+  });
+
+  it('goes into a cork and a backflip backwards, off a J-step, and into a front or a kick forwards', () => {
+    const facing = (x: number, y: number) => {
+      let at = NaN;
+      trick([{ x, y }], (now) => { if (Number.isNaN(at) && now.phase === 'air') at = Math.cos(now.twist); });
+      return Math.sign(at);
+    };
+    expect([facing(-R, R), facing(-R, 0)]).toEqual([-1, -1]);
+    expect([facing(R, 0), facing(-R, -R)]).toEqual([1, 1]);
   });
 });

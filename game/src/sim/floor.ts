@@ -12,13 +12,12 @@ const smooth = (t: number) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 
 const RUN = 1.5;
 /** m in a left and a right step, by how fast it is run. */
 const strideAt = (v: number) => 0.78 + 0.31 * v;
-const runAt = (t: number) => 0.4 + 3.1 * smooth(t / 0.9);
 /** How much of each stride a foot is on the floor. */
 const duty = (v: number) => clamp(0.62 - 0.075 * v, 0.33, 0.6);
 /** s of the last, longest step, when both feet are off the floor. */
 const HURDLE = 0.25;
 /** Whole strides in the run-up. The left foot comes down at the end. */
-const stridesIn = (time: number) => { let n = 0.5 - duty(runAt(time)); for (let t = STEP; t <= time - HURDLE; t += STEP) n += (runAt(t) / strideAt(runAt(t))) * STEP; return n; };
+const stridesIn = (time: number, runAt: (t: number) => number) => { let n = 0.5 - duty(runAt(time)); for (let t = STEP; t <= time - HURDLE; t += STEP) n += (runAt(t) / strideAt(runAt(t))) * STEP; return n; };
 const STRIDES: Record<number, number> = {};
 
 /** The floor plays by the trampoline's numbers, but for how springy it is. */
@@ -90,6 +89,14 @@ export class Floor extends Trampoline {
   /** s of run-up. */
   protected get runs(): number {
     return RUN;
+  }
+  /** m/s, this many s into the run. */
+  protected runAt(t: number): number {
+    return 0.4 + 3.1 * smooth(t / 0.9);
+  }
+  /** The run ends on both feet, to jump. */
+  protected get joins(): boolean {
+    return this.picked && !!this.lean;
   }
   /** 0..1 how much speed the pass has built up. */
   go = 0;
@@ -367,7 +374,7 @@ export class Floor extends Trampoline {
 
   /** The hips come to rest over the feet. Returns m/s along. */
   protected over(quick: number): number {
-    const { toeL, toeR } = this.limbs, feet = [toeL, toeR].filter((l) => l.on), over = feet.length ? feet.reduce((a, l) => a + l.x, 0) / feet.length - 0.1 * this.faces : this.x;
+    const { toeL, toeR } = this.limbs, feet = [toeL, toeR].filter((l) => l.on), over = feet.length ? feet.reduce((a, l) => a + l.x, 0) / feet.length - 0.1 * Math.sign(Math.cos(this.twist)) : this.x;
     this.vx += ((over - this.x) * quick * quick - this.vx * 2 * quick) * STEP;
     return this.vx;
   }
@@ -407,7 +414,7 @@ export class Floor extends Trampoline {
     this.send = false;
     this.phase = 'run';
     this.at = this.moves = this.perfects = 0;
-    this.ground = -(STRIDES[this.runs] ??= stridesIn(this.runs));
+    this.ground = -(STRIDES[this.runs] ??= stridesIn(this.runs, (t) => this.runAt(t)));
     this.go = 0.25;
     this.clean = this.carryOn = true;
     this.turnTo = Math.ceil(this.twist / TAU - 0.25) * TAU; // round to face down the floor
@@ -424,7 +431,7 @@ export class Floor extends Trampoline {
     this.kept = this.released = this.swingHeld = false;
     this.timing = 0;
     this.dxRef = this.dyRef = 0;
-    this.touch = { age: 0, second: false, twisted: false, idle: false, twist: this.twist, air: false, was: { tuck: 0, pike: 0, folds: 0, stalls: 0, open: 0 } };
+    this.newTouch();
     this.startSwing(0);
   }
 
@@ -452,12 +459,12 @@ export class Floor extends Trampoline {
   }
 
   protected stepRun(input: Controls): void {
-    const all = this.runs, v = runAt(this.at), hurdle = clamp((this.at - all + HURDLE) / HURDLE, 0, 1), was = this.ground;
-    this.ground = Math.min(0, this.ground + (hurdle ? (0.5 - duty(runAt(all))) / HURDLE : v / strideAt(v)) * STEP);
+    const all = this.runs, v = this.runAt(this.at), hurdle = clamp((this.at - all + HURDLE) / HURDLE, 0, 1), was = this.ground;
+    this.ground = Math.min(0, this.ground + (hurdle ? (0.5 - duty(this.runAt(all))) / HURDLE : v / strideAt(v)) * STEP);
     this.twistVel += ((this.turnTo - this.twist) * 170 - this.twistVel * 26) * STEP;
     this.twist += this.twistVel * STEP;
     this.unwind();
-    this.together += ((this.picked && this.lean ? 1 : 0) - this.together) * (1 - Math.exp(-14 * STEP));
+    this.together += ((this.joins ? 1 : 0) - this.together) * (1 - Math.exp(-14 * STEP));
     this.runFeet(v, hurdle, was);
     const row = this.gait(v, smooth((this.at - all + 0.32) / 0.32), hurdle);
     if (this.following !== 'run') this.follow('run', row, row.map((_, i) => (i ? 0 : v)));
@@ -470,14 +477,9 @@ export class Floor extends Trampoline {
     this.meet(input, 3.2);
   }
 
-  /** m ahead of the hips that the run puts its last foot down. */
-  protected get plants(): number {
-    return LUNGE.toeL.x;
-  }
-
   /** Each foot is planted, then swings through to where the body will be by the time it lands. */
   protected runFeet(v: number, hurdle: number, was: number): void {
-    const down = duty(v), far = strideAt(v), ahead = (down * far) / 2 - 0.01, there = this.x + v * (1 - hurdle) * HURDLE, land = there + this.plants;
+    const down = duty(v), far = strideAt(v), ahead = (down * far) / 2 - 0.01, there = this.x + v * (1 - hurdle) * HURDLE, land = there + LUNGE.toeL.x;
     for (const [k, lag] of [['toeL', 0], ['toeR', 0.5]] as const) {
       const l = this.limbs[k], on = this.ground + lag, at = on - Math.floor(on);
       if (this.ground === 0 && !lag) { // down for whatever is next

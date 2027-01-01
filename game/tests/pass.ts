@@ -12,7 +12,7 @@ export function pass(moves: Move[], each?: (s: Floor, c: Controls) => void, s = 
   let n = 0, since = 0, wait = false, over = 0;
   for (let i = 0; i < 240 * 30 && over < 120; i++) {
     const { phase, airTime } = s, m = moves[n], prev = n ? moves[n - 1] : '';
-    const coming = phase === 'run' || phase === 'link' || phase === 'bed' || (phase === 'air' && s.vy < 0 && s.height < 1);
+    const coming = phase === 'run' || phase === 'link' || phase === 'bed' || (phase === 'air' && s.vy < 0 && (s instanceof Spot ? s.height < 0.62 && airTime > 0.25 + ((prev && prev.hold) || 0) : s.height < 1));
     const c: Controls = { down: false, dx: 0, dy: 0 };
     if (phase !== 'bed') wait = false;
     if (phase === 'stand') {

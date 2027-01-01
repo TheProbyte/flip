@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIVES, makeAsk, PASSES, TRICKING, WALLS, type Level, type Place } from '../src/asks';
+import { CLIFFS, makeAsk, PASSES, TRICKING, WALLS, type Level, type Place } from '../src/asks';
 import { canDo } from './cando';
 import { pass } from './pass';
 
@@ -9,7 +9,7 @@ describe('combos that can really be done', () => {
 
 describe('combos get harder', () => {
   const you: Level = { best: 20, tricks: {}, twoHands: true, dives: {}, passBest: 0 };
-  const LISTS: [Place, string[][]][] = [['floor', PASSES], ['spot', TRICKING], ['wall', WALLS], ['cliff', DIVES.map((d) => [d])]];
+  const LISTS: [Place, string[][]][] = [['floor', PASSES], ['spot', TRICKING], ['wall', WALLS], ['cliff', CLIFFS]];
   const rung = (place: Place, list: string[][], n: number, who = you) => list.findIndex((l) => l.join() === makeAsk(place, n, who).tricks.join());
 
   it.each(LISTS)('step by step: %s', (place, list) => {

@@ -1463,6 +1463,10 @@ export class Trampoline {
     this.events.push({ type: 'timing', call, row: this.perfects });
   }
 
+  protected newTouch(): void {
+    this.touch = { age: 0, second: false, twisted: false, idle: false, twist: this.twist, air: false, was: { tuck: 0, pike: 0, folds: 0, stalls: 0, open: 0 } };
+  }
+
   protected stepBed(input: Controls, pressed: boolean, letGo: boolean): void {
     const T = this.tuning;
     if (pressed) {
@@ -1470,6 +1474,7 @@ export class Trampoline {
       this.settle();
       this.loading = true;
       this.dxRef = this.dyRef = 0;
+      this.newTouch(); // what the last one was in the middle of has nothing to do with the next flip
       if (!this.kept) {
         this.released = false;
         this.startSwing(0);

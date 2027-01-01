@@ -3,16 +3,17 @@ import { STEP, Trampoline } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
 
 export type Hold = [from: number, to: number, kind: 't' | 'p' | 'x'];
-/** One dive: a bounce to `h` m, a swipe, some holds, and a press `close` s before the water. */
-export function dive(o: { h?: number; swipe?: number; slant?: number; holds?: Hold[]; close?: number; face?: number }): { dive: Dive; time: number; sim: Trampoline; clear: number; back: boolean; log: string[] } {
-  const sim = new Trampoline({ ...DEFAULTS }), g = DEFAULTS.gravity, h = o.h ?? 5, face = o.face === -1 ? Math.PI : 0;
-  Object.assign(sim, { jumpHeight: h, y: 1.8, vy: -Math.sqrt(2 * g * (h - 0.8)), armed: true, twist: face, startTwist: face });
+/** One dive: a bounce to `h` m (or `after` something else that has just touched down), a swipe, some holds, and a press `close` s before the water. */
+export function dive(o: { h?: number; swipe?: number; slant?: number; holds?: Hold[]; close?: number; face?: number; after?: Trampoline }): { dive: Dive; time: number; sim: Trampoline; clear: number; back: boolean; log: string[] } {
+  const sim = o.after ?? new Trampoline({ ...DEFAULTS }), g = DEFAULTS.gravity, h = o.h ?? 5, face = o.face === -1 ? Math.PI : 0;
+  if (o.after) sim.armed = true;
+  else Object.assign(sim, { jumpHeight: h, y: 1.8, vy: -Math.sqrt(2 * g * (h - 0.8)), armed: true, twist: face, startTwist: face });
   let got: Dive | undefined, time = 0, clear = Infinity, back = false, slid = 0;
   const log: string[] = [];
   for (let i = 0; i < 14 / STEP && !back; i++) {
     let down = false, dx = 0, dy = 0;
     if (sim.phase === 'bed') {
-      down = sim.bedProgress < 0.57 || !!o.swipe;
+      down = (sim.bedProgress < 0.57 || !!o.swipe) && !(o.after && i < 12); // the last touch is over first
       if (sim.bedProgress >= 0.57) slid = Math.min(1, slid + STEP / 0.08);
     } else if (sim.phase === 'air' && sim.diving) {
       const t = sim.airTime, on = (o.holds ?? []).find(([a, b]) => t >= a && t < b);

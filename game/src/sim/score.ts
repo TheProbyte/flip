@@ -8,6 +8,7 @@ export class PassScore {
   last = 0;
   moves = 0;
   private done = new Map<string, number>();
+  private ways = new Set<string>();
 
   /** `flight` is left out for a move on the hands, `pit` is set for the last one, into the foam. */
   add(name: string, flight?: { did: TrickInput; flips: number; halfTwists: number; grade: Grade }, pit = false): number {
@@ -21,7 +22,17 @@ export class PassScore {
     return this.last;
   }
 
+  /** A way from one trick to the next that hasn't been used yet this time is worth something too. */
+  link(way: string): number {
+    if (this.ways.has(way) || !this.moves) return 0;
+    this.ways.add(way);
+    const more = 20 * (this.ways.size + 1);
+    this.total += more;
+    return more;
+  }
+
   clear(): void {
+    this.ways.clear();
     this.total = this.last = this.moves = 0;
     this.done.clear();
   }

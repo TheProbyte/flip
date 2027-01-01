@@ -140,6 +140,8 @@ export class Book extends Panel {
       [{ icon: 'low' }, 'Thumb off as you land', 'Both feet down, and you stick it'],
     ];
     const LINKS: [string, string][] = [
+      ['J-step', 'The way in. Two steps round a curve turn your back to where you are going, so a cork or a backflip travels backward'],
+      ['Wrap', 'Land on one leg and swing the other round the outside as you turn. Gainer into cork, webster into cork'],
       ['Swingthrough', 'Land on one leg, swing the other past without touching, and take off from the leg you landed on. Cork into cork'],
       ['Reversal', 'The same, but the free foot taps the ground on its way. Happens when the landing was sketchy'],
       ['Vanish', 'Land on one leg, step onto the other and take off from that. B-twist into webster'],
@@ -156,7 +158,7 @@ export class Book extends Panel {
       el('h4', { textContent: 'One thumb, anywhere on the screen' }), list(MOVES),
       el('h4', { textContent: 'By the wall' }), list(WALL),
       el('h4', { textContent: 'On the tricking spot' }), list(SPOT),
-      el('h4', { textContent: 'Getting from one trick to the next' }), el('p', { textContent: 'These happen by themselves. Which one you get depends on the two tricks.' }),
+      el('h4', { textContent: 'Getting from one trick to the next' }), el('p', { textContent: 'These happen by themselves. Which one you get depends on the two tricks, and each different one in a run is worth more than the last.' }),
       el('ul', {}, ...LINKS.map(([what, does]) => el('li', {}, el('div', {}, el('b', { textContent: what }), el('span', { textContent: does }))))),
       el('h4', { textContent: 'Your other thumb' }),
       el('p', { textContent: "Optional. Use the opposite side of the screen from the thumb you swipe with, so it doesn't matter which hand is which." }), list(OTHER));
@@ -164,8 +166,8 @@ export class Book extends Panel {
 
   private line(): Node {
     const { save } = this, place = placeOf(save), ask = (save.asks[place] ??= makeAsk(place, 0, save));
-    const card = el('div', { className: 'card' }, el('h3', { textContent: { cliff: 'Dive to do', floor: 'Combo for the track', spot: 'Combo for the grass', wall: 'Combo for the wall', bed: 'Combo to land' }[place] }), lineText(ask, 0));
-    card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
+    const card = el('div', { className: 'card' }, el('h3', { textContent: { cliff: ask.tricks.length > 1 ? 'Combo into a dive' : 'Dive to do', floor: 'Combo for the track', spot: 'Combo for the grass', wall: 'Combo for the wall', bed: 'Combo to land' }[place] }), lineText(ask, 0));
+    card.append(el('p', { textContent: `Worth ${worth(ask)} point${worth(ask) > 1 ? 's' : ''}. ${place === 'cliff' ? `${ask.tricks.length > 1 ? 'Go straight from the trampoline into the dive, without a plain bounce between. Tap Jump off during the last trick. ' : ''}Fold in time and it counts.` : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
     if (place === 'spot' && ask.tricks.some((t) => /kick$/.test(t) && !/^Butterfly/.test(t))) card.append(el('p', { textContent: 'For a kick, hold and let go without a swipe. It is a 540 when your thumb is down again before you land, and a tornado kick when it isn\'t.' }));
     const from: Page[] = place === 'wall' ? [...CLIMBS, ...ENTRIES] : ENTRIES;
     const known = [...new Set(ask.tricks)].map((name) => from.find((e) => e.name === name)).filter((e) => !!e);
@@ -247,7 +249,7 @@ export function lineText(line: Ask, upTo: number): HTMLElement {
   const p = el('p', { className: 'names' });
   line.tricks.forEach((name, i) => {
     if (i) p.append(el('i', { textContent: '×' }), el('wbr'));
-    p.append(el('span', { textContent: name, className: i < upTo ? 'got' : '' }));
+    p.append(el('span', { textContent: line.dive && i && i === line.tricks.length - 1 ? `${name} dive` : name, className: i < upTo ? 'got' : '' }));
   });
   return p;
 }

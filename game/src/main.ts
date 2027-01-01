@@ -1,6 +1,6 @@
 import './style.css';
 import { Sound } from './audio';
-import { isAt, makeAsk, placeOf, PLACES, progress, reward, setPlace, Tally, worth, type Ask, type Place } from './asks';
+import { isAt, makeAsk, placeOf, PLACES, reward, setPlace, soFar, Tally, worth, type Ask, type Place } from './asks';
 import { Book, lineText } from './book';
 import { advice, Guide, isClimb, StepRow, twoThumbs, type Page } from './guide';
 import { feel, FEELS } from './haptics';
@@ -49,8 +49,11 @@ let playing = false;
 let combo: string[] = [];
 /** How much of the run has already been paid for: by landing the combo asked for, and by anything. */
 let tally = new Tally();
+/** How she got into what comes next, and into everything in `combo`, at the tricking spot. */
+let way = '', ways: string[] = [];
 function newRun(): void {
   combo = [];
+  ways = [];
   tally = new Tally();
 }
 let hidden = false;
@@ -108,7 +111,7 @@ const CLIMB: { text: string; done: (e: GameEvent) => boolean }[] = [
 const TRICKS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Hold to run. Let go when the lights meet for a tornado kick', done: (e) => e.type === 'land' && /kick|cheat/i.test(e.trick) && e.grade !== 'flop' },
   { text: 'Hold to run, swipe left and down, and let go at the lights for a cork', done: (e) => e.type === 'land' && /cork/i.test(e.trick) && e.grade !== 'flop' },
-  { text: 'Hold again before you land and you go straight on into the next trick', done: (e) => e.type === 'flow' },
+  { text: 'Hold again before you land and you go straight on into the next trick', done: (e) => e.type === 'flow' && e.link !== 'J-step' },
   { text: 'Left and up is a gainer. Right and down is a B-twist, right and up a webster', done: (e) => e.type === 'land' && /gainer|b-twist|webster/i.test(e.trick) && e.grade !== 'flop' },
   { text: 'Straight left or right is a flip off two feet. Hold in the air to tuck, slide to twist', done: (e) => e.type === 'land' && !e.did.style && e.flips > 0 && e.grade !== 'flop' },
   { text: 'Cork into cork is a swingthrough: you land on one leg and the other swings past', done: (e) => e.type === 'flow' && e.link === 'Swingthrough' },
@@ -230,12 +233,20 @@ function moveTo(to: Place): void {
     tape.cut(sim, cliff, false);
   }
   showBest();
+  sayInto();
+}
+/** The first few combos that end in a dive come with how to do them. */
+function sayInto(): void {
+  if (!playing || place !== 'cliff' || !save.showLine || save.lineAway || Object.keys(save.dives).length < 1 || theAsk().tricks.length < 2 || (save.used.into ?? 0) > 1) return;
+  use('into');
+  tell('Flip on the trampoline, tap Jump off while you are in the air, and go straight into the dive');
 }
 function showBest(): void {
   const top = Math.max(0, ...Object.values(save.dives));
   const most = save.spot ? save.spotBest : save.passBest;
   heightBest.textContent = onFoot(place) ? (most ? `best ${points(most)}` : 'points') : save.cliff ? (top ? `best dive ${top.toFixed(1)}` : 'no dives yet') : `best ${save.best.toFixed(1)} m`;
   document.body.classList.toggle('floor', onFoot(place));
+  document.body.classList.toggle('spot', place === 'spot');
   $('#open-cliff').setAttribute('aria-pressed', `${save.cliff}`);
   $('#open-floor').setAttribute('aria-pressed', `${save.floor}`);
   $('#open-spot').setAttribute('aria-pressed', `${save.spot}`);
@@ -251,7 +262,7 @@ function showJump(): void {
   if (state === jumpWas) return;
   jumpWas = state;
   jump.hidden = !state;
-  jump.className = state;
+  jump.className = state; // and `due` from showHint
   jump.textContent = state === 'armed' ? 'Next one' : 'Jump off';
   jump.setAttribute('aria-pressed', `${state === 'armed'}`);
   showHint();
@@ -308,16 +319,18 @@ function showHint(): void {
   const tip = foot ? (taught() >= GUIDED && runTips().showing && !over && runLessons()[taught()]?.text) || '' : save.atWall ? (wallTips.showing && CLIMB[save.wallLessons]?.text) || '' : (tips.showing && !beginning() && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = foot ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Hold to run it again' : '') : diveHint();
   const text = !playing ? (foot ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
-  const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save, place);
+  const ask = theAsk(), done = soFar(ask, combo.slice(tally.asked)), gift = nextGift(save, place);
+  // With one trick left before the dive, it is time to ask for the edge.
+  jump.classList.toggle('due', !!ask.dive && ask.tricks.length > 1 && done >= ask.tricks.length - 2 && !sim.armed);
   const some = playing && !school.watching && save.showLine && (foot ? taught() >= GUIDED : save.atWall ? save.wallLessons >= 4 : save.lessons >= 4);
   const line = some && !save.lineAway && !text && !sim.diving && sim.phase !== 'water';
   showLine.hidden = !some || !save.lineAway;
   hint.classList.toggle('line', line);
-  const ready = gift && save.toward[place] + worth(ask.tricks) >= costOf(gift, save); // this one unlocks it
+  const ready = gift && save.toward[place] + worth(ask) >= costOf(gift, save); // this one unlocks it
   hint.classList.toggle('slim', line && askSeen >= 4 && !done && !ready); // a small reminder once it has been read
   if (line) hint.replaceChildren(
     Object.assign(document.createElement('small'), { textContent: gift ? (ready ? `Land it to unlock ${gift.name}` : `${ask.tricks.length > 1 ? 'Combo' : 'Dive'} for ${gift.name}`) : ask.tricks.length > 1 ? 'Combo' : 'Dive' }),
-    lineText(ask, done), ...(gift ? [pips(save.toward[place], costOf(gift, save), worth(ask.tricks))] : []),
+    lineText(ask, done), ...(gift ? [pips(save.toward[place], costOf(gift, save), worth(ask))] : []),
   );
   else hint.textContent = text;
   // Tips and the line can be put away. The rest of the card lets touches through, as thumbs live down there.
@@ -348,7 +361,9 @@ showLine.onclick = () => {
 };
 /** The combo to land here. There always is one. */
 function theAsk(): Ask {
-  return (save.asks[place] ??= makeAsk(place, 0, save));
+  const ask = (save.asks[place] ??= makeAsk(place, 0, save));
+  if (place === 'cliff') ask.dive = true; // ones saved before there were combos don't say
+  return ask;
 }
 /** How far along the next unlock is, and how far this combo would take it. */
 function pips(now: number, all: number, more: number): HTMLElement {
@@ -447,15 +462,15 @@ function checkLooks(): void {
 }
 
 /** Did that finish a combo? Then it pays, the next one is already up, and there may be something new to wear. Says what to tell the player. */
-function checkCombo(run = combo, extra = 0): string {
-  const ask = theAsk(), won = run === combo ? tally.pay(ask, combo) : reward(ask, run);
+function checkCombo(dive = '', extra = 0): string {
+  const ask = theAsk(), won = dive ? reward(ask, [...combo.slice(tally.asked), dive], [dive]) : tally.pay(ask, combo);
   if (!won) return '';
   if (won.asked) {
     askSeen = 0;
     save.asks[place] = makeAsk(place, ask.n + 1, save);
   }
   save.lines++;
-  const from = place === 'cliff' && run === combo ? 'bed' : place; // on the trampoline still, waiting to jump off
+  const from = place === 'cliff' && !dive ? 'bed' : place; // on the trampoline still, waiting to jump off
   // The combo on the card is what unlocks things. Anything else only fills them up, unless there is no card.
   const points = won.points + extra, got = earn(save, points, from, won.asked || !save.showLine || save.lineAway ? 1 : 0), next = nextGift(save, from), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
   scene.celebrate(sim.x);
@@ -519,23 +534,28 @@ function say(title: string, sub: string, kind = ''): void {
     return n ? [' ', whole] : [whole];
   }));
   callout.className = kind;
+  callout.classList.toggle('long', name.textContent!.length > 16);
   callout.querySelector('em')!.textContent = sub;
   callout.classList.remove('show');
-  void callout.offsetWidth; // restart the animation
+  const tall = callout.offsetHeight; // reading it also restarts the animation
+  comboLine.style.translate = `0 ${Math.max(0, tall - 84)}px`; // a name on two lines needs the room
   callout.classList.add('show');
 }
 
 /** The run of tricks so far, newest last: Double back × Full-in × Full-out. */
 function showCombo(over: boolean): void {
-  comboLine.hidden = combo.length < 2;
+  const spot = place === 'spot';
+  comboLine.hidden = combo.length < (spot ? 1 : 2);
   comboLine.classList.toggle('over', over);
-  if (over || combo.length < 2) return;
-  const recent = combo.slice(-4), hidden = combo.length - recent.length;
+  if (over || comboLine.hidden) return;
+  const recent = combo.slice(spot ? -3 : -4), hidden = combo.length - recent.length;
   const cross = () => Object.assign(document.createElement('i'), { textContent: '×' });
   comboLine.replaceChildren();
-  if (hidden) comboLine.append(`+${hidden}`, cross());
+  if (hidden) comboLine.append(`+${hidden}`, ...(spot ? [] : [cross()]));
   recent.forEach((name, i) => {
-    if (i) comboLine.append(cross(), document.createElement('wbr'));
+    // Written down the way trickers do it, with how each one goes into the next.
+    if (spot) comboLine.append(Object.assign(document.createElement('i'), { textContent: (ways[hidden + i] || '').toLowerCase().replace('j-', 'J-').replace('through', '') || '›' }), document.createElement('wbr'));
+    else if (i) comboLine.append(cross(), document.createElement('wbr'));
     comboLine.append(Object.assign(document.createElement('span'), { textContent: name, className: i === recent.length - 1 ? 'new' : '' }));
   });
 }
@@ -544,7 +564,7 @@ function showCombo(over: boolean): void {
 function endCombo(title: string): void {
   const n = combo.length;
   if (title || n > 1) say(title || `${n} trick combo`, title && n > 1 ? `after a ${n} trick combo` : '', title ? 'flop' : '');
-  if (n > 1) showCombo(true);
+  if (n > 1 || place === 'spot') showCombo(true);
   newRun();
   sound.ended();
   tape.endRun();
@@ -583,7 +603,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
     if (entry === 'perfect') scene.bump(0.12);
     const best = Math.max(0, ...Object.values(save.dives));
     keep(dive.name, 'dive');
-    const won = checkCombo([dive.name], entry === 'perfect' ? 1 : 0);
+    const won = checkCombo(dive.name, entry === 'perfect' ? 1 : 0);
     say(dive.name, `${won || FOLD[entry]}. ${score.toFixed(1)}${!won && score > best && best ? ', your best yet' : ''}`, won ? 'line' : entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
     if (entry === 'perfect') sound.cheer();
     else if (entry === 'good') sound.perfect(2);
@@ -593,6 +613,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
   sound.ended();
   tape.endRun();
   showCombo(false);
+  sayInto();
   store(save);
   showBest();
   showHint();
@@ -670,7 +691,9 @@ function handle(e: GameEvent): void {
   if (e.type === 'flow') {
     // How she got from one to the next, along with how well: "Perfect swingthrough".
     const fresh = performance.now() - timingShown < 400 && /perfect|good/.test(timing.className);
-    timing.textContent = fresh ? `${timing.textContent} ${e.link.toLowerCase()}` : e.link;
+    const how = e.link === 'J-step' ? e.link : e.link.toLowerCase(), more = pass.link(e.link);
+    way = e.link;
+    timing.textContent = (fresh ? `${timing.textContent} ${how}` : e.link) + (more ? ` +${more}` : '');
     if (!fresh) showTiming('soft');
   }
   if (e.type === 'go') { // a new pass
@@ -713,9 +736,10 @@ function handle(e: GameEvent): void {
     // The last trick's name is still up, so only what is under it changes.
     if (e.clean) pass.total = Math.round((pass.total * 1.1) / 5) * 5;
     if (combo.length > 1) callout.querySelector('em')!.textContent = `${e.clean ? 'Stuck it' : 'Saved it'}. ${endPoints()}`;
-    if (combo.length > 1) showCombo(true);
+    if (combo.length > 1 || place === 'spot') showCombo(true);
     if (e.clean && e.moves > 2) {
       scene.feel(1);
+      if (place === 'spot') scene.cheer(1);
       sound.cheer();
       buzz(FEELS.cheer());
     }
@@ -784,6 +808,7 @@ function handle(e: GameEvent): void {
       slowed = 0.12 + 0.42 * force;
       frozen = 0.035 + 0.075 * force;
       if (sim.hard) endPoints();
+      if (place === 'spot') scene.cheer(-1);
       const name = hit === 'head' ? (inFront && force > 0.6 ? 'Scorpion' : 'Lawn dart') : { front: 'Face plant', back: 'Back slap', ball: 'Cannonball', feet: 'Cased it' }[hit];
       keep(name, 'crash');
       endCombo(name);
@@ -791,6 +816,8 @@ function handle(e: GameEvent): void {
       const size = e.flips + e.halfTwists / 2;
       if (e.trick) {
         combo.push(e.trick);
+        ways[combo.length - 1] = way;
+        if (place === 'spot' && (size > 2 || combo.length % 3 === 0) && e.grade !== 'sketchy') scene.cheer(Math.min(1, 0.3 + 0.12 * size + 0.05 * combo.length));
         sound.trick(combo.length, size, { stomped: 1, clean: 0.6, sketchy: 0.15 }[e.grade]);
         buzz(e.grade === 'stomped' ? FEELS.stomp(size) : FEELS[e.grade]());
         if (e.grade === 'stomped' && !sim.hard) scene.ripple(sim.x, 0.8, true);

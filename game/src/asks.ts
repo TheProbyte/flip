@@ -14,6 +14,7 @@ export const isAt = (s: At, p: Place): boolean => (p === 'floor' ? s.floor : p =
 export interface Ask {
   n: number; // how many there have been here, landed or swapped
   tricks: string[];
+  dive?: boolean; // the last of them is a dive
 }
 /** What makes a combo fit the player. */
 export interface Level { best: number; tricks: Record<string, number>; twoHands: boolean; dives: Record<string, number>; passBest: number; spotBest?: number; lines?: number }
@@ -147,6 +148,54 @@ const TWO_THUMBS = /Raiz|Aerial|Butterfly|Side flip/;
 /** Dives, easiest first. All of them work from any height. */
 export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webster', 'Full twist classic', 'Cork', 'B-twist', 'Double front', 'Gainer double back', 'Barani', 'Gainer half', 'Double Webster', 'Rudi', 'Snatch cannon', 'Triple front', 'Gainer triple back'];
 
+/** Off the cliff, easiest first: a dive, or tricks on the trampoline that go straight into one. They all land facing the edge. */
+export const CLIFFS = lines(`
+  Classic
+  Gainer
+  Back tuck x Classic
+  Front layout
+  Front tuck x Classic
+  Front tuck
+  Back tuck x Gainer
+  Webster
+  Front tuck x Front tuck
+  Full twist classic
+  Back layout x Full twist classic
+  Back tuck x Front tuck x Classic
+  Cork
+  Full x Gainer
+  Back tuck x Cork
+  B-twist
+  Back layout x B-twist
+  Full x Cork
+  Double front
+  Double back x Gainer
+  Back tuck x Full x Webster
+  Gainer double back
+  Double back x Double front
+  Full x Back tuck x Gainer double back
+  Barani
+  Double back x Barani
+  Back layout x Full x Gainer half
+  Double full x Cork
+  Double Webster
+  Double back x Gainer double back
+  Rudi
+  Double full x Double front
+  Full x Double full x B-twist
+  Full x Rudi
+  Snatch cannon
+  Double back x Double full x Gainer double back
+  Double back x Snatch cannon
+  Triple front
+  Double full x Rudi
+  Double back x Double back x Triple front
+  Gainer triple back
+  Triple back x Gainer triple back
+  Double full x Double back x Snatch cannon
+  Full x Double back x Double full x Gainer triple back
+`);
+
 /** By the wall, easiest first. A trick off the wall starts on the back, and so does the run up it. */
 export const WALLS = lines(`
   Wall walk x Drop in
@@ -197,7 +246,7 @@ const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, 
 
 export function makeAsk(place: Place, n: number, you: Level): Ask {
   const r = random(`${place}#${n}`), pick = <T>(a: T[]): T => a[Math.floor(r() * a.length)];
-  if (place === 'cliff') return { n, tricks: [climb(DIVES, place, n, DIVES.filter((d) => you.dives[d]).length)] };
+  if (place === 'cliff') return { n, dive: true, tricks: climb(CLIFFS, place, n, DIVES.filter((d) => you.dives[d]).length) };
   if (place === 'floor') return { n, tricks: climb(PASSES, place, n, Math.min(12, Math.floor(you.passBest / 75))) };
   if (place === 'spot') return { n, tricks: climb(you.twoHands ? TRICKING : TRICKING.filter((c) => !c.some((t) => TWO_THUMBS.test(t))), place, n, Math.min(12, Math.floor((you.spotBest ?? 0) / 75))) };
   if (place === 'wall') return { n, tricks: climb(WALLS, place, n, 2 * WALL_TRICKS.filter((t) => you.tricks[t]).length) };
@@ -231,14 +280,18 @@ export function progress(ask: string[], combo: string[]): number {
   return 0;
 }
 
-/** Two tricks 1, three 2, four 4, five 6. The harder dives 2, the hardest 3. A perfect fold adds one to a dive. */
-export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 11 ? 3 : DIVES.indexOf(tricks[0]) > 4 ? 2 : 1);
+const diveWorth = (name: string): number => (DIVES.indexOf(name) > 11 ? 3 : DIVES.indexOf(name) > 4 ? 2 : 1);
+/** Two tricks 1, three 2, four 4, five 6. The harder dives 2, the hardest 3, and one more for each trick before it. A perfect fold adds one to a dive. */
+export const worth = ({ tricks, dive }: Pick<Ask, 'tricks' | 'dive'>): number =>
+  (dive || tricks.length < 2 ? diveWorth(tricks[tricks.length - 1]) + tricks.length - 1 : tricks.length - 1 + Math.max(0, tricks.length - 3));
+/** How far along it is while she is still on the trampoline. The dive itself can't have been done yet. */
+export const soFar = ({ tricks, dive }: Ask, combo: string[]): number => progress(dive ? tricks.slice(0, -1) : tricks, combo);
 
 export const MIXED = 5;
 export interface Won { points: number; asked: boolean }
 /** Points for the ask, worth more the longer it is, or simply for enough different tricks among the `fresh` ones: those nothing has been paid for yet. */
-export function reward(ask: Ask, run: string[], fresh = run): Won | null {
-  if (progress(ask.tricks, run) === ask.tricks.length) return { points: worth(ask.tricks), asked: true };
+export function reward(ask: Ask, run: string[], fresh = run, done = true): Won | null {
+  if (done && progress(ask.tricks, run) === ask.tricks.length) return { points: worth(ask), asked: true };
   return new Set(fresh).size >= MIXED ? { points: 2, asked: false } : null;
 }
 /** Pays for a combo as it grows, and for each trick in it once. */
@@ -247,7 +300,7 @@ export class Tally {
   private paid = 0;
 
   pay(ask: Ask, combo: string[]): Won | null {
-    const won = reward(ask, combo.slice(this.asked), combo.slice(this.paid));
+    const won = reward(ask, combo.slice(this.asked), combo.slice(this.paid), !ask.dive);
     if (won) this.paid = combo.length; // a mix leaves the ask as far along as it was
     if (won?.asked) this.asked = combo.length;
     return won;

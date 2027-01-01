@@ -32,6 +32,18 @@ describe('tips', () => {
 });
 
 describe('the score of a pass', () => {
+  it('pays for each way from one trick to the next once in a run, and more for each new one', () => {
+    const s = new PassScore();
+    expect(s.link('J-step')).toBe(0); // the way in
+    s.add('Cork');
+    const before = s.total, got = [s.link('Swingthrough'), s.link('Swingthrough'), s.link('Vanish')];
+    expect(got).toEqual([40, 0, 60]);
+    expect(s.total).toBe(before + 100);
+    s.clear();
+    s.add('Cork');
+    expect(s.link('Swingthrough')).toBe(40);
+  });
+
   const flight = (flips: number, halfTwists = 0) => ({ did: { shape: 'tuck' } as never, flips, halfTwists, grade: 'clean' as const });
   it('pays for new tricks, bigger tricks, a longer pass and the foam at the end', () => {
     const s = new PassScore(), first = s.add('Back tuck', flight(1)), again = s.add('Back tuck', flight(1)), full = s.add('Full', flight(1, 2));

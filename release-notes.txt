@@ -1,6 +1,6 @@
-New place: a tricking spot, flat on the grass. Hold to run, swipe, let go at the lights. She lands on the leg that trick really lands on and goes again from there
-Real transitions, named as you do them: swingthrough, reversal, vanish, pop, reverse pop and punch. 540s and tornado kicks too
-Combos get harder as you go now, at the tumble track, the wall, the tricking spot and the cliff. The same one never comes twice in a row
-A cork off the cliff is a cork from any height. It used to go round twice
-Put the combo card away with its X and a small Combo button brings it back
-New things to unlock with tricking combos, and three new outfits
+Cliff combos: flip on the trampoline and go straight into the dive. Tap Jump off during your last trick. They start at one trick and a dive and go up to four
+The tricking spot is its own thing now. You J-step in, so a cork or a backflip starts with your back turned, and the steps between tricks are new for every pair
+Closer view there, quicker and lower tricks, and friends who cheer when you link them and wince when you crash
+Your run is written out with the transitions in it. Each different one you use in a run is worth more than the last
+Fixed: holding late in one flip could stop the next one from tucking
+Fixed: long trick names no longer cover the combo under them

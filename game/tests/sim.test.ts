@@ -5,7 +5,7 @@ import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
 import { BEDS, costOf, earn, freshFit, GIFTS, goFor, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
 import { HAIR } from '../src/render/hair';
-import { DIVES, makeAsk, PASSES, progress, reward, Tally } from '../src/asks';
+import { CLIFFS, DIVES, makeAsk, PASSES, progress, reward, soFar, Tally, worth } from '../src/asks';
 import { BOOK, ENTRIES } from '../src/sim/book';
 import { Demo, type Script } from '../src/sim/demo';
 import { DEMOS } from '../src/sim/demos';
@@ -39,6 +39,15 @@ describe('body', () => {
 });
 
 describe('trampoline', () => {
+  it('tucks after a full that ended with the thumb held, once it has lifted and come down on the bed', () => {
+    const demo = new Demo(DEMOS.Full, 'feet'), { sim } = demo;
+    for (let i = 0; i < 20 / STEP && !demo.landed; i++) demo.step();
+    expect([demo.landed, sim.phase]).toEqual(['Full', 'bed']);
+    for (let i = 0; i < 12; i++) sim.step(idle);
+    for (let i = 0; i < 2 / STEP && !(sim.phase === 'air' && sim.airTime > 0.5); i++) sim.step({ down: true, dx: sim.phase === 'air' || sim.bedProgress > 0.57 ? -70 : 0, dy: 0 });
+    expect(sim.thumb?.now).toBe('tuck');
+  });
+
   it('keeps momentum constant in the air whatever the thumb does', () => {
     const sim = new Trampoline({ ...DEFAULTS });
     sim.momentum = -2;
@@ -1176,7 +1185,7 @@ describe('looks', () => {
     expect(reward({ n: 0, tricks: ['A', 'B', 'C', 'D'] }, ['A', 'B', 'C', 'D'])!.points).toBeGreaterThan(reward({ n: 0, tricks: ['A', 'B', 'C'] }, ['A', 'B', 'C'])!.points);
     for (let n = 0; n < 50; n++) {
       expect(PASSES).toContainEqual(makeAsk('floor', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 2000 }).tricks);
-      expect(DIVES).toContain(makeAsk('cliff', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 0 }).tricks[0]);
+      expect(CLIFFS).toContainEqual(makeAsk('cliff', n, { best: 9, tricks: {}, twoHands: true, dives: {}, passBest: 0 }).tricks);
     }
   });
   it('pays for each trick once, however long the combo gets', () => {
@@ -1246,6 +1255,9 @@ describe('choosing a height', () => {
   });
 });
 
+/** Ways to hold on the way down. */
+const WAYS = [[], [[0, 0.7, 't']], [[0, 1.4, 't']], [[0.9, 1.4, 'x']], [[0, 1.1, 't']], [[0, 1.9, 't']], [[0, 2.4, 't']], [[0.5, 0.9, 'x']], [[0.5, 1.4, 'x']], [[0.4, 2, 'x']], [[0.3, 0.6, 'x']]] as Parameters<typeof dive>[0]['holds'][];
+
 describe('cliff', () => {
   it('clears the rock, goes in and comes back up from any bounce', () => {
     for (const h of [1.5, 2.5, 5, 9, 16, 24]) for (const swipe of [0, 70, -70]) {
@@ -1275,11 +1287,35 @@ describe('cliff', () => {
   });
 
   it.each(DIVES)('can really do the dive it asks for: %s', (want) => {
-    const slant = /Webster/.test(want) ? -62 : /^(Cork|B-twist|Snatch cannon)$/.test(want) ? 62 : 0, ways = [[], [[0, 0.7, 't']], [[0, 1.4, 't']], [[0.9, 1.4, 'x']], [[0, 1.1, 't']], [[0, 1.9, 't']], [[0, 2.4, 't']], [[0.5, 0.9, 'x']], [[0.5, 1.4, 'x']], [[0.4, 2, 'x']], [[0.3, 0.6, 'x']]] as Parameters<typeof dive>[0]['holds'][];
+    const slant = /Webster/.test(want) ? -62 : /^(Cork|B-twist|Snatch cannon)$/.test(want) ? 62 : 0;
     for (const h of [2, 5, 11]) { // from any height, as the card doesn't say which
-      const names = (slant ? [70, -70] : [0, 70, -70]).flatMap((swipe) => ways.map((holds) => dive({ h, swipe, slant, holds }).dive.name));
+      const names = (slant ? [70, -70] : [0, 70, -70]).flatMap((swipe) => WAYS.map((holds) => dive({ h, swipe, slant, holds }).dive.name));
       expect([h, names.includes(want)]).toEqual([h, true]);
     }
+  });
+
+  it.each(CLIFFS.filter((c) => c.length > 1).map((c) => c.join(' x ')))('can go straight from the trampoline into the dive: %s', (line) => {
+    const tricks = line.split(' x '), want = tricks.pop()!, last = tricks[tricks.length - 1];
+    expect(DIVES).toContain(want);
+    for (const name of tricks) expect(ENTRIES.find((e) => e.name === name)?.t).toMatchObject({ from: 'feet', to: 'feet' });
+    const landed = () => {
+      const demo = new Demo(DEMOS[last], 'feet');
+      for (let i = 0; i < 20 / STEP && !demo.landed; i++) demo.step();
+      expect([demo.landed, Math.cos(demo.sim.twist) > 0]).toEqual([last, true]); // and facing the edge
+      return demo.sim;
+    };
+    const slant = /Webster/.test(want) ? -62 : /^(Cork|B-twist|Snatch cannon)$/.test(want) ? 62 : 0, swipes = slant ? [70, -70] : [0, 70, -70];
+    const found = swipes.some((swipe) => WAYS.some((holds) => dive({ after: landed(), swipe, slant, holds }).dive.name === want));
+    expect([line, found]).toEqual([line, true]);
+  });
+
+  it('counts a combo off the cliff only once the dive is done', () => {
+    const ask = { n: 0, tricks: ['Back tuck', 'Gainer'], dive: true }, tally = new Tally();
+    expect(tally.pay(ask, ['Back tuck', 'Gainer'])).toBeNull(); // both on the trampoline
+    expect(reward(ask, ['Back tuck', 'Gainer'])).toMatchObject({ asked: true });
+    expect(reward(ask, ['Full', 'Gainer'])).toBeNull();
+    expect([soFar(ask, ['Back tuck']), soFar(ask, ['Back tuck', 'Gainer'])]).toEqual([1, 0]);
+    expect(worth(ask)).toBeGreaterThan(worth({ tricks: ['Gainer'], dive: true }));
   });
 
   it('keeps a layout turning until just before the water', () => {

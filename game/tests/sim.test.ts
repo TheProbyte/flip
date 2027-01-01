@@ -1,5 +1,6 @@
 import { hourAt } from '../src/render/palette';
 import { dive } from './dives';
+import { jumpOnce } from './flat';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
 import { BEDS, costOf, earn, freshFit, GIFTS, goFor, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
@@ -182,6 +183,42 @@ describe('drops', () => {
     expect(lands.filter((l) => l.grade === 'flop').length).toBe(0);
     expect(lands.some((l, i) => l.surface === 'feet' && lands[i - 1]?.surface === 'back')).toBe(true);
     expect(play(30, { lean: 0.25, flips: 0 }, 0).lands.some((l) => l.trick === 'Front drop')).toBe(true);
+  });
+
+  it('a quick flick in the air lands on the back or the front, out of a jump or a flip', () => {
+    for (const h of [2, 4, 8]) for (const swipe of [0, -70, 70]) for (const [px, to] of [[-50, 'back'], [50, 'front']] as const) {
+      const T = Math.sqrt((8 * h) / DEFAULTS.gravity);
+      for (const at of [0.15, 0.35, 0.5]) {
+        const { lands: [e], said } = jumpOnce({ h, swipe, flicks: [[T * at, px]] });
+        expect([h, swipe, at, said, e.surface, e.grade, e.trick]).toEqual([h, swipe, at, [to], to, 'clean', to === 'back' ? 'Back drop' : 'Front drop']);
+      }
+    }
+  });
+  it('does what it said, whatever else is going on, or says it is too late', () => {
+    const r = rng(5);
+    let yes = 0, late = 0;
+    for (let i = 0; i < 160; i++) {
+      const h = 2 + r() * 12, T = Math.sqrt((8 * h) / DEFAULTS.gravity), at = T * (0.1 + 0.75 * r()), px = r() < 0.5 ? -50 : 50, swipe = [0, -70, 70][i % 3], slant = swipe ? [0, 0, 62, -62][i % 4] : 0;
+      const { lands: [e], said } = jumpOnce({ h, swipe, slant, flicks: [[at, px]], ...(i % 2 && at > 0.4 && { tuck: [0.05, at - 0.1] }), ...(i % 5 === 0 && at > 0.9 && { twist: [0.2, at - 0.2, 70] }) });
+      if (!said.length) continue; // so late that it is for the next one
+      if (said[0] === 'late') { late++; continue; }
+      yes++;
+      expect([i, e.surface, e.grade]).toEqual([i, px < 0 ? 'back' : 'front', 'clean']);
+    }
+    expect(yes).toBeGreaterThan(100);
+    expect(late).toBeLessThan(32);
+  });
+  it('the same flick again is back to the feet, and the other one swaps', () => {
+    const land = (flicks: [number, number][], swipe = 0) => jumpOnce({ h: 6, swipe, flicks }).lands[0];
+    expect(land([[0.5, -50], [0.9, -50]])).toMatchObject({ surface: 'feet', trick: '' });
+    expect(land([[0.5, -50], [0.9, 50]]).surface).toBe('front');
+    expect(land([[0.5, 50], [0.9, 50]], -70)).toMatchObject({ surface: 'feet', trick: 'Back layout' });
+  });
+  it('lies back smoothly', () => {
+    for (const h of [2, 5, 12]) for (const at of [0.3, 0.6]) expect(jumpOnce({ h, flicks: [[at, -50]] }).jolt).toBeLessThan(45);
+  });
+  it('a back drop goes straight into a kaboom', () => {
+    for (const h of [3, 5, 9]) expect(jumpOnce({ h, flicks: [[0.5, -50]], then: 'kaboom' }).lands.map((e) => [e.trick, e.grade === 'flop'])).toEqual([['Back drop', false], ['Kaboom', false]]);
   });
 
   it('names a plain pike jump', () => {

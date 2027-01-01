@@ -50,6 +50,7 @@ export type GameEvent =
   | { type: 'land'; grade: Grade; trick: string; did: TrickInput; surface: Surface; flips: number; halfTwists: number; height: number; tight: boolean; crash?: Crash }
   | { type: 'slam'; force: number } // the body hits the bed again after a crash
   | { type: 'pick'; name: string; early: boolean }
+  | { type: 'flat'; to: Surface; late: boolean } // changed in the air what to land on, or asked too late to
   | { type: 'lowest'; loading: boolean }
   | { type: 'timing'; call: Timing; row: number; loaded?: boolean } // the moment the thumb lets go
   | { type: 'launch'; height: number; timing: number; lean: number; dropping: boolean; fast: boolean }
@@ -162,7 +163,7 @@ export class Trampoline {
   protected timing = 0; // 0..1 quality of the release
   protected released = false;
   protected threwBig = 0; // `big` for the flip in the air, while the next one is being chosen
-  protected touch = { age: 0, second: false, twisted: false, idle: false, twist: 0 }; // the thumb that is down now. Idle: nothing left to do in this jump but twist
+  protected touch = { age: 0, second: false, twisted: false, idle: false, twist: 0, air: false, was: { tuck: 0, pike: 0, folds: 0, stalls: 0, open: 0 } }; // the thumb that is down now. Idle: nothing left to do in this jump but twist
   protected dxRef = 0;
   protected dyRef = 0;
   protected bedPhase = 0; // 0 touch, 0.5 lowest, 1 take-off
@@ -195,6 +196,8 @@ export class Trampoline {
   protected heeled = false;
   protected kicking = false; // heels on their way into the bed
   meantFlat = false; // this jump was started as a drop
+  flat: '' | 'back' | 'front' = ''; // asked for in the air, flipping or not
+  flatAsked = 9; // s since that last changed
   protected flightTime = 1;
   protected blendFrom: Joints | null = null;
   protected blend = 0;
@@ -299,7 +302,7 @@ export class Trampoline {
 
   /** What each way to swipe would throw, while there is a thumb down choosing one. Up, level and down, to the left and then to the right. */
   get choices(): { names: string[]; now: number } | null {
-    if (!this.loading || !this.wasDown || this.lying || (this.touch.twisted && !this.picked) || !this.canChoose) return null;
+    if (!this.loading || !this.wasDown || this.lying || this.flat || (this.touch.twisted && !this.picked) || !this.canChoose) return null;
     const kinds = this.sideways ? (['side', 'side', 'raiz'] as const) : (['gainer', 'plain', 'cork'] as const);
     const names = [-1, 1].flatMap((way) => kinds.map((k) => THROWS[k][way * this.facing < 0 ? 0 : 1]));
     if (this.sideways) names[0] = names[3] = '';
@@ -460,12 +463,13 @@ export class Trampoline {
     const hurry = 0.66 + 0.28 * help + 0.3 * twisting + 0.2 * this.threwBig;
     // In a low jump an open body may hurry enough for one flip. A tuck gets nothing extra, so doubles still take height.
     const enough = this.lying ? 0 : (this.tuning.lowSpin * help * TAU) / this.flightTime / Math.max(1, Math.abs(this.momentum));
-    return [0.5 - 0.4 * Math.min(help, 1.2), Math.max(hurry, Math.min(1.7, enough))];
+    const lo = 0.5 - 0.4 * Math.min(help, 1.2), hi = Math.max(hurry, Math.min(1.7, enough));
+    return this.flat ? [lo * 0.5, hi * 1.35] : [lo, hi]; // a quarter turn off is a long way, and the arms and legs do a lot
   }
 
   /** The upright an opening body can best reach from here, the steer it takes and what would be left over. */
-  protected plan(more = 0): { flips: number; steer: number; err: number } {
-    const dir = Math.sign(this.momentum), left = this.timeToBed();
+  protected plan(more = 0): { n: number; flips: number; steer: number; err: number } {
+    const dir = Math.sign(this.momentum), left = this.flat ? this.timeToFlat() : this.timeToBed(), flat = dir * this.flatTurn;
     // Turn while still opening, and turn once open, which steer scales.
     let fixed = 0, open = 0, pose = this.pose;
     for (let t = 0; t < left; ) {
@@ -477,12 +481,13 @@ export class Trampoline {
       t += dt + 1e-9;
     }
     const [lo, hi] = this.steerRange();
-    let best = { flips: 1, steer: 1, err: Infinity }, cost = Infinity;
-    for (let n = 1; n < 16; n++) {
-      const need = n * TAU - dir * this.angle - fixed;
+    let best = { n: 1, flips: 1, steer: 1, err: Infinity }, cost = Infinity;
+    for (let n = this.flat ? 0 : 1; n < 16; n++) {
+      const need = n * TAU + flat - dir * this.angle - fixed;
+      if (this.flat && need + fixed < 0.1) continue; // gone past already
       const want = need / Math.max(open, 1e-3), steer = clamp(want, lo, hi);
       const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY - 0.4 * this.threwBig) - more * n;
-      if (c < cost) [cost, best] = [c, { flips: n, steer, err }];
+      if (c < cost) [cost, best] = [c, { n, flips: this.flat ? Math.floor((Math.round((n * TAU + flat - dir * this.startAngle) / (TAU / 4)) + 1) / 4) : n, steer, err }];
     }
     return best;
   }
@@ -493,14 +498,14 @@ export class Trampoline {
       this.aim = null;
       this.steerTo = 1;
     } else if (this.aim === null) {
-      const { flips, steer } = this.plan(0.03); // let go just as the count goes up: take the higher one
-      this.aim = flips;
+      const { n, steer } = this.plan(0.03); // let go just as the count goes up: take the higher one
+      this.aim = n;
       this.steerTo = steer;
-      this.offBy = clamp((steer - EASY) / 0.6, -1, 1) * 26 * DEG;
+      this.offBy = this.flat ? 0 : clamp((steer - EASY) / 0.6, -1, 1) * 26 * DEG;
     } else if (this.ticks++ % 4 === 0) {
-      const dir = Math.sign(this.momentum), left = Math.max(this.timeToBed(), 0.02);
+      const dir = Math.sign(this.momentum), left = Math.max(this.flat ? this.timeToFlat() : this.timeToBed(), 0.02);
       const size = this.size(), none = Math.abs(this.turnRate(size, 0)), all = Math.abs(this.turnRate(size, 1));
-      const need = this.aim * TAU - this.offBy - dir * this.angle;
+      const need = this.aim * TAU + dir * this.flatTurn - this.offBy - dir * this.angle;
       if (all - none > 0.05) this.steerTo = clamp((need / left - none) / (all - none), ...this.steerRange());
     }
     this.steer += (this.steerTo - this.steer) * (1 - Math.exp(-14 * STEP));
@@ -517,6 +522,7 @@ export class Trampoline {
 
   /** The body with no thumb on it: a throw into the flip, a stretch through it, arms up to land. */
   protected restingPose(toBed: number): Pose {
+    if (this.flat && !this.flipping) return dropMove(this.flat === 'back', clamp(1.5 - toBed * 1.7, 0, 1), Math.sin(this.airTime * 4.3));
     const own = !!this.style && !!wayOf(this.style, this.throwsBack).path; // its last pose is the landing already
     const reach = own ? clamp((this.round - 0.85) * 8, 0, 1) * clamp(1.5 - toBed * 3, 0, 1) : clamp(1.5 - toBed * 3, 0, 1), meet = clamp(1 - toBed * 5, 0, 1);
     // Weightless arms and legs are never quite still.
@@ -530,6 +536,7 @@ export class Trampoline {
       move.swing += 0.1 * drift;
       move.split += 0.05 * drift;
       const land = mixPose(landingPose(this.style, back), POSES.meet, meet * (this.style ? 0.35 : 1));
+      if (this.flat) return mixPose(move, dropMove(this.flat === 'back', 1, drift), clamp(1.5 - toBed * 2.4, 0, 1));
       // A thumb already down for the next one: the arms start back early.
       // One already chosen: in time to come down on the leg it leaves from.
       if (this.picked && this.lean) return mixPose(mixPose(move, land, reach), this.setFor(), clamp(1.45 - toBed * 3.6, 0, 1));
@@ -574,6 +581,47 @@ export class Trampoline {
     return Math.max(0, this.vy + Math.sqrt(Math.max(0, this.vy * this.vy + 2 * g * over))) / g;
   }
 
+  /** s until a body lying flat would meet the bed: it falls further than one on its feet. */
+  protected timeToFlat(): number {
+    const g = this.tuning.gravity, over = this.y - 0.16;
+    return Math.max(0, this.vy + Math.sqrt(Math.max(0, this.vy * this.vy + 2 * g * over))) / g;
+  }
+
+  /** How far from upright that is, rad: a quarter turn one way or the other, by which way the twist will leave her facing. */
+  protected get flatTurn(): number {
+    if (!this.flat) return 0;
+    const twist = this.freeTwist ? this.startTwist + wayOf(this.style, this.throwsBack).twists * Math.PI : Math.round((this.twist + this.twistVel * 0.1) / Math.PI) * Math.PI;
+    return ((this.flat === 'front' ? 1 : -1) * (Math.cos(twist) >= 0 ? 1 : -1) * Math.PI) / 2;
+  }
+
+  /** A quick flick up in the air is for the back, face up, and down for the front. The same again is for the feet after all. */
+  protected goFlat(input: Controls, toBed: number): boolean {
+    const { touch } = this, { dx, dy } = input;
+    if (!touch.air || this.loading || this.diving || this.hard || touch.age > 0.2 || Math.abs(dy) < 28 || Math.abs(dy) < Math.abs(dx) * 1.6) return false;
+    const side = dy < 0 ? 'back' : 'front', was = { flat: this.flat, meant: this.meantFlat, momentum: this.momentum }, spun = this.flipping;
+    // Too short to have been a tuck or a pike.
+    ({ folds: this.folds, stalls: this.stalls, open: this.openTime } = touch.was);
+    this.held = { tuck: touch.was.tuck, pike: touch.was.pike };
+    this.flat = this.flat === side ? '' : side;
+    this.aim = null;
+    let late = toBed < 0.12;
+    if (spun) late ||= this.plan().err > (this.flat ? 14 : 50) * DEG;
+    else {
+      late ||= Math.abs(this.flatLeft) / Math.max(0.05, this.timeToFlat()) > 6.5;
+      this.meantFlat = !!this.flat;
+      if (!late) [this.lean, this.dropping] = this.picked ? [this.lean, this.dropping] : [0, false];
+    }
+    if (late) ({ flat: this.flat, meant: this.meantFlat, momentum: this.momentum } = was);
+    else this.flatAsked = 0;
+    this.events.push({ type: 'flat', to: late ? side : this.flat || 'feet', late });
+    return true;
+  }
+
+  /** With no flip to steer: the turn still to go, rad, the short way. */
+  protected get flatLeft(): number {
+    return offUpright(this.flatTurn - this.angle);
+  }
+
   protected stepAir(input: Controls, pressed: boolean, letGo: boolean): void {
     const T = this.tuning;
     this.airTime += STEP;
@@ -584,7 +632,7 @@ export class Trampoline {
       this.kept = coming && this.loading && this.swipedAlready;
       this.picking = false;
       this.dxRef = this.dyRef = 0;
-      this.touch = { age: 0, second: false, twisted: false, idle: spare && toBed >= T.loadBuffer, twist: this.twist };
+      this.touch = { age: 0, second: false, twisted: false, idle: spare && toBed >= T.loadBuffer, twist: this.twist, air: false, was: { ...this.held, folds: this.folds, stalls: this.stalls, open: this.openTime } };
       if (!this.kept && !this.ahead) {
         this.loading = spare && toBed < T.loadBuffer;
         this.swingHeld = this.vy > 0 && this.airTime < 0.16 && !this.swung;
@@ -592,6 +640,7 @@ export class Trampoline {
         this.timing = 0;
         this.released = false;
       }
+      this.touch.air = !this.loading && !this.swingHeld;
     }
     if (this.vy > 0 && this.picked) {
       this.picked = false;
@@ -625,7 +674,8 @@ export class Trampoline {
     const upright = Math.abs(this.momentum) < 0.5 && !this.lying, { touch } = this;
     touch.age += STEP;
     touch.second ||= !!input.second && input.down;
-    if (letGo) this.flick(input);
+    if (letGo && !this.goFlat(input, toBed)) this.flick(input);
+    this.flatAsked += STEP;
     if (this.vy < 0 && !this.diving && !this.loading && toBed < T.loadBuffer) {
       // A thumb that is still, in a jump with nothing left to do, turns into getting ready, so holding early is never wrong.
       // One that has twisted stays with this jump until it lifts or comes back to rest in the middle.
@@ -721,10 +771,14 @@ export class Trampoline {
 
     if (this.diving) this.steerFlat(!holding || this.closing || (twisting && !this.flipping), toBed);
     else {
+      if (this.flatAsked < 9 && !this.flipping && toBed > 0.02) { // lie back, or tip forward, in time
+        const want = clamp((this.flatLeft / (this.flat ? this.timeToFlat() : toBed)) * this.size(), -7, 7);
+        this.momentum += (want - this.momentum) * (1 - Math.exp(-12 * Math.min(1, this.flatAsked / 0.15) * STEP)); // eased into
+      }
       this.steerHome(!holding || twisting);
       this.angle += this.spinRate * STEP;
     }
-    if (!this.diving && !holding && !this.flipping && this.vy < 0 && toBed > 0.02) this.lineUp(toBed);
+    if (!this.diving && !holding && !this.flipping && this.flatAsked >= 9 && this.vy < 0 && toBed > 0.02) this.lineUp(toBed);
     const flips = Math.floor(Math.abs(this.angle - this.startAngle) / TAU);
     if (this.halfAt > 8 && Math.abs(this.twist - this.startTwist) > Math.PI * 0.8) this.halfAt = Math.abs(this.angle - this.startAngle) / TAU;
     if (flips > this.twistMarks.length) this.twistMarks.push(Math.abs(this.twist - this.startTwist));
@@ -867,6 +921,9 @@ export class Trampoline {
     this.phase = 'air';
     this.diving = this.closing = this.armed = this.loading = this.swingHeld = this.dropping = this.picked = this.picking = false;
     this.flatAt = null;
+    this.flat = '';
+    this.flatAsked = 9;
+    this.meantFlat = false;
     this.angle = this.startAngle = this.twist = this.startTwist = this.twistVel = this.momentum = this.angVel = 0;
     this.tilt = this.turned = this.onPath = this.onPathVel = this.tiltVel = this.turnedVel = this.laid = this.lean = this.timing = this.x = this.vx = this.vy = 0;
     this.style = undefined;
@@ -1193,9 +1250,9 @@ export class Trampoline {
       to = 'seat';
       grade = 'clean';
     } else if (folded) grade = err < T.clean ? 'sketchy' : 'flop';
-    else if (!this.hard && Math.abs(err - 90) < (this.meantFlat ? T.drop : T.flat)) {
+    else if (!this.hard && Math.abs(err - 90) < (this.meantFlat || this.flat ? T.drop : T.flat)) {
       to = off * this.facing > 0 ? 'front' : 'back';
-      grade = this.meantFlat ? 'clean' : 'sketchy';
+      grade = this.meantFlat || this.flat ? 'clean' : 'sketchy';
     }
 
     const { did, flips, halfTwists } = this.describe(from, to);
@@ -1438,6 +1495,9 @@ export class Trampoline {
     this.given = this.stored;
     this.charge = this.swing.lift < 0 ? Math.max(0, this.jumpHeight - height) : 0; // kept for the next jump, unless this one flips
     if (this.timing < 0.45) this.perfects = 0; // no press, or held right through
+    this.flat = '';
+    this.flatAsked = 9;
+    this.touch.air = false;
     this.events.push({ type: 'launch', height, timing: this.timing, lean: this.lean, dropping: this.dropping, fast: this.fast });
     this.phase = 'air';
     this.jumpHeight = height;

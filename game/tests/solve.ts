@@ -22,7 +22,7 @@ function solve(e: Entry): Script | null {
     let best: Script | null = null, score = 0;
     for (let k = 0; k < tries; k++) {
       const holds: Hold[] = [];
-      const swipe = !t.quarters ? 0 : (t.forward ? 1 : -1) * (drop ? 18 : t.shape === 'layout' && flips > 1 && !t.twists.some(Boolean) ? 120 : 70);
+      const swipe = !t.quarters || drop ? 0 : (t.forward ? 1 : -1) * (t.shape === 'layout' && flips > 1 && !t.twists.some(Boolean) ? 120 : 70);
       const seat = t.to === 'seat', kind = t.shape === 'pike' ? 'p' : 't';
       if (!drop) {
         const twist = t.twists.some(Boolean) && !(t.style === 'cork' && t.twists[0] === 2) && !(t.style === 'raiz' && t.twists[0] === 1);

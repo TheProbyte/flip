@@ -24,6 +24,10 @@ export function stepsFor(e: Entry): Step[] {
   const { t } = e, script = DEMOS[e.name], flips = flipsIn(t), back = !t.forward;
   const out: Step[] = [];
   const slant = script.slant ?? 0, small = Math.abs(script.swipe) < 30, long = Math.abs(script.swipe) > 100;
+  if (script.flick) return [
+    { icon: 'body', text: 'Bounce up' }, { icon: 'body', text: 'Take off' },
+    { icon: 'swipe', way: [0, Math.sign(script.flick[1])], text: `Quick flick ${t.to === 'back' ? 'up' : 'down'}`, done: (s) => s.flat === t.to }, { icon: 'up', text: 'Lie flat' },
+  ];
   const picks = t.quarters > 0 && !small, through = script.holds[0]?.[0] === 0; // chosen on the way down, and the thumb never leaves
   const way: Step['way'] = [back ? -1 : 1, Math.sign(slant)];
   const swipe = `${long ? 'long swipe' : 'swipe'}${slant > 0 ? ' slanting down' : slant < 0 ? ' slanting up' : ''}`;
@@ -104,7 +108,7 @@ export class Guide {
   follow(s: Trampoline): boolean {
     const { t } = this.entry, was = this.now;
     if (s.phase !== this.phase) {
-      if (s.phase === 'air') this.trying = s.surface === t.from && (t.quarters > 0) === s.spinning;
+      if (s.phase === 'air') this.trying = s.surface === t.from && (t.to === 'back' || t.to === 'front' || (t.quarters > 0) === s.spinning);
       this.phase = s.phase;
     }
     if (s.phase === 'bed') this.now = s.surface === t.from ? 1 : 0;
@@ -163,10 +167,10 @@ export function advice(e: Entry, did: TrickInput, grade: string): string {
   const { t } = e, side = t.style === 'side' || t.style === 'raiz', got = did.style === 'side' || did.style === 'raiz';
   const flips = flipsIn(t), have = flipsIn(did), sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   if (did.from !== t.from) return t.from === 'feet' ? 'Start this one from your feet' : `Drop to your ${t.from} first`;
-  if (t.quarters && !did.quarters) return 'No flip that time. Hold and swipe on the way down';
+  if (t.quarters && !did.quarters) return t.to === 'feet' ? 'No flip that time. Hold and swipe on the way down' : `Flick ${t.to === 'back' ? 'up' : 'down'} while you are in the air, quick and short`;
   if (!t.quarters && did.quarters) return 'No swipe for this one. Just bounce straight up';
   if (t.quarters && did.forward !== t.forward) return 'Other way. Follow the arrow';
-  if (t.to !== 'feet' && did.to === 'feet') return t.to === 'seat' ? 'Keep holding the pike until you sit' : 'A shorter swipe, then let go';
+  if (t.to !== 'feet' && did.to === 'feet') return t.to === 'seat' ? 'Keep holding the pike until you sit' : `Flick ${t.to === 'back' ? 'up' : 'down'} while you are in the air, quick and short`;
   if (side && !got) return 'Put your other thumb down too, and keep it there while you swipe';
   if (!side && got) return 'Just one thumb down for the swipe';
   if (t.style !== did.style) {

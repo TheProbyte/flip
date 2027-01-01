@@ -10,6 +10,7 @@ export interface Script {
   swipe: number;
   slant?: number; // px the swipe goes down, or up if negative
   second?: boolean; // a second finger is down for the throw
+  flick?: [at: number, px: number]; // s after take-off of a quick flick up (less than 0) or down, and how far
   taps?: number[]; // s after take-off that it taps, for kicks
   holds: Hold[];
 }
@@ -84,6 +85,8 @@ export class Demo {
       if (script.swipe && !small && left < PICK) return swipe(true);
       return set(left < PRESS);
     }
+    const { flick } = script;
+    if (flick && sim.airTime >= flick[0] && sim.airTime < flick[0] + 0.12) return set(true, 0, flick[1] * Math.min(1, (sim.airTime - flick[0]) / 0.09));
     const t = sim.airTime, hold = script.holds.find(([a, b]) => t >= a && t < b);
     if (!hold) return set(false);
     const slid = Math.min(1, (t - hold[0]) / RAMP);

@@ -1,7 +1,5 @@
-Fixed: the tumble track asked for a roundoff after a B-twist, which can't be done. Gainer layout is out of the dives too, as it only worked from a low jump. Webster, Cork and B-twist are in
-The combo on the card is what unlocks your pick now. Other tricks still earn points toward it, but never take it before you land the combo
-The card shows how far this combo will take you, and says Land it to unlock when this is the one
-The tumble track and diving have their own unlocks now. About 40 things only come from track combos and 30 only from dives: look for Track only and Dives only
-Each place has its own points and its own thing to go for. Pick all three in the book
-A perfect fold on a dive pays an extra point
-You keep everything you have
+New: choose what you land on while you are in the air. A quick flick up lands you on your back, and a quick flick down on your stomach
+It works on a plain jump and in the middle of a flip. The same flick again puts you back on your feet
+Back drop and Front drop are easier to start: just bounce and flick. The small slow slide still works too
+The combo card in the book has See how buttons, which take you straight to each trick in it
+Trampoline only for now. The tumble track and dives are as they were

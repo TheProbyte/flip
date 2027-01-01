@@ -118,6 +118,7 @@ export class Book extends Panel {
       [{ icon: 'body' }, 'Slide up while tucked', 'Tight tuck. Spins about a third faster'],
       [{ icon: 'across' }, 'Slide left or right in the air', 'Twist. Further is faster. Back inside the ring tucks again'],
       [{ icon: 'low' }, 'Slide down in the air', 'Pike'],
+      [{ icon: 'swipe', way: [0, -1] }, 'Quick flick up in the air', 'Land on your back. Down is for your stomach, and the same flick again puts you back on your feet. Works in the middle of a flip'],
     ];
     const OTHER: typeof MOVES = [
       [{ icon: 'both' }, 'Both down when you swipe', 'Side flips: aerial, raiz, butterfly kick'],
@@ -134,6 +135,8 @@ export class Book extends Panel {
     const { save } = this, place = placeOf(save), ask = (save.asks[place] ??= makeAsk(place, 0, save));
     const card = el('div', { className: 'card' }, el('h3', { textContent: place === 'cliff' ? 'Dive to do' : place === 'floor' ? 'Combo for the track' : 'Combo to land' }), lineText(ask, 0));
     card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
+    const known = [...new Set(ask.tricks)].map((name) => ENTRIES.find((e) => e.name === name)).filter((e) => !!e);
+    if (known.length) card.append(el('div', { className: 'hows' }, el('span', { textContent: 'See how:' }), ...known.map((e) => el('button', { textContent: e.name, onclick: () => this.showTrick(e.name) }))));
     card.append(el('button', { className: 'quiet', textContent: 'Swap it', onclick: () => {
       save.asks[place] = makeAsk(place, ask.n + 1, save);
       store(save);
@@ -155,6 +158,15 @@ export class Book extends Panel {
     }
     card.append(el('p', { textContent: `Some things only come from the track, and some only from dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
     return card;
+  }
+
+  /** Opens a trick further down, and goes there. */
+  private showTrick(name: string): void {
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.tricks button')) if (b.querySelector('span')?.textContent === name) {
+      if (b.getAttribute('aria-expanded') !== 'true') b.click();
+      else b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
   }
 
   private row(e: Entry): Node {

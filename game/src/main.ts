@@ -60,7 +60,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Pick a flip and let go at the lights for a bigger one. Hold again in the air to tuck', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping && e.timing >= 0.8 },
   { text: 'Slide left or right in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
-  { text: 'Hold, slide a little and slowly, then let go to drop onto your back or front', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
+  { text: 'Quick flick up in the air to land on your back, or down for your stomach', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
   { text: 'On the way down, swipe back and down at a slant to pick a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
   { text: 'Now slant it up instead: a gainer', done: (e) => e.type === 'land' && /gainer|webster/i.test(e.trick) },
   { text: 'Too high? Swipe straight down as you land to stay low', done: (e) => e.type === 'timing' && e.call === 'soft' },
@@ -231,7 +231,8 @@ function showHint(): void {
   hint.hidden = !!lesson;
   if (lesson) return;
   // Someone who learned to swipe at the lights hears once that it is the other way round now.
-  const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights' : '';
+  const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights'
+    : save.lessons >= LESSONS.length && !save.used.flat ? 'New: quick flick up in the air to land on your back, or down for your stomach' : '';
   const over = save.floor && (sim.phase === 'pit' || (sim.phase === 'stand' && pass.moves > 0));
   const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
@@ -288,6 +289,7 @@ function nextTip(): void {
 }
 function skipTip(): void {
   if (LESSONS[save.lessons]) save.lessons++;
+  else if (Object.keys(save.used).some((k) => k.startsWith('pick '))) save.used.flat = 1;
   else save.used['pick told'] = 1;
 }
 
@@ -630,6 +632,14 @@ function handle(e: GameEvent): void {
     if (e.early) use('early');
     showHint();
   }
+  if (e.type === 'flat') {
+    buzz(FEELS.pick());
+    sound.tap(e.late ? 0 : 1, 0.5);
+    if (!e.late) use('flat');
+    flatUntil = sim.airTime + 0.7;
+    flatSaid = e.late ? 'Too late to change' : `To your ${e.to === 'front' ? 'stomach' : e.to}`;
+    showHint();
+  }
   if (e.type === 'lowest' && e.loading) buzz(FEELS.lowest()); // a tick to feel the moment by
   if (e.type === 'timing') {
     callTiming(e.call, e.row, e.loaded);
@@ -865,6 +875,7 @@ function showFan(): void {
   });
 }
 
+let flatSaid = '', flatUntil = 0; // what was asked for in the air, and until when that is up
 let naming = ''; // + or - by whether it is shown, then the move
 let hintAt = innerHeight, hintSaid = '';
 /** Where the hint box begins, or the foot of the screen without one. Measured only when it changes, as measuring is slow. */
@@ -881,11 +892,12 @@ function showMoves(): void {
   showFan();
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
-  const said = !save.guides || phase === 'flop' ? '' : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  if (phase !== 'air' || sim.airTime > flatUntil) flatSaid = '';
+  const said = !save.guides || phase === 'flop' ? '' : flatSaid ? flatSaid : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   // A move is named the first few times, and again whenever it is a new one.
   if (!said) naming = '';
   else if (said !== naming.slice(1)) {
-    naming = (knows(said) && said !== 'Hold!' && !said.startsWith('Next') ? '-' : '+') + said;
+    naming = (knows(said) && said !== 'Hold!' && said !== flatSaid && !said.startsWith('Next') ? '-' : '+') + said;
     use(said);
   }
   const word = naming[0] === '+' ? said : '';

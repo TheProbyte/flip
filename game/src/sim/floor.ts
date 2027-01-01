@@ -399,7 +399,7 @@ export class Floor extends Trampoline {
     this.kept = this.released = this.swingHeld = false;
     this.timing = 0;
     this.dxRef = this.dyRef = 0;
-    this.touch = { age: 0, second: false, twisted: false, idle: false, twist: this.twist };
+    this.touch = { age: 0, second: false, twisted: false, idle: false, twist: this.twist, air: false, was: { tuck: 0, pike: 0, folds: 0, stalls: 0, open: 0 } };
     this.startSwing(0);
   }
 

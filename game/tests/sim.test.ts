@@ -132,24 +132,22 @@ describe('trampoline', () => {
     expect(a.sim.y).toBe(b.sim.y);
   });
 
-  it('survives a minute of random mashing with sane numbers', () => {
-    for (let seed = 1; seed <= 12; seed++) {
-      const r = rng(seed * 991), sim = new Trampoline({ ...DEFAULTS });
-      let down = false, dx = 0, dy = 0;
-      for (let i = 0; i < 60 / STEP; i++) {
-        if (r() < 0.02) down = !down;
-        if (!down) dx = dy = 0;
-        else if (r() < 0.05) dx = (r() - 0.5) * 300, dy = (r() - 0.5) * 300;
-        sim.step({ down, dx, dy });
-        sim.events.length = 0;
-        const j = sim.drawJoints();
-        for (const k of JOINTS) {
-          if (!Number.isFinite(j[k].x + j[k].y) || Math.abs(j[k].x) > 3.2 || j[k].y < -2) {
-            throw new Error(`seed ${seed} step ${i} ${sim.phase} ${k} ${j[k].x},${j[k].y}`);
-          }
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('survives a minute of random mashing with sane numbers, seed %i', (seed) => {
+    const r = rng(seed * 991), sim = new Trampoline({ ...DEFAULTS });
+    let down = false, dx = 0, dy = 0;
+    for (let i = 0; i < 60 / STEP; i++) {
+      if (r() < 0.02) down = !down;
+      if (!down) dx = dy = 0;
+      else if (r() < 0.05) dx = (r() - 0.5) * 300, dy = (r() - 0.5) * 300;
+      sim.step({ down, dx, dy });
+      sim.events.length = 0;
+      const j = sim.drawJoints();
+      for (const k of JOINTS) {
+        if (!Number.isFinite(j[k].x + j[k].y) || Math.abs(j[k].x) > 3.2 || j[k].y < -2) {
+          throw new Error(`seed ${seed} step ${i} ${sim.phase} ${k} ${j[k].x},${j[k].y}`);
         }
-        if (sim.phase === 'bed') expect(lowest(sim.joints)).toBeCloseTo(-sim.sag, 5);
       }
+      if (sim.phase === 'bed') expect(lowest(sim.joints)).toBeCloseTo(-sim.sag, 5);
     }
   });
 

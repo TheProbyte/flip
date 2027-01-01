@@ -979,6 +979,28 @@ describe('looks', () => {
     expect(earn(s, 2, 'bed').map((x) => x.key)).toEqual(['scene:moon']);
     expect([s.want.bed, s.toward.bed]).toEqual(['', 1]);
   });
+  it('leaves the unlocking to the combo on the card, one thing at a time', () => {
+    const s = blank({ gifts: GIFTS.slice(0, 40).map((g) => g.key) }), before = s.gifts.length;
+    s.toward.bed = 0;
+    goFor(s, GIFTS.find((g) => g.key === 'scene:moon')!, 'bed');
+    for (let i = 0; i < 20; i++) expect(earn(s, 2, 'bed', 0)).toEqual([]); // only fills up
+    expect([s.want.bed, s.toward.bed]).toEqual(['scene:moon', 40]);
+    expect(earn(s, 1, 'bed').map((g) => g.key)).toEqual(['scene:moon']);
+    expect(s.gifts.length).toBe(before + 1);
+    expect(s.toward.bed).toBeGreaterThan(20); // and nothing is lost
+  });
+  it('never lines up at one place what was picked for another', () => {
+    const s = blank({ gifts: GIFTS.filter((g) => g.place).map((g) => g.key) }), next = nextGift(s, 'bed')!;
+    goFor(s, next, 'cliff');
+    expect(nextGift(s, 'cliff')).toBe(next);
+    expect(nextGift(s, 'bed')).not.toBe(next);
+  });
+  it('swaps a saved pass that could not be done', () => {
+    const now = upgrade({ ...fresh(), version: 15, passBest: 500, asks: { floor: { n: 6, tricks: ['B-twist', 'Roundoff'] } } } as never);
+    expect(PASSES.map((p) => p.slice(1))).toContainEqual(now.asks.floor!.tricks);
+    const fine = { n: 6, tricks: ['Roundoff', 'Full'] };
+    expect(upgrade({ ...fresh(), version: 15, asks: { floor: fine } } as never).asks.floor).toEqual(fine);
+  });
   it('keeps some things for the track and some for dives', () => {
     const s = blank({ gifts: [] }), at = (key: string) => GIFTS.find((g) => g.key === key)!;
     for (const place of ['floor', 'cliff'] as const) {
@@ -1160,6 +1182,14 @@ describe('cliff', () => {
     expect(name({ swipe: 70, face: -1, holds: [[0, 0.7, 't']] })).toBe('Back tuck, perfect');
     expect(name({ swipe: -70, holds: [[0, 1.4, 't']] })).toBe('Gainer double back, perfect');
     expect(dive({ swipe: -70, holds: [[0, 1.4, 't']] }).dive.score).toBeGreaterThan(dive({}).dive.score);
+  });
+
+  it.each(DIVES)('can really do the dive it asks for: %s', (want) => {
+    const slant = want === 'Webster' ? -62 : /^(Cork|B-twist)$/.test(want) ? 62 : 0, ways = [[], [[0, 0.7, 't']], [[0, 1.4, 't']], [[0.9, 1.4, 'x']]] as Parameters<typeof dive>[0]['holds'][];
+    for (const h of [2, 5, 11]) { // from any height, as the card doesn't say which
+      const names = (slant ? [70, -70] : [0, 70, -70]).flatMap((swipe) => ways.map((holds) => dive({ h, swipe, slant, holds }).dive.name));
+      expect([h, names.includes(want)]).toEqual([h, true]);
+    }
   });
 
   it('keeps a layout turning until just before the water', () => {

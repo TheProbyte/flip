@@ -363,7 +363,8 @@ export const comesFrom = (g: Gift, place: Place): boolean => !g.place || g.place
 export function nextGift(s: Save, place: Place): Gift | undefined {
   const wanted = BY_KEY.get(s.want[place]);
   if (wanted && !had(wanted, s) && comesFrom(wanted, place)) return wanted;
-  return GIFTS.find((g) => g.place === place && !had(g, s)) ?? GIFTS.find((g) => !g.place && !had(g, s));
+  const other = PLACES.filter((p) => p !== place).map((p) => s.want[p]), left = GIFTS.filter((g) => !g.place && !had(g, s));
+  return GIFTS.find((g) => g.place === place && !had(g, s)) ?? left.find((g) => !other.includes(g.key)) ?? left[0]; // not what was picked for another place
 }
 /** Makes it the one to go for, at the only place it comes from or else at this one. */
 export function goFor(s: Save, g: Gift, place: Place): void {
@@ -372,11 +373,11 @@ export function goFor(s: Save, g: Gift, place: Place): void {
 /** What it takes. The first few come quickly, whatever they are. */
 export const costOf = (g: Gift, s: Save): number => Math.min(g.cost, 1 + Math.floor(s.gifts.length / 2));
 
-/** Pays in combo points from a place, which has its own. Returns what that unlocked. */
-export function earn(s: Save, points: number, place: Place): Gift[] {
+/** Pays in combo points from a place, which has its own. Returns what that unlocked: one thing at most, unless `most` says otherwise. The rest stays saved up. */
+export function earn(s: Save, points: number, place: Place, most = 1): Gift[] {
   const got: Gift[] = [], { toward, want } = s;
   toward[place] += points;
-  for (let g = nextGift(s, place); g && toward[place] >= costOf(g, s); g = nextGift(s, place)) {
+  for (let g = nextGift(s, place); g && got.length < most && toward[place] >= costOf(g, s); g = nextGift(s, place)) {
     toward[place] -= costOf(g, s);
     s.gifts.push(g.key);
     for (const p of PLACES) if (want[p] === g.key) want[p] = '';

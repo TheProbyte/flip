@@ -21,16 +21,17 @@ function random(seed: string): () => number {
   return () => ((s = (s * 48271) % 2147483647) / 2147483647);
 }
 
-/** Passes down the floor, easy ones first, as `points` of the best pass so far unlock them. */
+/** Passes down the floor, easy ones first, as `points` of the best pass so far unlock them. What lands facing forward goes into a roundoff, and a B-twist lands facing back. */
 export const PASSES: [from: number, ...moves: string[]][] = [
   [0, 'Roundoff', 'Back tuck'], [0, 'Roundoff', 'Handspring'], [0, 'Roundoff', 'Back layout'], [0, 'Front tuck', 'Roundoff'],
   [150, 'Roundoff', 'Handspring', 'Back tuck'], [150, 'Roundoff', 'Handspring', 'Back layout'], [250, 'Roundoff', 'Handspring', 'Handspring', 'Back layout'], [250, 'Webster', 'Roundoff'],
-  [400, 'Roundoff', 'Full'], [400, 'Webster', 'B-twist'], [400, 'Gainer', 'Cork'], [400, 'B-twist', 'Roundoff'], [400, 'Front tuck', 'Roundoff', 'Back tuck'],
+  [400, 'Roundoff', 'Full'], [400, 'Webster', 'B-twist'], [400, 'Gainer', 'Cork'], [400, 'B-twist', 'Handspring'], [400, 'Front tuck', 'Roundoff', 'Back tuck'],
   [600, 'Roundoff', 'Handspring', 'Full'], [600, 'Webster', 'Roundoff', 'Back layout'], [600, 'Gainer', 'Roundoff', 'Back tuck'], [600, 'Roundoff', 'Back tuck', 'Back tuck'],
-  [900, 'B-twist', 'Roundoff', 'Handspring', 'Back layout'], [900, 'Roundoff', 'Back layout', 'Full'],
+  [600, 'B-twist', 'Handspring', 'Back tuck'],
+  [900, 'B-twist', 'Handspring', 'Handspring', 'Back layout'], [900, 'Webster', 'Roundoff', 'Handspring', 'Full'], [900, 'Roundoff', 'Back layout', 'Full'],
 ];
-/** Dives, easy ones first. The next few come once the ones before have been done. */
-export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Full twist classic', 'Gainer layout', 'Double front', 'Gainer double back'];
+/** Dives, easy ones first. The next few come once the ones before have been done. All of them work from any height, which a gainer layout doesn't: from high up it goes round twice. */
+export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webster', 'Full twist classic', 'Cork', 'B-twist', 'Double front', 'Gainer double back'];
 
 /** How many tricks a combo has, by how many have been landed. */
 const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, [3, 3, 4, 4, 5]], [25, [3, 3, 3, 4]], [8, [2, 3, 3, 4]], [0, [2, 2, 3]]];
@@ -76,7 +77,7 @@ export function progress(ask: string[], combo: string[]): number {
 }
 
 /** Two tricks 1, three 2, four 4, five 6. The harder dives 2. A perfect fold adds one to a dive. */
-export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 3 ? 2 : 1);
+export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 4 ? 2 : 1);
 
 export const MIXED = 5;
 export interface Won { points: number; asked: boolean }

@@ -263,6 +263,7 @@ body:not(.playing) #hint { animation: breathe 2.4s ease-in-out infinite; }
 #hint .pips { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
 .pips i { width: 16px; height: 4px; border-radius: 2px; background: #ffffff3d; }
 .pips i.on { background: var(--amber); }
+.pips i.soon { background: #ffffffb0; }
 #hint.line.slim { padding: 7px 18px 8px; font-size: 15px; background: #0b1a3a73; }
 #hint.line.slim.shuts { padding-right: 42px; }
 #hint.line.slim small { display: none; }

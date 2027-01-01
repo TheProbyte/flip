@@ -1,11 +1,11 @@
-import type { Ask, Place } from './asks';
+import { DIVES, makeAsk, PASSES, type Ask, type Place } from './asks';
 import { earn, freshFit, GIFTS, goFor, SETS, type Fit } from './looks';
 import { count } from './sim/tricks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 15;
+const VERSION = 16;
 
 export interface Save {
   version: number;
@@ -147,7 +147,7 @@ export function upgrade(old: Save): Save {
     old.gifts = [...(lines >= 3 || looks.includes('ears') ? ['hat:ears'] : []), ...(lines >= 7 || looks.includes('cream') ? ['bed:cream'] : [])];
     old.fit = { ...freshFit(), ...old.fit };
     old.closet = (old.closet ?? []).map((f) => ({ ...freshFit(), ...f }));
-    old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines, 'bed').map((g) => g.key)]; // what they landed counts
+    old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines, 'bed', 99).map((g) => g.key)]; // what they landed counts
     delete (old as unknown as { day?: unknown }).day;
   }
   if (old.version < 13) { // that one went
@@ -158,6 +158,8 @@ export function upgrade(old: Save): Save {
   if (old.version === 12 || old.version === 13) { // tricks could pay over and over, and that count makes the combos harder
     old.lines = Math.min(old.lines, Object.values(old.asks).reduce((a, q) => a + q.n, 0));
   }
+  if (old.version < 16 && old.asks?.floor && !PASSES.some((p) => p.slice(1).join() === old.asks.floor!.tricks.join())) old.asks.floor = makeAsk('floor', old.asks.floor.n, old); // it couldn't be done
+  if (old.version < 16 && old.asks?.cliff && !DIVES.includes(old.asks.cliff.tricks[0])) old.asks.cliff = makeAsk('cliff', old.asks.cliff.n, old);
   return { ...old, version: VERSION };
 }
 

@@ -1,6 +1,6 @@
 import './style.css';
 import { Sound } from './audio';
-import { makeAsk, progress, reward, Tally, type Ask, type Place } from './asks';
+import { makeAsk, progress, reward, Tally, worth, type Ask, type Place } from './asks';
 import { Book, lineText } from './book';
 import { advice, Guide, StepRow, twoThumbs } from './guide';
 import { feel, FEELS } from './haptics';
@@ -240,10 +240,11 @@ function showHint(): void {
   const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
     && (save.floor ? save.floorLessons >= GUIDED : save.lessons >= 4);
   hint.classList.toggle('line', line);
-  hint.classList.toggle('slim', line && askSeen >= 4 && !done); // a small reminder once it has been read
+  const ready = gift && save.toward[place] + worth(ask.tricks) >= costOf(gift, save); // this one unlocks it
+  hint.classList.toggle('slim', line && askSeen >= 4 && !done && !ready); // a small reminder once it has been read
   if (line) hint.replaceChildren(
-    Object.assign(document.createElement('small'), { textContent: gift ? `${ask.tricks.length > 1 ? 'Combo' : 'Dive'} for ${gift.name}` : ask.tricks.length > 1 ? 'Combo' : 'Dive' }),
-    lineText(ask, done), ...(gift ? [pips(save.toward[place], costOf(gift, save))] : []),
+    Object.assign(document.createElement('small'), { textContent: gift ? (ready ? `Land it to unlock ${gift.name}` : `${ask.tricks.length > 1 ? 'Combo' : 'Dive'} for ${gift.name}`) : ask.tricks.length > 1 ? 'Combo' : 'Dive' }),
+    lineText(ask, done), ...(gift ? [pips(save.toward[place], costOf(gift, save), worth(ask.tricks))] : []),
   );
   else hint.textContent = text;
   // Tips and the line can be put away. The rest of the card lets touches through, as thumbs live down there.
@@ -271,11 +272,11 @@ function putLineAway(): void {
 function theAsk(): Ask {
   return (save.asks[place] ??= makeAsk(place, 0, save));
 }
-/** How far along the next unlock is. */
-function pips(now: number, all: number): HTMLElement {
+/** How far along the next unlock is, and how far this combo would take it. */
+function pips(now: number, all: number, more: number): HTMLElement {
   const box = document.createElement('div');
   box.className = 'pips';
-  for (let i = 0; i < all; i++) box.append(Object.assign(document.createElement('i'), { className: i < now ? 'on' : '' }));
+  for (let i = 0; i < all; i++) box.append(Object.assign(document.createElement('i'), { className: i < now ? 'on' : i < now + more ? 'soon' : '' }));
   return box;
 }
 function nextTip(): void {
@@ -366,7 +367,8 @@ function checkCombo(run = combo, extra = 0): string {
   }
   save.lines++;
   const from = place === 'cliff' && run === combo ? 'bed' : place; // on the trampoline still, waiting to jump off
-  const got = earn(save, won.points + extra, from), next = nextGift(save, from), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
+  // The combo on the card is what unlocks things. Anything else only fills them up, unless there is no card.
+  const points = won.points + extra, got = earn(save, points, from, won.asked || !save.showLine || ask.away ? 1 : 0), next = nextGift(save, from), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
   scene.celebrate(sim.x);
   sound.cheer();
   buzz(FEELS.cheer());
@@ -378,7 +380,9 @@ function checkCombo(run = combo, extra = 0): string {
     unwrap(got);
     return `${what}! ${got[got.length - 1].name} unlocked`;
   }
-  return next ? `${what}! ${save.toward[from]} of ${costOf(next, save)} to ${next.name}` : `${what}!`;
+  if (!next) return `${what}!`;
+  const all = costOf(next, save), has = save.toward[from];
+  return has < all ? `${what}! +${points}, ${all - has} to go for ${next.name}` : `${what}! ${from === place ? `Land your next ${place === 'cliff' ? 'dive' : 'combo'}` : 'Land a trampoline combo'} to unlock ${next.name}`;
 }
 
 const box = $('#gift');

@@ -3,49 +3,10 @@ import { JOINTS, lowest } from '../src/sim/body';
 import { END, Floor, floorTuning } from '../src/sim/floor';
 import { Playback, Tape } from '../src/sim/tape';
 import { School } from '../src/school';
-import { STEP, type Controls, type GameEvent } from '../src/sim/trampoline';
+import { STEP } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
-
-/** '' lets go at the lights with no swipe. The rest swipe while it is coming, then hold for a tuck, or slide to twist. */
-type Move = '' | { x: number; y?: number; hold?: number; twist?: number; second?: boolean };
-
-/** Plays the moves as a thumb would, then takes it away. */
-function pass(moves: Move[], each?: (s: Floor, c: Controls) => void) {
-  const s = new Floor(floorTuning(DEFAULTS)), events: GameEvent[] = [];
-  let n = 0, since = 0, wait = false, over = 0;
-  for (let i = 0; i < 240 * 30 && over < 120; i++) {
-    const { phase, airTime } = s, m = moves[n], prev = n ? moves[n - 1] : '';
-    const coming = phase === 'run' || phase === 'link' || phase === 'bed' || (phase === 'air' && s.vy < 0 && s.height < 1);
-    const c: Controls = { down: false, dx: 0, dy: 0 };
-    if (phase !== 'bed') wait = false;
-    if (phase === 'stand') {
-      c.down = !events.length && i > 60;
-      over += events.length ? 1 : 0;
-      since = 0;
-    } else if (phase === 'air' && prev && !coming) {
-      c.down = airTime > 0.2 && airTime < 0.2 + (prev.hold ?? 0);
-      c.dx = airTime > 0.3 ? prev.twist ?? 0 : 0;
-      since = 0;
-    } else if (n < moves.length && coming && !wait) {
-      since += STEP;
-      c.down = true;
-      if (m) {
-        const k = Math.min(1, Math.max(0, since - 0.05) / 0.1);
-        [c.dx, c.dy, c.second] = [m.x * k, (m.y ?? 0) * k, !!m.second];
-      }
-      if (phase === 'bed' && s.countdown >= 1) {
-        [c.down, wait, since] = [false, true, 0];
-        n++;
-      }
-    }
-    each?.(s, c);
-    s.step(c);
-    events.push(...s.events.splice(0));
-  }
-  const names = events.flatMap((e) => (e.type === 'link' ? [e.name] : e.type === 'land' ? [e.grade === 'flop' ? 'crash' : e.trick] : []));
-  return { s, events, names, stuck: events.find((e) => e.type === 'stick') };
-}
-const R = 80;
+import { PASSES } from '../src/asks';
+import { pass, R, type Move } from './pass';
 
 describe('the spring floor', () => {
   it('strings a pass together: roundoff, handsprings, a flip, and stood up at the end', () => {
@@ -67,6 +28,17 @@ describe('the spring floor', () => {
     const { names, stuck } = pass(moves);
     expect(names).toEqual(want);
     expect(stuck).toMatchObject({ moves: 2 });
+  });
+
+  it.each(PASSES.map(([, ...want]) => want as string[]))('can really do the combo it asks for: %s %s %s %s', (...want) => {
+    const WAYS: Move[] = [[R, 0], [-R, 0], [R, R], [R, -R], [-R, R], [-R, -R]].flatMap(([x, y]): Move[] => [{ x, y, hold: 0 }, { x, y, hold: 0.3 }, { x, y, hold: 0.6, twist: 60 }]);
+    const tricks = want.filter(Boolean), done: Move[] = [];
+    for (const [i, name] of tricks.entries()) {
+      const way = (/^(Roundoff|Handspring)$/.test(name) ? [''] as Move[] : WAYS).find((m) => pass([...done, m]).names[i] === name);
+      expect([name, way !== undefined]).toEqual([name, true]);
+      done.push(way!);
+    }
+    expect(pass(done).names).toEqual(tricks);
   });
 
   it('turns speed into height: more handsprings, a higher flip', () => {

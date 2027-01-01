@@ -1,7 +1,4 @@
-Fixed: something could unlock on nearly every trick. Five different tricks in a row now pay once, then the count starts again. You keep everything you have
-Patterns on clothes are redrawn. They wrap round the body and turn with it, and should no longer slow the game down
-New hair: nearly every style is redrawn, with new ones like curtains, wolf cut, locs, cornrows and space buns. Long hair streams behind you in flips
-Tidied up hats, costumes, faces, trampolines, trails and places. The weakest ones are changed or gone
-You choose what to unlock next: tap Go for this on anything locked, or Choose what to unlock in the book
-Every locked thing shows what it takes, and more the further down its list. Combos grow longer and harder as you land them, and pay more
-New things carry a New tag, with dots that lead you to them
+The tumble track and diving have their own unlocks now. About 40 things only come from track combos and 30 only from dives: look for Track only and Dives only
+Each place has its own points and its own thing to go for. Pick all three in the book
+A perfect fold on a dive pays an extra point
+You keep everything you have

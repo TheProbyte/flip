@@ -236,14 +236,14 @@ function showHint(): void {
   const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
   const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
-  const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save);
+  const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save, place);
   const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
     && (save.floor ? save.floorLessons >= GUIDED : save.lessons >= 4);
   hint.classList.toggle('line', line);
   hint.classList.toggle('slim', line && askSeen >= 4 && !done); // a small reminder once it has been read
   if (line) hint.replaceChildren(
     Object.assign(document.createElement('small'), { textContent: gift ? `${ask.tricks.length > 1 ? 'Combo' : 'Dive'} for ${gift.name}` : ask.tricks.length > 1 ? 'Combo' : 'Dive' }),
-    lineText(ask, done), ...(gift ? [pips(save.toward, costOf(gift, save))] : []),
+    lineText(ask, done), ...(gift ? [pips(save.toward[place], costOf(gift, save))] : []),
   );
   else hint.textContent = text;
   // Tips and the line can be put away. The rest of the card lets touches through, as thumbs live down there.
@@ -357,7 +357,7 @@ function checkLooks(): void {
 }
 
 /** Did that finish a combo? Then it pays, the next one is already up, and there may be something new to wear. Says what to tell the player. */
-function checkCombo(run = combo): string {
+function checkCombo(run = combo, extra = 0): string {
   const ask = theAsk(), won = run === combo ? tally.pay(ask, combo) : reward(ask, run);
   if (!won) return '';
   if (won.asked) {
@@ -365,7 +365,8 @@ function checkCombo(run = combo): string {
     save.asks[place] = makeAsk(place, ask.n + 1, save);
   }
   save.lines++;
-  const got = earn(save, won.points), next = nextGift(save), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
+  const from = place === 'cliff' && run === combo ? 'bed' : place; // on the trampoline still, waiting to jump off
+  const got = earn(save, won.points + extra, from), next = nextGift(save, from), what = won.asked ? (ask.tricks.length > 1 ? 'Combo landed' : 'Dive done') : 'Five different';
   scene.celebrate(sim.x);
   sound.cheer();
   buzz(FEELS.cheer());
@@ -377,7 +378,7 @@ function checkCombo(run = combo): string {
     unwrap(got);
     return `${what}! ${got[got.length - 1].name} unlocked`;
   }
-  return next ? `${what}! ${save.toward} of ${costOf(next, save)} to ${next.name}` : `${what}!`;
+  return next ? `${what}! ${save.toward[from]} of ${costOf(next, save)} to ${next.name}` : `${what}!`;
 }
 
 const box = $('#gift');
@@ -395,7 +396,7 @@ function unwrap(got: Gift[]): void {
   } });
   const pick = Object.assign(document.createElement('button'), { className: 'pick', textContent: 'Pick what to unlock next', onclick: () => { box.hidden = true; book.openAt('pick'); } });
   text.append(Object.assign(document.createElement('small'), { textContent: got.length > 1 ? `${g.what}, and ${got.length - 1} more` : g.what }), Object.assign(document.createElement('strong'), { textContent: g.name }));
-  box.replaceChildren(picture, text, use, ...(nextGift(save) ? [pick] : []));
+  box.replaceChildren(picture, text, use, ...(nextGift(save, place) ? [pick] : []));
   box.hidden = false;
   box.classList.remove('in');
   void box.offsetWidth;
@@ -486,7 +487,7 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
     if (entry === 'perfect') scene.bump(0.12);
     const best = Math.max(0, ...Object.values(save.dives));
     keep(dive.name, 'dive');
-    const won = checkCombo([dive.name]);
+    const won = checkCombo([dive.name], entry === 'perfect' ? 1 : 0);
     say(dive.name, `${won || FOLD[entry]}. ${score.toFixed(1)}${!won && score > best && best ? ', your best yet' : ''}`, won ? 'line' : entry === 'perfect' ? 'stomped' : entry === 'good' ? 'clean' : 'sketchy');
     if (entry === 'perfect') sound.cheer();
     else if (entry === 'good') sound.perfect(2);

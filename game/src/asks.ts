@@ -3,6 +3,8 @@ import { DEMOS } from './sim/demos';
 import type { Surface } from './sim/tricks';
 
 export type Place = 'bed' | 'floor' | 'cliff';
+export const PLACES: Place[] = ['bed', 'floor', 'cliff'];
+export const placeOf = (s: { floor: boolean; cliff: boolean }): Place => (s.floor ? 'floor' : s.cliff ? 'cliff' : 'bed');
 /** A combo to land: tricks in a row. There is always one, and the next comes as soon as this one is landed. */
 export interface Ask {
   n: number; // how many there have been here, landed or swapped
@@ -73,7 +75,7 @@ export function progress(ask: string[], combo: string[]): number {
   return 0;
 }
 
-/** Two tricks 1, three 2, four 4, five 6. The harder dives 2. */
+/** Two tricks 1, three 2, four 4, five 6. The harder dives 2. A perfect fold adds one to a dive. */
 export const worth = (tricks: string[]): number => (tricks.length > 1 ? tricks.length - 1 + Math.max(0, tricks.length - 3) : DIVES.indexOf(tricks[0]) > 3 ? 2 : 1);
 
 export const MIXED = 5;

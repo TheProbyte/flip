@@ -1,11 +1,11 @@
 import type { Ask, Place } from './asks';
-import { earn, freshFit, SETS, type Fit } from './looks';
+import { earn, freshFit, GIFTS, goFor, SETS, type Fit } from './looks';
 import { count } from './sim/tricks';
 import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 14;
+const VERSION = 15;
 
 export interface Save {
   version: number;
@@ -21,8 +21,8 @@ export interface Save {
   lines: number; // combos landed so far
   showLine: boolean;
   gifts: string[]; // what they unlocked
-  toward: number; // points paid into the next one
-  want: string; // the one picked to be next, if any
+  toward: Record<Place, number>; // points paid into the next one at each place
+  want: Record<Place, string>; // the one picked to be next, if any
   unseen: string[]; // unlocked and not looked at yet
   fit: Fit;
   closet: Fit[]; // looks the player kept
@@ -58,7 +58,7 @@ export interface Save {
 
 export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
-  asks: {}, lines: 0, showLine: true, gifts: [], toward: 0, want: '', unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', trail: 'ribbon', scene: 'lake', looks: [],
+  asks: {}, lines: 0, showLine: true, gifts: [], toward: { bed: 0, floor: 0, cliff: 0 }, want: { bed: '', floor: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', trail: 'ribbon', scene: 'lake', looks: [],
   sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
@@ -86,6 +86,13 @@ function since03(name: string): string {
 const renamed = (all: Record<string, number> = {}, name: (t: string) => string) => Object.fromEntries(Object.entries(all).map(([t, n]) => [name(t), n]));
 
 export function upgrade(old: Save): Save {
+  if (old.version < 15) { // every place has its own now
+    const { toward, want } = old as unknown as { toward?: number; want?: string }, f = fresh();
+    old.toward = typeof toward === 'object' ? toward : { ...f.toward, bed: toward ?? 0 };
+    old.want = typeof want === 'object' ? want : f.want;
+    const g = typeof want === 'string' && GIFTS.find((q) => q.key === want);
+    if (g) goFor(old, g, 'bed');
+  }
   if (old.version < 2) {
     const tricks: Record<string, number> = {};
     for (const t of Object.values(old.tricks as unknown as Record<string, { name: string; count: number }>)) {
@@ -140,7 +147,7 @@ export function upgrade(old: Save): Save {
     old.gifts = [...(lines >= 3 || looks.includes('ears') ? ['hat:ears'] : []), ...(lines >= 7 || looks.includes('cream') ? ['bed:cream'] : [])];
     old.fit = { ...freshFit(), ...old.fit };
     old.closet = (old.closet ?? []).map((f) => ({ ...freshFit(), ...f }));
-    old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines).map((g) => g.key)]; // what they landed counts
+    old.unseen = [...old.gifts.filter((g) => !looks.includes(g.split(':')[1])), ...earn(old, lines, 'bed').map((g) => g.key)]; // what they landed counts
     delete (old as unknown as { day?: unknown }).day;
   }
   if (old.version < 13) { // that one went

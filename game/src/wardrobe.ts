@@ -1,5 +1,6 @@
+import { PLACES, placeOf, type Place } from './asks';
 import { el } from './dom';
-import { BEDS, costOf, dress, GIFTS, had, keyOf, lay, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, type Gift, type Look, type Part, type World } from './looks';
+import { BEDS, costOf, dress, GIFTS, had, keyOf, lay, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, comesFrom, goFor, type Gift, type Look, type Part, type World } from './looks';
 import { Backdrop } from './render/backdrop';
 import { glyph } from './render/brush';
 import { Figure } from './render/figure';
@@ -39,27 +40,31 @@ export function leavePage(save: Save): void {
 export const isPlace = (key: string): boolean => /^(scene|bed|track|trail):/.test(key);
 const partOf = (key: string): string[] => (key.startsWith('set:') ? ['Fits'] : PARTS.filter((p) => p.style && key.startsWith(`${p.style === 'legsPrint' ? 'print' : p.style}:`)).map((p) => p.title));
 
+export const PLACE_NAMES: Record<Place, string> = { bed: 'Trampoline', floor: 'Tumble track', cliff: 'Diving' };
 /** What a locked thing takes, and how far along it is when it is the one being gone for. */
 export function price(save: Save, g: Gift): HTMLElement {
-  const all = costOf(g, save), on = nextGift(save) === g, box = el('div', { className: 'price' });
-  box.setAttribute('aria-label', on ? `${save.toward} of ${all} points` : `${all} points`);
-  for (let i = 0; i < all; i++) box.append(el('i', { className: on && i < save.toward ? 'on' : '' }));
+  const from = g.place ?? placeOf(save), has = save.toward[from], all = costOf(g, save), on = nextGift(save, from) === g, box = el('div', { className: 'price' });
+  box.setAttribute('aria-label', on ? `${has} of ${all} points` : `${all} points`);
+  for (let i = 0; i < all; i++) box.append(el('i', { className: on && i < has ? 'on' : '' }));
   return box;
 }
+
+/** Says so when a thing can't be unlocked just anywhere. */
+const onlyFrom = (g: Gift): Node[] => (g.place ? [el('span', { className: `from ${g.place}`, textContent: g.place === 'floor' ? 'Track only' : 'Dives only' })] : []);
 
 /** One thing to choose. What isn't unlocked yet can be picked as the next to go for. */
 function card(save: Save, kind: string, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void): Node {
   const canvas = el('canvas', {}), got = owns(l, save), key = keyOf(kind, l), fresh = got && save.unseen.includes(key);
-  const g = got || !l.gift ? undefined : GIFTS.find((q) => q.key === l.gift), next = !!g && nextGift(save) === g;
+  const g = got || !l.gift ? undefined : GIFTS.find((q) => q.key === l.gift), next = !!g && nextGift(save, g.place ?? placeOf(save)) === g;
   const b = el('button', { disabled: !got && !g, className: got ? (fresh ? 'fresh' : '') : `shut${next ? ' next' : ''}`, onclick: () => {
     if (got) {
       save.unseen = save.unseen.filter((k) => k !== key);
       return choose();
     }
-    save.want = l.gift!;
+    goFor(save, g!, placeOf(save));
     store(save);
     again();
-  } }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : g ? [price(save, g), el('span', { className: 'pick', textContent: next ? 'Going for it' : 'Go for this' })] : [el('span', { textContent: l.need! })]));
+  } }, canvas, el('strong', { textContent: l.name }), ...(got ? [] : g ? [...onlyFrom(g), price(save, g), el('span', { className: 'pick', textContent: next ? 'Going for it' : 'Go for this' })] : [el('span', { textContent: l.need! })]));
   b.setAttribute('aria-pressed', String(on));
   if (fresh) {
     b.dataset.key = key;
@@ -210,27 +215,41 @@ export function showNew(page: HTMLElement): void {
   requestAnimationFrame(() => page.querySelector('.fresh')?.scrollIntoView({ block: 'center' }));
 }
 
-/** Everything still locked, a kind at a time, cheapest first. A tap makes it the one to go for. */
+/** Everything still locked at a place, a kind at a time, cheapest first. A tap makes it the one to go for there. */
 export class Picker {
   private kind = '';
+  private place: Place = 'bed';
   constructor(private save: Save, private done: () => void) {}
 
+  turnTo(place: Place): void {
+    this.place = place;
+    this.kind = '';
+  }
+
   build(): Node[] {
-    const { save } = this, left = GIFTS.filter((g) => !had(g, save)), next = nextGift(save);
-    const kinds = [...new Set(['Outfit', 'Place', 'Trampoline', 'Tumble track', 'Trail', ...left.map((g) => g.what)])].filter((k) => left.some((g) => g.what === k));
+    const { save, place } = this, left = GIFTS.filter((g) => !had(g, save) && comesFrom(g, place)), next = nextGift(save, place);
+    const ONLY = 'Only here', redo = () => { const now = this.build(); [tabs, chips, box].forEach((e, i) => e.replaceWith(now[i])); return now[1] as HTMLElement; };
+    const tabs = el('div', { className: 'tabs where' }, ...PLACES.map((p) => {
+      const b = el('button', { textContent: PLACE_NAMES[p], onclick: () => { this.turnTo(p); redo(); } });
+      b.setAttribute('aria-pressed', String(p === place));
+      return b;
+    }));
+    const of = (k: string) => left.filter((g) => (k === ONLY ? g.place : g.what === k && !g.place));
+    const kinds = [...new Set([ONLY, 'Outfit', 'Place', 'Trampoline', 'Tumble track', 'Trail', ...left.map((g) => g.what)])].filter((k) => of(k).length);
     if (!kinds.includes(this.kind)) this.kind = kinds[0];
     const chips = el('div', { className: 'chips' }, ...kinds.map((k) => {
-      const b = el('button', { textContent: k, onclick: () => { this.kind = k; const at = chips.scrollLeft; const [a, b] = this.build(); chips.replaceWith(a); box.replaceWith(b); (a as HTMLElement).scrollLeft = at; } });
+      const b = el('button', { textContent: k, onclick: () => { this.kind = k; const at = chips.scrollLeft; redo().scrollLeft = at; } });
       b.setAttribute('aria-pressed', String(k === this.kind));
       return b;
     }));
-    const box = el('div', { className: 'looks' }, ...left.filter((g) => g.what === this.kind).sort((a, b) => a.cost - b.cost).map((g) => {
-      const canvas = el('canvas', {}), b = el('button', { className: `shut${g === next ? ' next' : ''}`, onclick: () => { save.want = g.key; store(save); this.done(); } },
+    const box = el('div', { className: 'looks' }, ...of(this.kind).sort((a, b) => a.cost - b.cost).map((g) => {
+      const canvas = el('canvas', {}), b = el('button', { className: `shut${g === next ? ' next' : ''}`, onclick: () => { goFor(save, g, place); store(save); this.done(); } },
         canvas, el('strong', { textContent: g.name }), price(save, g), el('span', { className: 'pick', textContent: g === next ? 'Going for it' : 'Go for this' }));
       soon(canvas, (c) => giftPicture(c, g, save));
       return b;
     }));
-    return [chips, box];
+    if (!left.length) box.append(el('p', { textContent: 'Everything you can unlock here is yours.' }));
+    return [tabs, chips, box];
   }
 }
 

@@ -1,4 +1,4 @@
-import { makeAsk, worth, type Ask } from './asks';
+import { makeAsk, placeOf, PLACES, worth, type Ask } from './asks';
 import { GIFTS, had, nextGift } from './looks';
 import { el, Panel } from './dom';
 import { Figure } from './render/figure';
@@ -10,7 +10,7 @@ import type { Joints } from './sim/body';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
-import { fitTo, giftPicture, isPlace, leavePage, Picker, Places, price, showNew, Wardrobe } from './wardrobe';
+import { fitTo, giftPicture, isPlace, leavePage, Picker, PLACE_NAMES, Places, price, showNew, Wardrobe } from './wardrobe';
 
 type Tab = 'tricks' | 'looks' | 'world' | 'pick';
 /** The trick book: every trick played out with the thumb that does it, the combo to land, and all there is to wear and play on. */
@@ -32,6 +32,7 @@ export class Book extends Panel {
 
   /** Opens on the tricks, on choosing what to unlock next, or right at something new. */
   openAt(tab: 'tricks' | 'pick' | { key: string }): void {
+    if (tab === 'pick') this.picker.turnTo(placeOf(this.save));
     if (typeof tab === 'string') this.tab = tab;
     else {
       this.tab = isPlace(tab.key) ? 'world' : 'looks';
@@ -80,7 +81,7 @@ export class Book extends Panel {
     const got = ENTRIES.filter((e) => tricks[e.name]).length;
     const all = el('progress', { max: ENTRIES.length, value: got });
     all.setAttribute('aria-label', 'Tricks landed');
-    const out: Node[] = [this.line(), ...this.gift(), this.how(), el('div', { className: 'total' },
+    const out: Node[] = [this.line(), this.goals(), this.how(), el('div', { className: 'total' },
       el('p', {}, el('b', { textContent: `${got}` }), ` of ${ENTRIES.length} tricks landed`), all)];
     this.pictures = new Pictures(this.root);
     for (const g of BOOK) {
@@ -130,7 +131,7 @@ export class Book extends Panel {
   }
 
   private line(): Node {
-    const { save } = this, place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed', ask = (save.asks[place] ??= makeAsk(place, 0, save));
+    const { save } = this, place = placeOf(save), ask = (save.asks[place] ??= makeAsk(place, 0, save));
     const card = el('div', { className: 'card' }, el('h3', { textContent: place === 'cliff' ? 'Dive to do' : place === 'floor' ? 'Combo for the track' : 'Combo to land' }), lineText(ask, 0));
     card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
     card.append(el('button', { className: 'quiet', textContent: 'Swap it', onclick: () => {
@@ -141,15 +142,19 @@ export class Book extends Panel {
     return card;
   }
 
-  /** What the combos are going toward. */
-  private gift(): Node[] {
-    const { save } = this, g = nextGift(save), all = GIFTS.length, have = GIFTS.filter((q) => had(q, save)).length;
-    if (!g) return [el('div', { className: 'card' }, el('h3', { textContent: 'Everything is unlocked' }), el('p', { textContent: `All ${all} of them. That is a lot of combos.` }))];
-    const picture = el('canvas', {});
-    requestAnimationFrame(() => { if (picture.isConnected) giftPicture(picture, g, save); });
-    return [el('div', { className: 'card gift' }, picture, el('div', {}, el('h3', { textContent: save.want ? 'You are going for' : 'Up next, unless you pick' }), el('strong', { textContent: g.name }), price(save, g),
-      el('button', { textContent: 'Choose what to unlock', onclick: () => this.turnTo('pick') })),
-      el('p', { textContent: `Two tricks in a row pay 1 point, three pay 2, four 4 and five 6. ${have} of ${all} unlocked.` }))];
+  /** What the combos at each place are going toward. A tap changes it. */
+  private goals(): Node {
+    const { save } = this, here = placeOf(save), have = GIFTS.filter((q) => had(q, save)).length;
+    const card = el('div', { className: 'card goals' }, el('h3', { textContent: 'Pick what to unlock next' }));
+    for (const place of [here, ...PLACES.filter((p) => p !== here)]) {
+      const g = nextGift(save, place), picture = el('canvas', {});
+      if (g) requestAnimationFrame(() => { if (picture.isConnected) giftPicture(picture, g, save); });
+      card.append(el('button', { className: 'goal', disabled: !g, onclick: () => { this.picker.turnTo(place); this.turnTo('pick'); } }, picture,
+        el('div', {}, el('small', { textContent: place === 'cliff' ? 'Dives' : `${PLACE_NAMES[place]} combos` }), el('strong', { textContent: g?.name ?? 'All unlocked' }), ...(g ? [price(save, g)] : [])),
+        ...(g ? [el('span', { className: 'pick', textContent: 'Change' })] : [])));
+    }
+    card.append(el('p', { textContent: `Some things only come from the track, and some only from dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
+    return card;
   }
 
   private row(e: Entry): Node {

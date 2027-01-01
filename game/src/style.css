@@ -363,11 +363,21 @@ progress::-webkit-progress-value { background: var(--amber); }
 .panel .total b { font-size: 30px; font-weight: 900; color: var(--paper); }
 .total progress { display: block; width: 100%; height: 10px; appearance: none; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
 /* Keep gradients to three colours: four or more crashed the graphics of Google's Android emulator. */
-.panel .card.gift { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: center; margin-top: 12px; background: var(--card); }
-.card.gift canvas { width: 92px; height: 112px; border-radius: 18px; background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); }
-.card.gift strong { font-size: 21px; font-weight: 800; }
-.panel .card.gift button { margin-top: 12px; background: var(--amber); color: var(--ink); }
-.panel .card.gift p { grid-column: 1 / -1; margin: 0; color: #cdd7ee; }
+.panel .card.goals { margin-top: 12px; padding: 16px 12px 16px; background: var(--card); }
+.panel .card.goals h3 { padding: 0 8px; font-size: 19px; font-weight: 800; }
+.panel .card.goals p { padding: 0 8px; margin-top: 12px; color: #cdd7ee; }
+.panel .card .goal { display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 8px 12px 8px 8px; border-radius: 20px; background: #ffffff12; color: var(--paper); text-align: left; }
+.panel .card .goal:disabled { opacity: 1; }
+.goal canvas { width: 58px; height: 70px; border-radius: 15px; background: linear-gradient(#3d6fc4, #8a7fd0 60%, #f0a08c); }
+.goal small { display: block; font-size: 14px; font-weight: 600; color: #cdd7ee; }
+.goal strong { display: block; font-size: 18px; font-weight: 800; line-height: 1.2; }
+.goal .price { justify-content: flex-start; margin: 5px 0 0; }
+.goal .price i { width: 10px; height: 10px; }
+.goal .pick { padding: 7px 14px 8px; border-radius: 17px; background: var(--amber); color: var(--ink); font-size: 15px; }
+.where { margin-top: 10px; }
+.panel .tabs.where button { flex: 1; padding: 0 6px; font-size: 16px; white-space: nowrap; }
+.panel .looks button.shut .from { min-height: 0; color: #ffb877; }
+.panel .looks button.shut .from.cliff { color: #7fdcf2; }
 /* Trick cards, two across. The one playing takes the whole width. */
 .panel ul.tricks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-flow: dense; gap: 10px; }
 .panel .tricks button {
@@ -424,7 +434,7 @@ progress::-webkit-progress-value { background: var(--amber); }
 }
 .panel .looks button[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--amber); }
 .panel .looks button.shut { opacity: 1; background: var(--card); }
-.panel .looks button.shut:has(.pick) { grid-template-rows: auto auto 1fr auto; align-content: stretch; }
+.panel .looks button.shut:has(.pick) { grid-template-rows: auto auto auto 1fr; align-content: stretch; }
 .looks button.shut canvas { opacity: 0.6; }
 .panel .looks button.next { box-shadow: 0 0 0 3px #7fd0ff; }
 .looks button.next canvas { opacity: 0.85; }
@@ -437,8 +447,7 @@ progress::-webkit-progress-value { background: var(--amber); }
 .price { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 3px 0 5px; }
 .price i { width: 8px; height: 8px; border-radius: 50%; background: #ffffff3d; }
 .price i.on { background: var(--amber); }
-.card.gift .price { justify-content: flex-start; margin: 8px 0 0; }
-.card.gift .price i { width: 13px; height: 13px; }
+.panel .looks button.shut:has(.from) { grid-template-rows: auto auto auto auto 1fr; }
 .panel .looks button.shut .pick { align-self: end; width: 100%; min-height: 0; padding: 5px 4px 6px; border-radius: 14px; background: #ffffff1f; color: var(--paper); font-weight: 700; }
 .panel .looks button.next .pick { background: #7fd0ff; color: var(--ink); }
 .panel .looks button { position: relative; }

@@ -1,3 +1,4 @@
+import { PLACES, type Place } from './asks';
 import type { HairStyle } from './render/hair';
 import { BED, BODY, mixColor, RIBBON, TRACK, TRAIL } from './render/palette';
 import { goTo, SCENE } from './render/scenery';
@@ -326,12 +327,21 @@ export function newLooks(s: Save): string[] {
 }
 
 /** A thing to unlock, and how to put it on. */
-export interface Gift { key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
+export interface Gift { place?: 'floor' | 'cliff'; key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
 const WHAT: Record<string, string> = { set: 'Outfit', scene: 'Place', bed: 'Trampoline', track: 'Tumble track', trail: 'Trail', print: 'Pattern' };
 const LISTS: Record<string, Gift[]> = {};
+/** Some things only come from combos on the track, and some only from dives. Everything else comes from anywhere. */
+const ONLY = {
+  floor: `track:* scene:city scene:canyon scene:wave bed:checker bed:target bed:neon trail:fire trail:bolts trail:confetti
+    set:cheer set:skater set:cowboy set:tiger set:boxer set:rockstar hat:cone hat:cowboy top:varsity feet:skates feet:western hands:pompoms hands:boxing print:bolts print:tiger face:stripes`,
+  cliff: `scene:beach scene:reef scene:jungle bed:tiki bed:ice bed:lily trail:bubbles trail:comet trail:snow
+    set:heatwave set:shark set:turtle set:beachday set:luau set:pirate hat:shark hat:duck hat:straw hat:pineapple hat:melon hat:sombrero legs:grass extra:shell face:goggles face:patch
+    bed:melon trail:petals print:bananas print:cherries`,
+};
+const placeFor = (key: string): Gift['place'] => (['floor', 'cliff'] as const).find((p) => ONLY[p].split(/\s+/).some((k) => k === key || k === `${key.split(':')[0]}:*`));
 {
   const add = (l: Look, what: string, change: Partial<Fit>, world: Partial<World> = {}) => {
-    if (l.gift) (LISTS[l.gift.split(':')[0]] ??= []).push({ key: l.gift, name: l.name, what, cost: l.cost!, change, world });
+    if (l.gift) (LISTS[l.gift.split(':')[0]] ??= []).push({ place: placeFor(l.gift.replace(/ /g, '')), key: l.gift, name: l.name, what, cost: l.cost!, change, world });
   };
   for (const p of PARTS) if (p.style && p.style !== 'legsPrint') for (const o of p.options) add(o, WHAT[p.style] ?? p.title, { [p.style]: o.id });
   for (const s of SETS) add(s, WHAT.set, s.clothes);
@@ -347,25 +357,32 @@ export const GIFTS: Gift[] = Object.values(LISTS).flatMap((list, n) => list.map(
 const BY_KEY = new Map(GIFTS.map((g) => [g.key, g]));
 export const had = (g: Gift, s: Save) => owns({ id: '', name: '', gift: g.key }, s);
 
-/** What the next combos go toward: whatever the player picked, or the next in line. */
-export function nextGift(s: Save): Gift | undefined {
-  const wanted = BY_KEY.get(s.want);
-  return wanted && !had(wanted, s) ? wanted : GIFTS.find((g) => !had(g, s));
+/** Whether combos at a place can unlock it. */
+export const comesFrom = (g: Gift, place: Place): boolean => !g.place || g.place === place;
+/** What the next combos at a place go toward: whatever the player picked, or the next in line, the things only found there first. */
+export function nextGift(s: Save, place: Place): Gift | undefined {
+  const wanted = BY_KEY.get(s.want[place]);
+  if (wanted && !had(wanted, s) && comesFrom(wanted, place)) return wanted;
+  return GIFTS.find((g) => g.place === place && !had(g, s)) ?? GIFTS.find((g) => !g.place && !had(g, s));
+}
+/** Makes it the one to go for, at the only place it comes from or else at this one. */
+export function goFor(s: Save, g: Gift, place: Place): void {
+  s.want[g.place ?? place] = g.key;
 }
 /** What it takes. The first few come quickly, whatever they are. */
 export const costOf = (g: Gift, s: Save): number => Math.min(g.cost, 1 + Math.floor(s.gifts.length / 2));
 
-/** Pays combo points in. Returns what that unlocked. */
-export function earn(s: Save, points: number): Gift[] {
-  const got: Gift[] = [];
-  s.toward += points;
-  for (let g = nextGift(s); g && s.toward >= costOf(g, s); g = nextGift(s)) {
-    s.toward -= costOf(g, s);
+/** Pays in combo points from a place, which has its own. Returns what that unlocked. */
+export function earn(s: Save, points: number, place: Place): Gift[] {
+  const got: Gift[] = [], { toward, want } = s;
+  toward[place] += points;
+  for (let g = nextGift(s, place); g && toward[place] >= costOf(g, s); g = nextGift(s, place)) {
+    toward[place] -= costOf(g, s);
     s.gifts.push(g.key);
-    if (s.want === g.key) s.want = '';
+    for (const p of PLACES) if (want[p] === g.key) want[p] = '';
     got.push(g);
   }
-  if (!nextGift(s)) s.toward = 0;
+  if (!nextGift(s, place)) toward[place] = 0;
   return got;
 }
 

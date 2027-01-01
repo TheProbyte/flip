@@ -2,7 +2,7 @@ import { hourAt } from '../src/render/palette';
 import { dive } from './dives';
 import { heldThrough, KINDS, OTHERS, score } from './thumbs';
 import { advice, Guide } from '../src/guide';
-import { BEDS, costOf, earn, freshFit, GIFTS, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
+import { BEDS, costOf, earn, freshFit, GIFTS, goFor, keyOf, newLooks, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, wearable } from '../src/looks';
 import { HAIR } from '../src/render/hair';
 import { DIVES, makeAsk, PASSES, progress, reward, Tally } from '../src/asks';
 import { BOOK, ENTRIES } from '../src/sim/book';
@@ -954,9 +954,13 @@ describe('looks', () => {
     expect(new Set(GIFTS.map((g) => g.key)).size).toBe(GIFTS.length);
     expect(GIFTS.length).toBeGreaterThan(150);
     let first = 0;
-    for (let n = 0; n < 2000 && nextGift(s); n++) { if (earn(s, 1).length && !first) first = n + 1; }
+    for (let n = 0; n < 2000 && nextGift(s, 'bed'); n++) { if (earn(s, 1, 'bed').length && !first) first = n + 1; }
     expect(first).toBe(1);
-    expect(nextGift(s)).toBeUndefined();
+    expect(GIFTS.filter((g) => !owns({ id: '', name: '', gift: g.key }, s)).every((g) => g.place)).toBe(true); // the rest is for the other two
+    for (const place of ['floor', 'cliff'] as const) {
+      for (let n = 0; n < 2000 && nextGift(s, place); n++) earn(s, 1, place);
+      expect(nextGift(s, place)).toBeUndefined();
+    }
     expect(new Set(s.gifts).size).toBe(s.gifts.length);
     const feats = Object.fromEntries(ENTRIES.map((e) => [e.name, 1]));
     Object.assign(s, { best: 20, combo: ['a', 'b', 'c', 'd', 'e', 'f'], tricks: { ...feats, Frydolph: 1, 'Coca-Cola': 1 } });
@@ -965,15 +969,40 @@ describe('looks', () => {
   it('goes for whatever the player picked, and carries the rest over', () => {
     const s = blank({ gifts: [] });
     s.gifts = GIFTS.filter((g) => g.what === 'Trail').map((g) => g.key); // some behind them, so nothing is cheap
-    s.want = 'scene:moon';
-    const g = nextGift(s)!;
-    s.toward = 0;
+    s.want.bed = 'scene:moon';
+    const g = nextGift(s, 'bed')!;
+    s.toward.bed = 0;
     const all = costOf(g, s);
     expect(g.name).toBe('Moon base');
     expect(all).toBeGreaterThan(3);
-    expect(earn(s, all - 1)).toEqual([]);
-    expect(earn(s, 2).map((x) => x.key)).toEqual(['scene:moon']);
-    expect([s.want, s.toward]).toEqual(['', 1]);
+    expect(earn(s, all - 1, 'bed')).toEqual([]);
+    expect(earn(s, 2, 'bed').map((x) => x.key)).toEqual(['scene:moon']);
+    expect([s.want.bed, s.toward.bed]).toEqual(['', 1]);
+  });
+  it('keeps some things for the track and some for dives', () => {
+    const s = blank({ gifts: [] }), at = (key: string) => GIFTS.find((g) => g.key === key)!;
+    for (const place of ['floor', 'cliff'] as const) {
+      expect(GIFTS.filter((g) => g.place === place).length).toBeGreaterThan(20);
+      expect(nextGift(s, place)!.place).toBe(place);
+    }
+    for (let n = 0; n < 40; n++) for (const g of earn(s, 1, 'bed')) expect(g.place).toBeUndefined();
+    expect(s.toward.floor + s.toward.cliff).toBe(0);
+    s.gifts = [];
+    goFor(s, at('scene:reef'), 'bed'); // picked while on the trampoline: still one for dives
+    goFor(s, at('scene:moon'), 'floor'); // from anywhere, so from there as well
+    expect([s.want.bed, nextGift(s, 'cliff')!.key, nextGift(s, 'floor')!.key]).toEqual(['', 'scene:reef', 'scene:moon']);
+    s.want.bed = 'scene:reef';
+    expect(nextGift(s, 'bed')!.place).toBeUndefined();
+    // No way round it: a costume never brings a piece that belongs to another place.
+    for (const set of SETS) {
+      const own = GIFTS.find((g) => g.key === set.gift)?.place;
+      for (const g of GIFTS) if (g.place && g.place !== own) expect([set.name, g.key, owns({ id: '', name: '', gift: g.key }, { ...s, gifts: [set.gift ?? ''] })]).toEqual([set.name, g.key, false]);
+    }
+  });
+  it('splits what was saved up and picked between the places', () => {
+    const was = (more: object) => upgrade({ ...fresh(), version: 14, toward: 3, want: '', ...more } as never);
+    expect(was({ want: 'scene:moon' })).toMatchObject({ toward: { bed: 3, floor: 0, cliff: 0 }, want: { bed: 'scene:moon', floor: '', cliff: '' } });
+    expect(was({ want: 'track:piano', gifts: ['scene:reef'] })).toMatchObject({ want: { bed: '', floor: 'track:piano', cliff: '' }, gifts: ['scene:reef'] });
   });
   it('takes more the further down its list a thing is, and the first few come cheap', () => {
     const s = blank({ gifts: [] });

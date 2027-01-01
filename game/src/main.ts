@@ -1,8 +1,8 @@
 import './style.css';
 import { Sound } from './audio';
-import { makeAsk, progress, reward, Tally, worth, type Ask, type Place } from './asks';
+import { makeAsk, placeOf, PLACES, progress, reward, setPlace, Tally, worth, type Ask, type Place } from './asks';
 import { Book, lineText } from './book';
-import { advice, Guide, StepRow, twoThumbs } from './guide';
+import { advice, Guide, isClimb, StepRow, twoThumbs, type Page } from './guide';
 import { feel, FEELS } from './haptics';
 import { Input } from './input';
 import { costOf, earn, newLooks, nextGift, wear, type Gift } from './looks';
@@ -10,10 +10,10 @@ import { appVersion, bridge } from './native';
 import { Scene } from './render/scene';
 import { Replay } from './replay';
 import { load, store, tuningOf } from './save';
-import type { Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import { GUIDED, School } from './school';
 import { Floor, floorTuning } from './sim/floor';
+import { Wall } from './sim/wall';
 import { PassScore } from './sim/score';
 import { Tips } from './tips';
 import { Tape, type Kind } from './sim/tape';
@@ -25,8 +25,8 @@ const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 
 const save = load();
 const canvas = $<HTMLCanvasElement>('#stage'), fade = $<HTMLCanvasElement>('#fade'), cueBox = $('#cue');
-const bed = new Trampoline(tuningOf(save)), floor = new Floor(floorTuning(tuningOf(save)));
-let sim: Trampoline = save.floor ? floor : bed;
+const bed = new Trampoline(tuningOf(save)), wall = new Wall(tuningOf(save)), floor = new Floor(floorTuning(tuningOf(save)));
+let sim: Trampoline = save.floor ? floor : save.atWall ? wall : bed;
 const scene = new Scene(canvas);
 const input = new Input(canvas);
 const sound = new Sound();
@@ -90,7 +90,16 @@ const PASSES: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Swipe left off the run to throw it backwards: up is a gainer, down is a cork', done: (e) => e.type === 'land' && /gainer|cork/i.test(e.trick) },
   { text: 'Thumb off as you land and you stick it. New tricks score more than the same one twice', done: (e) => e.type === 'stick' && e.moves > 2 },
 ];
-const tips = new Tips(3), floorTips = new Tips(GUIDED);
+/** And what the wall is for. */
+const CLIMB: { text: string; done: (e: GameEvent) => boolean }[] = [
+  { text: 'In the air, quick flick up to land on your back by the wall', done: (e) => e.type === 'land' && e.surface === 'back' },
+  { text: 'Lying down, hold and let go at the lights. Your feet run up the wall', done: (e) => e.type === 'link' || e.type === 'off' },
+  { text: 'On top, touch and let go to drop back in', done: (e) => e.type === 'land' && e.trick === 'Drop in' },
+  { text: 'Running up the wall, swipe left to flip off it. Keep holding to tuck', done: (e) => e.type === 'land' && /^Wall /.test(e.trick) },
+  { text: 'On top, swipe left or right to flip back in', done: (e) => e.type === 'land' && !sim.springs && e.flips > 0 && e.grade !== 'flop' && !/^Wall /.test(e.trick) },
+  { text: 'Flipped off it? Another quick flick up lands you on your back, ready to run up again', done: (e) => e.type === 'land' && / to back$/.test(e.trick) },
+];
+const tips = new Tips(3), floorTips = new Tips(GUIDED), wallTips = new Tips(3);
 const pass = new PassScore();
 const points = (n: number) => n.toLocaleString('en');
 
@@ -136,16 +145,16 @@ function showCue(): void {
 
 fade.onanimationend = () => { fade.width = fade.height = 0; };
 
-let place: Place = save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed';
+let place: Place = placeOf(save);
 /** To the trampoline, the cliff at the end of the meadow or the spring floor. */
 function moveTo(to: Place): void {
   if (place === to) return;
   const cliff = to === 'cliff';
-  if (to === 'floor' || place === 'floor') {
+  if ([to, place].some((p) => p === 'floor' || p === 'wall')) {
     // Nothing to travel across between these, so one picture melts into the other.
     melt();
     school.stop();
-    sim = to === 'floor' ? floor : bed;
+    sim = to === 'floor' ? floor : to === 'wall' ? wall : bed;
     input.release();
     sim.restart();
     sim.events.length = 0;
@@ -175,6 +184,8 @@ function showBest(): void {
   document.body.classList.toggle('floor', save.floor);
   $('#open-cliff').setAttribute('aria-pressed', `${save.cliff}`);
   $('#open-floor').setAttribute('aria-pressed', `${save.floor}`);
+  $('#open-wall').setAttribute('aria-pressed', `${save.atWall}`);
+  $('#wall-dot').hidden = save.wallSeen ||= save.atWall;
   $('#floor-dot').hidden = save.floorSeen ||= save.floor;
   $('#cliff-dot').hidden = save.cliffSeen ||= save.cliff;
 }
@@ -192,11 +203,13 @@ function showJump(): void {
 
 function applySettings(): void {
   bridge()?.smooth?.(save.smooth);
-  if (save.cliff && save.floor) save[place === 'floor' ? 'floor' : 'cliff'] = false; // one place at a time: the one just asked for
-  moveTo(save.floor ? 'floor' : save.cliff ? 'cliff' : 'bed');
+  const on = PLACES.filter((p) => (p === 'floor' && save.floor) || (p === 'cliff' && save.cliff) || (p === 'wall' && save.atWall));
+  if (on.length > 1) setPlace(save, on.find((p) => p !== place)!); // one place at a time: the one just asked for
+  moveTo(placeOf(save));
   const feel = tuningOf(save);
   if (JSON.stringify(feel) !== JSON.stringify(bed.tuning)) {
     Object.assign(bed.tuning, feel);
+    Object.assign(wall.tuning, feel);
     Object.assign(floor.tuning, floorTuning(feel));
     tape.clear(); // what was done before would not come out the same
   }
@@ -234,12 +247,12 @@ function showHint(): void {
   const moved = save.lessons >= LESSONS.length && !Object.keys(save.used).some((k) => k.startsWith('pick ')) ? 'New: hold and swipe on the way down to pick your trick. Then let go at the lights'
     : save.lessons >= LESSONS.length && !save.used.flat ? 'New: quick flick up in the air to land on your back, or down for your stomach' : '';
   const over = save.floor && (sim.phase === 'pit' || (sim.phase === 'stand' && pass.moves > 0));
-  const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
+  const tip = save.floor ? (save.floorLessons >= GUIDED && floorTips.showing && !over && PASSES[save.floorLessons]?.text) || '' : save.atWall ? (wallTips.showing && CLIMB[save.wallLessons]?.text) || '' : (tips.showing && (LESSONS[save.lessons]?.text || moved)) || '';
   const first = save.floor ? (school.watching ? 'Watch once. Touch to have a go' : over && (save.used.again ?? 0) < 3 ? 'Touch to run it again' : '') : diveHint();
   const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
   const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save, place);
   const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
-    && (save.floor ? save.floorLessons >= GUIDED : save.lessons >= 4);
+    && (save.floor ? save.floorLessons >= GUIDED : save.atWall ? save.wallLessons >= 3 : save.lessons >= 4);
   hint.classList.toggle('line', line);
   const ready = gift && save.toward[place] + worth(ask.tricks) >= costOf(gift, save); // this one unlocks it
   hint.classList.toggle('slim', line && askSeen >= 4 && !done && !ready); // a small reminder once it has been read
@@ -282,8 +295,9 @@ function pips(now: number, all: number, more: number): HTMLElement {
 }
 function nextTip(): void {
   if (save.floor) save.floorLessons++;
+  else if (save.atWall) save.wallLessons++;
   else skipTip();
-  (save.floor ? floorTips : tips).away();
+  (save.floor ? floorTips : save.atWall ? wallTips : tips).away();
   store(save);
   showHint();
 }
@@ -294,10 +308,11 @@ function skipTip(): void {
 }
 
 /** A trick being practised: its steps on screen, and a word on what to change after each go. */
-let lesson: { entry: Entry; guide: Guide; row: StepRow; note: HTMLElement; got: number } | null = null;
-function practise(entry: Entry | null): void {
-  if (entry && save.floor) { // tricks are practised on the trampoline
-    save.floor = false;
+let lesson: { entry: Page; guide: Guide; row: StepRow; note: HTMLElement; got: number } | null = null;
+function practise(entry: Page | null): void {
+  const needs = entry && isClimb(entry) ? 'wall' : 'bed';
+  if (entry && (save.floor || save.atWall !== (needs === 'wall'))) { // where it is done
+    setPlace(save, needs);
     store(save);
     applySettings();
   }
@@ -305,13 +320,13 @@ function practise(entry: Entry | null): void {
   lesson = null;
   sim.armed = false;
   if (entry) {
-    const guide = new Guide(entry), row = new StepRow(guide), h = DEMOS[entry.name].h;
+    const guide = new Guide(entry), row = new StepRow(guide), h = isClimb(entry) ? 0 : DEMOS[entry.name].h;
     const note = Object.assign(document.createElement('p'), { textContent: h > 3 ? `Bounce up to about ${Math.ceil(h)} m first` : twoThumbs(entry) ? 'One thumb on each side of the screen' : 'Follow the steps' });
     const stop = Object.assign(document.createElement('button'), { textContent: 'Stop', onclick: () => practise(null) });
     const head = document.createElement('div');
     head.append(Object.assign(document.createElement('strong'), { textContent: entry.name }), stop);
     coach.replaceChildren(head, note, row.root);
-    row.show(sim.faces);
+    row.show(isClimb(entry) ? 1 : sim.faces);
     lesson = { entry, guide, row, note, got: 0 };
   }
   makeRoom();
@@ -326,8 +341,8 @@ function makeRoom(): void {
 
 /** What the last go was, against what it was meant to be. */
 function review(e: Extract<GameEvent, { type: 'land' }>): void {
-  if (!lesson || (!e.trick && lesson.entry.t.from === 'feet')) return; // a plain bounce says nothing
-  const { entry, note } = lesson, { t } = entry;
+  if (!lesson || (!e.trick && (isClimb(lesson.entry) || lesson.entry.t.from === 'feet'))) return; // a plain bounce says nothing
+  const { entry, note } = lesson;
   if (e.trick === entry.name && e.grade !== 'flop') {
     lesson.got++;
     note.textContent = lesson.got > 1 ? `That's it! ${lesson.got} landed` : "That's it!";
@@ -335,6 +350,14 @@ function review(e: Extract<GameEvent, { type: 'land' }>): void {
     scene.celebrate(sim.x);
     return;
   }
+  if (isClimb(entry)) {
+    if (sim.springs) return; // still getting up there
+    note.className = '';
+    note.textContent = e.grade === 'flop' ? 'So close. Swipe near the top of the wall, and let go a little sooner' : `${e.trick}. Follow the steps and try it again`;
+    makeRoom();
+    return;
+  }
+  const { t } = entry;
   if (t.from !== 'feet' && e.did.from === 'feet') return; // still getting into place
   note.className = '';
   note.textContent = `${e.grade === 'flop' ? '' : e.trick ? `${e.trick}. ` : ''}${advice(entry, e.did, e.grade)}`;
@@ -510,9 +533,11 @@ function goIn({ dive, x }: Extract<GameEvent, { type: 'dive' }>): void {
 
 /** What a replay shows and sounds like. It changes nothing about the game. */
 function echo(e: GameEvent, ghost: Trampoline): void {
+  if (e.type === 'step' || e.type === 'off') sound.foot(e.type === 'off');
+  if (e.type === 'touch' && ghost.phase === 'top') return sound.foot();
   if (e.type === 'touch') { sound.touch(Math.min(1, e.speed / 14)); scene.puff(Math.min(1, e.speed / 14), ghost.hard ? ghost.x : undefined); }
   if (e.type === 'slam') { sound.slam(e.force); scene.bump(0.1 * e.force); }
-  if (e.type === 'launch') sound.launch(e.height, e.timing);
+  if (e.type === 'launch' && ghost.springs) sound.launch(e.height, e.timing);
   if (e.type === 'kick') sound.kick();
   if (e.type === 'pit') { sound.foam(e.force); scene.foam(e.x, e.force); }
   if (e.type === 'timing') scene.swing(e.call, ghost.countdown, ghost.x);
@@ -548,7 +573,10 @@ function graded({ grade, over, flips, did }: Extract<GameEvent, { type: 'land' }
 }
 
 function handle(e: GameEvent): void {
-  if (e.type === 'touch') {
+  if (e.type === 'step') { sound.foot(); if (playing) buzz(FEELS.tap()); }
+  if (e.type === 'off' && e.from === 'wall') { sound.foot(true); buzz(FEELS.link()); }
+  if (e.type === 'touch' && sim.phase === 'top') sound.foot();
+  else if (e.type === 'touch') {
     const strength = Math.min(1, e.speed / 14);
     sound.touch(strength);
     if (playing && !tricked) buzz(FEELS.touch(strength));
@@ -556,7 +584,8 @@ function handle(e: GameEvent): void {
     if (!sim.hard) scene.ripple(sim.x, strength, false);
   }
   if (e.type === 'launch') {
-    sound.launch(e.height, e.timing);
+    if (sim.springs) sound.launch(e.height, e.timing);
+    else sound.foot(true);
     [swelled, turns] = [false, 0];
   }
   if (e.type === 'slam' && playing) {
@@ -587,13 +616,22 @@ function handle(e: GameEvent): void {
   }
   if (e.type === 'link') {
     combo.push(e.name);
-    pass.add(e.name);
+    if (sim.hard) pass.add(e.name);
     sound.run = combo.length;
     sound.trick(combo.length, 0.5, 0.6);
     tape.name(e.name, 'trick', true);
     buzz(FEELS.link());
     showCombo(false);
     const won = checkCombo();
+    if (sim.wall) {
+      save.tricks[e.name] = (save.tricks[e.name] ?? 0) + 1;
+      if (!won) say(e.name, '', 'clean');
+      if (lesson?.entry.name === e.name) {
+        lesson.note.textContent = ++lesson.got > 1 ? `That's it! ${lesson.got} times` : "That's it!";
+        lesson.note.className = 'yes';
+      }
+      store(save);
+    }
     if (won) say(e.name, won, 'line');
     showHint();
   }
@@ -691,11 +729,11 @@ function handle(e: GameEvent): void {
         if (!sim.hard) save.streak = Math.max(save.streak, combo.length);
         if (!sim.hard && combo.length > 1 && combo.length > save.combo.length) save.combo = combo.slice();
       } else if (!sim.hard) endCombo('');
-      if (!sim.hard && e.height > save.best) save.best = Math.round(e.height * 10) / 10;
+      if (!sim.hard && !sim.wall && e.height > save.best) save.best = Math.round(e.height * 10) / 10;
     }
     checkLooks();
     review(e);
-    if (!sim.hard && !save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
+    if (!sim.hard && !sim.wall && !save.toldPractice && !news && !lesson && save.lessons >= LESSONS.length && e.grade !== 'flop') {
       save.toldPractice = true;
       tell('Want a new trick? Open it in the book and tap Practise this');
     }
@@ -715,7 +753,17 @@ function handle(e: GameEvent): void {
     if (save.floorLessons >= GUIDED && PASSES[save.floorLessons] && floorTips.went(save.floorLessons)) save.floorLessons++;
     showHint();
   }
-  if (!sim.hard && LESSONS[save.lessons]?.done(e)) {
+  if (sim.wall) {
+    if (CLIMB[save.wallLessons]?.done(e)) {
+      save.wallLessons++;
+      wallTips.done();
+      store(save);
+      showHint();
+    } else if (e.type === 'land' && !lesson) {
+      if (CLIMB[save.wallLessons] && wallTips.went(save.wallLessons)) save.wallLessons++;
+      showHint();
+    }
+  } else if (!sim.hard && LESSONS[save.lessons]?.done(e)) {
     save.lessons++;
     tips.done();
     store(save);
@@ -754,20 +802,10 @@ $('#open-book').onclick = () => {
   book.openAt(isNews && key ? { key } : 'tricks');
   isNews = false;
 };
-$('#open-floor').onclick = () => {
+for (const to of ['wall', 'floor', 'cliff'] as const) $(`#open-${to}`).onclick = () => {
   input.onFirstTouch();
-  save.floor = !save.floor;
-  save.cliff = false;
+  setPlace(save, placeOf(save) === to ? 'bed' : to);
   practise(null);
-  store(save);
-  applySettings();
-  showHint();
-};
-$('#open-cliff').onclick = () => {
-  input.onFirstTouch();
-  save.cliff = !save.cliff;
-  save.floor = false;
-  if (save.cliff) practise(null);
   store(save);
   applySettings();
   showHint();
@@ -865,9 +903,9 @@ let fanWas = '';
 function showFan(): void {
   const all = save.guides && input.origin ? sim.choices : null, from = input.origin;
   // The trick being practised, and otherwise only what the lessons have got to.
-  const { t } = lesson?.entry ?? { t: null }, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
+  const entry = lesson?.entry, t = entry && !isClimb(entry) ? entry.t : null, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
   const known = (name: string) => (save.used[`pick ${name}`] ?? 0) >= 4;
-  const upTo = save.floor ? [4, 2, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
+  const upTo = save.atWall ? [0, 0, 0] : save.floor ? [4, 2, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
   const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : far >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
   const state = names.some(Boolean) ? `${names}|${all!.now}` : '';
   if (state === fanWas) return;
@@ -898,10 +936,10 @@ function showMoves(): void {
   const { phase } = sim, now = performance.now();
   showSpot();
   showFan();
-  if (lesson) { lesson.guide.follow(sim); lesson.row.show(phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
+  if (lesson) { lesson.guide.follow(sim); lesson.row.show(isClimb(lesson.entry) ? 1 : phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
   if (phase !== 'air' || sim.airTime > flatUntil) flatSaid = '';
-  const said = !save.guides || phase === 'flop' ? '' : flatSaid ? flatSaid : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const said = !save.guides || phase === 'flop' ? '' : flatSaid ? flatSaid : phase === 'wall' ? 'Swipe away to flip' : phase === 'top' && !sim.thrown && save.wallLessons !== 2 ? 'Touch to drop in' : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   // A move is named the first few times, and again whenever it is a new one.
   if (!said) naming = '';
   else if (said !== naming.slice(1)) {

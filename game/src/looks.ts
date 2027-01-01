@@ -1,6 +1,6 @@
 import { PLACES, type Place } from './asks';
 import type { HairStyle } from './render/hair';
-import { BED, BODY, mixColor, RIBBON, TRACK, TRAIL } from './render/palette';
+import { BED, BODY, mixColor, RIBBON, TRACK, TRAIL, WALL } from './render/palette';
 import { goTo, SCENE } from './render/scenery';
 import type { Save } from './save';
 import { ENTRIES } from './sim/book';
@@ -272,6 +272,21 @@ export const TRACKS: Lane[] = [
   lane('laser', 'Laser grid', '#1a0f3c', 'grid', ['#ff3fc8'], '#2a1454', { padArt: 'dots', padInk: ['#3ff0ff', '#ff3fc8'], mark: '#3ff0ff', coil: '#ff3fc8', foam: ['#ff3fc8', '#3ff0ff', '#7a3fe0', '#fff27a', '#2a1454', '#ff8ae0'] }),
 ];
 
+export interface WallLook extends Look { colors?: Partial<typeof WALL> }
+const wall = (id: string, name: string, face: string, art: string, ink: string[], top: string): WallLook => ({ id, name, gift: `wall:${id}`, cost: 4, colors: { face, art, ink, top } });
+export const WALL_LOOKS: WallLook[] = [
+  { id: 'match', name: 'Goes with it' },
+  wall('brick', 'Brick', '#b8553f', 'brick', ['#cf6d52', '#a5452f', '#e6d3c0'], '#e6d3c0'),
+  wall('holds', 'Climbing wall', '#c9b79c', 'holds', ['#ff5d4d', '#3f8cff', '#ffd23f', '#3fbf7a', '#a06bf0'], '#8a7560'),
+  wall('sunset', 'Sunset mural', '#ff9a5c', 'sunset', ['#ff6f61', '#ffd873', '#5a3f8c', '#2f2a5c'], '#ffe2b0'),
+  wall('blocks', 'Toy bricks', '#e8433f', 'blocks', ['#e8433f', '#ffcf33', '#3f8cff', '#3fb56a'], '#ffcf33'),
+  wall('waves', 'Big wave', '#bfeaf5', 'waves', ['#2f7fc4', '#4aa8e0', '#ffffff'], '#ffffff'),
+  wall('crates', 'Crates', '#b98a52', 'crates', ['#d3a66b', '#8f6636'], '#d3a66b'),
+  wall('tag', 'Street art', '#8f96a8', 'tag', ['#ff3fa4', '#3ff0c8', '#ffe15c', '#5a3fe0'], '#c8ccd8'),
+  wall('tower', 'Castle', '#9a93b0', 'tower', ['#b3adc6', '#7d7694', '#ffcf5c', '#4fae58'], '#c9c4d8'),
+  wall('fish', 'Fish tank', '#2f8fc0', 'fish', ['#ffb03a', '#ff6f8a', '#8fe0f5', '#3fae7a'], '#dff4fa'),
+];
+
 export const TRAILS: Look[] = [
   ...free('ribbon Ribbon, none Nothing'),
   ...gifts('trail', 3, 'stars Stars, rainbow Rainbow, bubbles Bubbles, hearts Hearts, fire Fire, petals Petals, neon Neon, snow Snow, confetti Confetti, comet Comet, leaves Leaves, bolts Lightning'),
@@ -284,7 +299,7 @@ export const SCENES: Look[] = [
 const plainBed = { ...BED }, WIDTH = { slim: 0.9, medium: 1, strong: 1.14 };
 
 /** Where to play: the parts of the save that say so. */
-export type World = Pick<Save, 'bed' | 'track' | 'trail' | 'scene'>;
+export type World = Pick<Save, 'bed' | 'track' | 'wall' | 'trail' | 'scene'>;
 /** Put the chosen look on. Everything that draws reads it from the palette. Says whether the scenery changed. */
 export function wear(f: Fit, w: World): boolean {
   dress(f);
@@ -302,10 +317,11 @@ export function dress(f: Fit): void {
   });
   RIBBON.splice(0, 2, mixColor(f.front, '#ffffff', 0.15), mixColor(f.back, '#ffffff', 0.22));
 }
-export function lay(w: Pick<Save, 'bed' | 'track' | 'trail'>): void {
+export function lay(w: Pick<Save, 'bed' | 'track' | 'wall' | 'trail'>): void {
   Object.assign(BED, plainBed, (BEDS.find((l) => l.id === w.bed) ?? BEDS[0]).colors);
   const own = TRACKS.find((l) => l.id === w.track)?.colors;
   Object.assign(TRACK, { own: !!own, carpet: mixColor(BED.mat, '#58b7cf', 0.5), art: 'panels', ink: [BED.mat], mark: mixColor(BED.mark, BED.mat, 0.15), pad: BED.pad, padFar: BED.padFar, padDark: BED.padDark, padArt: BED.padArt, padInk: BED.padInk, coil: BED.spring, foam: [] }, own);
+  Object.assign(WALL, { face: BED.pad, art: 'pads', ink: [BED.padDark, BED.mat], top: BED.padFar }, WALL_LOOKS.find((l) => l.id === w.wall)?.colors);
   TRAIL.kind = w.trail;
 }
 export { SCENE };
@@ -327,8 +343,8 @@ export function newLooks(s: Save): string[] {
 }
 
 /** A thing to unlock, and how to put it on. */
-export interface Gift { place?: 'floor' | 'cliff'; key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
-const WHAT: Record<string, string> = { set: 'Outfit', scene: 'Place', bed: 'Trampoline', track: 'Tumble track', trail: 'Trail', print: 'Pattern' };
+export interface Gift { place?: Exclude<Place, 'bed'>; key: string; name: string; what: string; cost: number; change: Partial<Fit>; world: Partial<World> }
+const WHAT: Record<string, string> = { set: 'Outfit', scene: 'Place', bed: 'Trampoline', track: 'Tumble track', wall: 'Wall', trail: 'Trail', print: 'Pattern' };
 const LISTS: Record<string, Gift[]> = {};
 /** Some things only come from combos on the track, and some only from dives. Everything else comes from anywhere. */
 const ONLY = {
@@ -337,8 +353,9 @@ const ONLY = {
   cliff: `scene:beach scene:reef scene:jungle bed:tiki bed:ice bed:lily trail:bubbles trail:comet trail:snow
     set:heatwave set:shark set:turtle set:beachday set:luau set:pirate hat:shark hat:duck hat:straw hat:pineapple hat:melon hat:sombrero legs:grass extra:shell face:goggles face:patch
     bed:melon trail:petals print:bananas print:cherries`,
+  wall: 'wall:*',
 };
-const placeFor = (key: string): Gift['place'] => (['floor', 'cliff'] as const).find((p) => ONLY[p].split(/\s+/).some((k) => k === key || k === `${key.split(':')[0]}:*`));
+const placeFor = (key: string): Gift['place'] => (['floor', 'cliff', 'wall'] as const).find((p) => ONLY[p].split(/\s+/).some((k) => k === key || k === `${key.split(':')[0]}:*`));
 {
   const add = (l: Look, what: string, change: Partial<Fit>, world: Partial<World> = {}) => {
     if (l.gift) (LISTS[l.gift.split(':')[0]] ??= []).push({ place: placeFor(l.gift.replace(/ /g, '')), key: l.gift, name: l.name, what, cost: l.cost!, change, world });
@@ -348,6 +365,7 @@ const placeFor = (key: string): Gift['place'] => (['floor', 'cliff'] as const).f
   for (const s of SCENES) add(s, WHAT.scene, {}, { scene: s.id });
   for (const b of BEDS) add(b, WHAT.bed, {}, { bed: b.id });
   for (const t of TRACKS) add(t, WHAT.track, {}, { track: t.id });
+  for (const w of WALL_LOOKS) add(w, WHAT.wall, {}, { wall: w.id });
   for (const t of TRAILS) add(t, WHAT.trail, {}, { trail: t.id });
   // The further down its list, the more it takes: from about the plain price to double.
   for (const list of Object.values(LISTS)) list.forEach((g, i) => { g.cost = Math.round(g.cost * (1 + i / Math.max(1, list.length - 1))); });

@@ -1,5 +1,6 @@
 import { el } from './dom';
 import type { Entry } from './sim/book';
+import type { Climb } from './sim/climb';
 import { DEMOS } from './sim/demos';
 import { wayOf } from './sim/moves';
 import type { Trampoline } from './sim/trampoline';
@@ -17,7 +18,10 @@ export interface Step {
 
 const flipsIn = (t: TrickInput): number => Math.max(0, Math.round((t.quarters + (t.from === 'feet' ? 0 : 0.01)) / 4));
 const twists = (h: number): string => (h === 1 ? 'half a twist' : h === 2 ? 'one twist' : `${h % 2 ? `${(h - 1) / 2}½` : h / 2} twists`);
-export const twoThumbs = (e: Entry): boolean => !!(DEMOS[e.name].second || DEMOS[e.name].taps);
+/** Anything there is a demonstration of: a trick, or one that takes the wall. */
+export type Page = Entry | Climb;
+export const isClimb = (e: Page): e is Climb => 'plan' in e;
+export const twoThumbs = (e: Page): boolean => !isClimb(e) && !!(DEMOS[e.name].second || DEMOS[e.name].taps);
 
 /** The steps for a trick. The first is always before landing, the second on the bed, the rest in the air. */
 export function stepsFor(e: Entry): Step[] {
@@ -100,13 +104,21 @@ export class Guide {
   private trying = false;
   private phase = '';
 
-  constructor(readonly entry: Entry) {
-    this.steps = stepsFor(entry);
+  constructor(readonly entry: Page) {
+    this.steps = isClimb(entry) ? entry.steps : stepsFor(entry);
   }
 
   /** Call every frame. True when a different step lights up. */
   follow(s: Trampoline): boolean {
-    const { t } = this.entry, was = this.now;
+    const { entry } = this, was = this.now;
+    if (isClimb(entry)) {
+      const over = s.phase === 'air' && !s.springs, at = s.phase === 'wall' || s.phase === 'top' ? s.phase : over ? (s.outlook().good > 0.75 && s.airTime > 0.3 ? 'end' : 'off') : s.phase === 'bed' && s.surface === 'back' ? 'lie' : 'down';
+      const i = entry.steps.findIndex((q) => q.at === at);
+      if (i >= 0) this.now = i;
+      else if (at !== 'end' && at !== 'off') this.now = Math.min(this.now, entry.steps.length - 1);
+      return this.now !== was;
+    }
+    const { t } = entry;
     if (s.phase !== this.phase) {
       if (s.phase === 'air') this.trying = s.surface === t.from && (t.to === 'back' || t.to === 'front' || (t.quarters > 0) === s.spinning);
       this.phase = s.phase;

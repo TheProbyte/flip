@@ -2,14 +2,16 @@ import { makeAsk, placeOf, PLACES, worth, type Ask } from './asks';
 import { GIFTS, had, nextGift } from './looks';
 import { el, Panel } from './dom';
 import { Figure } from './render/figure';
-import { BED } from './render/palette';
-import { Guide, icon, StepRow, twoThumbs, type Step } from './guide';
+import { BED, WALL as FACE } from './render/palette';
+import { Guide, icon, isClimb, StepRow, twoThumbs, type Page, type Step } from './guide';
 import { store, type Save } from './save';
-import { BOOK, ENTRIES, type Entry } from './sim/book';
+import { BOOK, ENTRIES } from './sim/book';
 import type { Joints } from './sim/body';
+import { Climber, CLIMBS } from './sim/climb';
 import { Demo } from './sim/demo';
 import { DEMOS } from './sim/demos';
 import { STEP } from './sim/trampoline';
+import { WALL_H, WALL_X } from './sim/wall';
 import { fitTo, giftPicture, isPlace, leavePage, Picker, PLACE_NAMES, Places, price, showNew, Wardrobe } from './wardrobe';
 
 type Tab = 'tricks' | 'looks' | 'world' | 'pick';
@@ -23,7 +25,7 @@ export class Book extends Panel {
   private places: Places;
   private picker: Picker;
 
-  constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Entry) => void, dressUp: () => void) {
+  constructor(root: HTMLElement, private save: Save, changed: () => void, private practise: (e: Page) => void, dressUp: () => void) {
     super(root, () => this.sheet(), changed);
     this.wardrobe = new Wardrobe(save, dressUp);
     this.places = new Places(save, dressUp);
@@ -90,7 +92,10 @@ export class Book extends Panel {
       const n = g.entries.filter((e) => tricks[e.name]).length;
       out.push(el('h3', {}, g.title, el('small', { textContent: `${n}/${g.entries.length}` })), list);
     }
-    const others = Object.entries(tricks).filter(([name]) => !ENTRIES.some((e) => e.name === name)).sort((a, b) => b[1] - a[1]);
+    const list = el('ul', { className: 'tricks wall' });
+    for (const e of CLIMBS) list.append(this.row(e));
+    out.splice(placeOf(this.save) === 'wall' ? 4 : out.length, 0, el('h3', {}, 'With the wall', el('small', { textContent: `${CLIMBS.filter((e) => tricks[e.name]).length}/${CLIMBS.length}` })), list);
+    const others = Object.entries(tricks).filter(([name]) => !CLIMBS.some((e) => e.name === name) && !ENTRIES.some((e) => e.name === name)).sort((a, b) => b[1] - a[1]);
     if (others.length) {
       const list = el('div', { className: 'found' });
       for (const [name, n] of others) list.append(el('span', { textContent: name }), el('span', { textContent: `${n}` }));
@@ -120,6 +125,12 @@ export class Book extends Panel {
       [{ icon: 'low' }, 'Slide down in the air', 'Pike'],
       [{ icon: 'swipe', way: [0, -1] }, 'Quick flick up in the air', 'Land on your back. Down is for your stomach, and the same flick again puts you back on your feet. Works in the middle of a flip'],
     ];
+    const WALL: typeof MOVES = [
+      [{ icon: 'swipe', way: [0, -1] }, 'Quick flick up in the air', 'Land on your back with your feet to the wall'],
+      [{ icon: 'up' }, 'On your back, let go at the lights', 'Your feet run up the wall. Touch nothing else and you end up on top'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left while running up', 'Flip off the wall. Keep holding to tuck, or slide to twist'],
+      [{ icon: 'down' }, 'On top, touch and let go', 'Drop back in. Swipe left or right instead to flip in, and slant it for a cork or a gainer'],
+    ];
     const OTHER: typeof MOVES = [
       [{ icon: 'both' }, 'Both down when you swipe', 'Side flips: aerial, raiz, butterfly kick'],
       [{ icon: 'other' }, 'Tap it in the air', 'Kick'],
@@ -127,16 +138,18 @@ export class Book extends Panel {
     const list = (m: typeof MOVES) => el('ul', {}, ...m.map(([i, what, does]) => el('li', {}, icon(i), el('div', {}, el('b', { textContent: what }), el('span', { textContent: does })))));
     return el('details', { className: 'how' }, el('summary', { textContent: 'How to play' }),
       el('h4', { textContent: 'One thumb, anywhere on the screen' }), list(MOVES),
+      el('h4', { textContent: 'By the wall' }), list(WALL),
       el('h4', { textContent: 'Your other thumb' }),
       el('p', { textContent: "Optional. Use the opposite side of the screen from the thumb you swipe with, so it doesn't matter which hand is which." }), list(OTHER));
   }
 
   private line(): Node {
     const { save } = this, place = placeOf(save), ask = (save.asks[place] ??= makeAsk(place, 0, save));
-    const card = el('div', { className: 'card' }, el('h3', { textContent: place === 'cliff' ? 'Dive to do' : place === 'floor' ? 'Combo for the track' : 'Combo to land' }), lineText(ask, 0));
+    const card = el('div', { className: 'card' }, el('h3', { textContent: { cliff: 'Dive to do', floor: 'Combo for the track', wall: 'Combo for the wall', bed: 'Combo to land' }[place] }), lineText(ask, 0));
     card.append(el('p', { textContent: `Worth ${worth(ask.tricks)} point${worth(ask.tricks) > 1 ? 's' : ''}. ${place === 'cliff' ? 'Fold in time and it counts.' : 'In a row, without a plain bounce between.'} ${place === 'cliff' ? '' : 'Any five different tricks in a row count too. '}${save.lines ? `${save.lines} landed so far.` : ''}` }));
-    const known = [...new Set(ask.tricks)].map((name) => ENTRIES.find((e) => e.name === name)).filter((e) => !!e);
-    if (known.length) card.append(el('div', { className: 'hows' }, el('span', { textContent: 'See how:' }), ...known.map((e) => el('button', { textContent: e.name, onclick: () => this.showTrick(e.name) }))));
+    const from: Page[] = place === 'wall' ? [...CLIMBS, ...ENTRIES] : ENTRIES;
+    const known = [...new Set(ask.tricks)].map((name) => from.find((e) => e.name === name)).filter((e) => !!e);
+    if (known.length) card.append(el('div', { className: 'hows' }, el('span', { textContent: 'See how:' }), ...known.map((e) => el('button', { textContent: e.name, onclick: () => this.showTrick(e.name, isClimb(e)) }))));
     card.append(el('button', { className: 'quiet', textContent: 'Swap it', onclick: () => {
       save.asks[place] = makeAsk(place, ask.n + 1, save);
       store(save);
@@ -156,20 +169,20 @@ export class Book extends Panel {
         el('div', {}, el('small', { textContent: place === 'cliff' ? 'Dives' : `${PLACE_NAMES[place]} combos` }), el('strong', { textContent: g?.name ?? 'All unlocked' }), ...(g ? [price(save, g)] : [])),
         ...(g ? [el('span', { className: 'pick', textContent: 'Change' })] : [])));
     }
-    card.append(el('p', { textContent: `Some things only come from the track, and some only from dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
+    card.append(el('p', { textContent: `Some things only come from the wall, the track or the dives. Longer combos pay more, and so does a perfect fold. ${have} of ${GIFTS.length} unlocked.` }));
     return card;
   }
 
   /** Opens a trick further down, and goes there. */
-  private showTrick(name: string): void {
-    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.tricks button')) if (b.querySelector('span')?.textContent === name) {
+  private showTrick(name: string, wall = false): void {
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>(`.tricks${wall ? '.wall' : ':not(.wall)'} button`)) if (b.querySelector('span')?.textContent === name) {
       if (b.getAttribute('aria-expanded') !== 'true') b.click();
       else b.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
   }
 
-  private row(e: Entry): Node {
+  private row(e: Page): Node {
     const n = this.save.tricks[e.name] ?? 0;
     const picture = el('canvas', {});
     picture.setAttribute('aria-hidden', 'true');
@@ -183,10 +196,10 @@ export class Book extends Panel {
       else item.querySelector('.demo')?.remove();
     };
     button.onclick = () => {
-      const on = this.shown !== e.name;
+      const key = `${isClimb(e)}${e.name}`, on = this.shown !== key;
       this.playing?.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'false');
       this.playing?.querySelector('.demo')?.remove();
-      this.shown = on ? e.name : '';
+      this.shown = on ? key : '';
       this.playing = on ? item : null;
       show(on);
       if (on) item.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -195,8 +208,8 @@ export class Book extends Panel {
     return item;
   }
 
-  private demo(e: Entry): Node {
-    const { h } = DEMOS[e.name];
+  private demo(e: Page): Node {
+    const h = isClimb(e) ? 0 : DEMOS[e.name].h;
     if (twoThumbs(e)) this.save.twoHands = true; // they are about to try it
     const canvas = el('canvas', {});
     canvas.setAttribute('role', 'img');
@@ -222,9 +235,9 @@ export function lineText(line: Ask, upTo: number): HTMLElement {
 type Ctx = CanvasRenderingContext2D;
 /** Draws a small strobe picture of each trick as it scrolls into view, one per frame so scrolling stays smooth. */
 class Pictures {
-  private waiting: [HTMLCanvasElement, Entry, boolean][] = [];
+  private waiting: [HTMLCanvasElement, Page, boolean][] = [];
   private busy = false;
-  private what = new Map<Element, [Entry, boolean]>();
+  private what = new Map<Element, [Page, boolean]>();
   private seen: IntersectionObserver;
 
   constructor(root: HTMLElement) {
@@ -240,7 +253,7 @@ class Pictures {
     }, { root, rootMargin: '300px' });
   }
 
-  add(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
+  add(canvas: HTMLCanvasElement, e: Page, got: boolean): void {
     this.what.set(canvas, [e, got]);
     this.seen.observe(canvas);
   }
@@ -258,14 +271,15 @@ class Pictures {
 }
 
 const SHOTS = 6;
+const begin = (e: Page): Demo | Climber => (isClimb(e) ? new Climber(e.plan, 2.2) : new Demo(DEMOS[e.name], e.t.from));
 /** One trick as a row of poses along its arc. Not landed yet, it is only a shadow. */
-function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
-  const [c, w, h] = fitTo(canvas), demo = new Demo(DEMOS[e.name], e.t.from), figure = new Figure();
+function strobe(canvas: HTMLCanvasElement, e: Page, got: boolean): void {
+  const [c, w, h] = fitTo(canvas), demo = begin(e);
   const frames: { joints: Joints; twist: number; x: number; y: number }[] = [];
   for (let i = 0; i < 4000 && !demo.landed; i++) {
     demo.step();
     const { sim } = demo;
-    if (demo.up && sim.phase === 'air') frames.push({ ...sim.view(1), x: sim.x });
+    if (demo.up && (sim.phase === 'air' || sim.phase === 'wall')) frames.push({ ...sim.view(1), x: sim.x });
   }
   if (!frames.length) return;
   const s = h / 4, last = frames.length - 1;
@@ -275,6 +289,7 @@ function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
     c.translate(w * (0.09 + 0.82 * (k / (SHOTS - 1))), h * (0.7 - 0.36 * 4 * t * (1 - t)));
     c.scale(s, -s);
     c.translate(-v.x, -v.y);
+    const figure = new Figure(); // a new one each time, or the hair is still where the last one was
     if (got) figure.draw(c, v.joints, v.twist, 0);
     else figure.silhouette(c, v.joints, v.twist, '#7f9cc4');
     c.restore();
@@ -282,9 +297,9 @@ function strobe(canvas: HTMLCanvasElement, e: Entry, got: boolean): void {
 }
 
 /** Loops one trick in the real physics for as long as its canvas is on the page. */
-function playDemo(canvas: HTMLCanvasElement, e: Entry, guide: Guide, row: StepRow): void {
-  const script = DEMOS[e.name];
-  let demo = new Demo(script, e.t.from), figure = new Figure();
+function playDemo(canvas: HTMLCanvasElement, e: Page, guide: Guide, row: StepRow): void {
+  const both = twoThumbs(e);
+  let demo = begin(e), figure = new Figure();
   let c: Ctx, w = 0, h = 0, last = 0, owed = 0, rest = 0, cam = 0;
   const frame = (now: number) => {
     if (!canvas.isConnected) return;
@@ -299,7 +314,7 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry, guide: Guide, row: StepRo
     }
     row.show(1);
     if (demo.landed && (rest += dt) > 1.1) {
-      demo = new Demo(script, e.t.from);
+      demo = begin(e);
       figure = new Figure();
       rest = owed = cam = 0;
     }
@@ -319,11 +334,17 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry, guide: Guide, row: StepRo
     c.arc(w * 0.3, h * 0.6 + cam * 3, h * 0.24, 0, 7);
     c.fill();
     c.save();
-    c.translate(w * 0.42 - sim.x * s, h * 0.5 + cam * s);
+    c.translate(w * 0.42 - (sim.wall ? 0.35 : sim.x) * s, h * 0.5 + cam * s);
     c.scale(s, -s);
     // A mark each metre shows how high it is.
     c.fillStyle = '#ffffff26';
     for (let m = Math.max(1, Math.floor(cam - 3)); m < cam + 3; m++) c.fillRect(sim.x - 9, m, 18, 0.018);
+    if (sim.wall) {
+      c.fillStyle = FACE.face;
+      c.fillRect(WALL_X + 0.03, -1.2, 1.3, WALL_H + 1.2);
+      c.fillStyle = FACE.top;
+      c.fillRect(WALL_X + 0.03, WALL_H - 0.1, 1.3, 0.1);
+    }
     c.lineCap = 'round';
     c.strokeStyle = BED.leg;
     c.lineWidth = 0.07;
@@ -368,7 +389,7 @@ function playDemo(canvas: HTMLCanvasElement, e: Entry, guide: Guide, row: StepRo
       c.fillStyle = '#fff';
       c.fillText(text, at, y - r - 10);
     };
-    if (script.second || script.taps) {
+    if (both) {
       name('Other thumb', 62);
       name('Thumb', x);
       c.strokeStyle = '#ffffff90';

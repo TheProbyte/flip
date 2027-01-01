@@ -52,6 +52,8 @@ export const BED = {
 export const TRACK = {
   own: false, carpet: '#34747f', art: 'panels', ink: ['#10263a'], mark: '#f4d9b8', pad: '#ff5d4d', padFar: '#d64a42', padDark: '#a93834', padArt: 'none', padInk: ['#ffffff'], coil: '#8fb9b4', foam: [] as string[],
 };
+/** The wall at the end of the trampoline. Left alone it goes with it. */
+export const WALL = { face: '#ff5d4d', art: 'pads', ink: ['#a93834', '#10263a'], top: '#d64a42' };
 /** What follows the feet through the air. */
 export const TRAIL = { kind: 'ribbon' };
 /** The trail has two sides as well, so it turns over with each half twist. */

@@ -2,9 +2,12 @@ import { ENTRIES, type Entry } from './sim/book';
 import { DEMOS } from './sim/demos';
 import type { Surface } from './sim/tricks';
 
-export type Place = 'bed' | 'floor' | 'cliff';
-export const PLACES: Place[] = ['bed', 'floor', 'cliff'];
-export const placeOf = (s: { floor: boolean; cliff: boolean }): Place => (s.floor ? 'floor' : s.cliff ? 'cliff' : 'bed');
+export type Place = 'bed' | 'wall' | 'floor' | 'cliff';
+export const PLACES: Place[] = ['bed', 'wall', 'floor', 'cliff'];
+interface At { floor: boolean; cliff: boolean; atWall: boolean }
+export const placeOf = (s: At): Place => (s.floor ? 'floor' : s.cliff ? 'cliff' : s.atWall ? 'wall' : 'bed');
+/** One place at a time. */
+export const setPlace = (s: At, p: Place): void => { [s.floor, s.cliff, s.atWall] = [p === 'floor', p === 'cliff', p === 'wall']; };
 /** A combo to land: tricks in a row. There is always one, and the next comes as soon as this one is landed. */
 export interface Ask {
   n: number; // how many there have been here, landed or swapped
@@ -33,6 +36,17 @@ export const PASSES: [from: number, ...moves: string[]][] = [
 /** Dives, easy ones first. The next few come once the ones before have been done. All of them work from any height, which a gainer layout doesn't: from high up it goes round twice. */
 export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webster', 'Full twist classic', 'Cork', 'B-twist', 'Double front', 'Gainer double back'];
 
+/** By the wall, easy ones first, as the wall tricks landed so far unlock them. A trick off the wall starts on the back, and so does the run up it. */
+export const WALLS: [from: number, ...tricks: string[]][] = [
+  [0, 'Back drop', 'Wall walk'], [0, 'Wall walk', 'Drop in'], [1, 'Back drop', 'Wall flip'], [1, 'Wall walk', 'Back tuck'],
+  [2, 'Wall flip', 'Back drop', 'Wall walk'], [2, 'Wall walk', 'Drop in', 'Wall flip'], [2, 'Back drop', 'Wall layout'], [2, 'Wall walk', 'Front tuck'], [2, 'Drop in', 'Wall walk', 'Drop in'],
+  [3, 'Wall layout', 'Back drop', 'Wall flip'], [3, 'Drop in', 'Wall walk', 'Back tuck'], [3, 'Back tuck', 'Back drop', 'Wall walk'], [3, 'Wall flip', 'Back drop', 'Wall walk', 'Drop in'],
+  [4, 'Wall layout to back', 'Wall walk'], [4, 'Drop in', 'Wall full'], [4, 'Wall walk', 'Gainer layout'], [4, 'Wall flip', 'Back drop', 'Wall full'], [4, 'Wall layout to back', 'Wall flip'],
+  [5, 'Wall layout to back', 'Wall walk', 'Drop in', 'Wall flip'], [5, 'Wall full', 'Back drop', 'Wall walk', 'Back tuck'], [5, 'Wall walk', 'Cork'], [5, 'Drop in', 'Wall full', 'Back drop', 'Wall flip'],
+  [6, 'Wall flip', 'Back drop', 'Wall full', 'Back drop', 'Wall walk'], [6, 'Drop in', 'Wall double full'], [6, 'Wall layout to back', 'Wall full', 'Back drop', 'Wall flip'], [6, 'Back drop', 'Wall walk', 'Double back'],
+];
+const WALL_TRICKS = ['Drop in', 'Wall flip', 'Wall layout', 'Wall layout to back', 'Wall full', 'Wall double full', 'Wall half', 'Wall double back'];
+
 /** How many tricks a combo has, by how many have been landed. */
 const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, [3, 3, 4, 4, 5]], [25, [3, 3, 3, 4]], [8, [2, 3, 3, 4]], [0, [2, 2, 3]]];
 
@@ -45,6 +59,10 @@ export function makeAsk(place: Place, n: number, you: Level): Ask {
   if (place === 'floor') {
     const some = PASSES.filter(([from]) => you.passBest >= from);
     return { n, tricks: (n < 2 && you.passBest < 150 ? PASSES[n] : pick(some)).slice(1) as string[] };
+  }
+  if (place === 'wall') {
+    const done = WALL_TRICKS.filter((t) => you.tricks[t]).length;
+    return { n, tricks: (n < 2 && !done ? WALLS[n] : pick(WALLS.filter(([from]) => done >= from))).slice(1) as string[] };
   }
   // Tricks within reach, joined up so each starts where the last one landed. Now and then one is new to them.
   // The more combos they have landed, the longer these get, and the more they lean on the big tricks.

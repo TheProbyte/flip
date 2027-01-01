@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 16;
+const VERSION = 17;
 
 export interface Save {
   version: number;
@@ -28,6 +28,7 @@ export interface Save {
   closet: Fit[]; // looks the player kept
   bed: string;
   track: string;
+  wall: string;
   trail: string;
   scene: string;
   looks: string[]; // earned and announced
@@ -46,6 +47,9 @@ export interface Save {
   cliffSeen: boolean; // has been there
   floor: boolean; // tumbling along the spring floor instead
   floorSeen: boolean;
+  atWall: boolean; // the trampoline with a wall at the end
+  wallSeen: boolean;
+  wallLessons: number;
   floorLessons: number;
   pass: string[]; // the moves of the best pass
   passBest: number; // and its points
@@ -58,8 +62,8 @@ export interface Save {
 
 export const fresh = (): Save => ({
   version: VERSION, best: 0, streak: 0, perfects: 0, combo: [], tricks: {}, lessons: 0, twoHands: false, toldPractice: false,
-  asks: {}, lines: 0, showLine: true, gifts: [], toward: { bed: 0, floor: 0, cliff: 0 }, want: { bed: '', floor: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', trail: 'ribbon', scene: 'lake', looks: [],
-  sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, pass: [], passBest: 0, dives: {},
+  asks: {}, lines: 0, showLine: true, gifts: [], toward: { bed: 0, wall: 0, floor: 0, cliff: 0 }, want: { bed: '', wall: '', floor: '', cliff: '' }, unseen: [], fit: freshFit(), closet: [], bed: 'coral', track: 'match', wall: 'match', trail: 'ribbon', scene: 'lake', looks: [],
+  sound: true, music: true, vibration: true, glow: true, guides: true, used: {}, replays: true, replaySpeed: 0.5, replayLoop: true, smooth: false, cliff: false, cliffSeen: false, floor: false, floorSeen: false, floorLessons: 0, atWall: false, wallSeen: false, wallLessons: 0, pass: [], passBest: 0, dives: {},
   calm: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
   autoCheck: true, lastCheck: 0, lastVersion: '', tuning: {},
 });
@@ -93,6 +97,8 @@ export function upgrade(old: Save): Save {
     const g = typeof want === 'string' && GIFTS.find((q) => q.key === want);
     if (g) goFor(old, g, 'bed');
   }
+  old.toward = { ...fresh().toward, ...old.toward }; // there are more places now than there were
+  old.want = { ...fresh().want, ...old.want };
   if (old.version < 2) {
     const tricks: Record<string, number> = {};
     for (const t of Object.values(old.tricks as unknown as Record<string, { name: string; count: number }>)) {

@@ -136,6 +136,12 @@ export class Sound {
     else this.mix?.play('slam', { gain: 0.35 + 0.85 * force, rate: about(this.slow) });
   }
 
+  /** A foot on the wall, or both pushing off from it. */
+  foot(push = false): void {
+    this.mix?.play('step', { gain: push ? 0.75 : 0.5, rate: about((push ? 0.86 : 1.02) * this.slow, 0.05), pan: 0.3, wet: 0.1 });
+    if (push) this.mix?.play('swish', { gain: 0.3, rate: about(0.9 * this.slow), wet: 0.12 });
+  }
+
   kick(): void {
     this.mix?.play('kick', { rate: about(this.slow) });
   }

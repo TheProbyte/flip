@@ -62,6 +62,8 @@ export type GameEvent =
   | { type: 'stick'; moves: number; clean: boolean } // stopped, standing
   | { type: 'pit'; trick: string; did: TrickInput; flips: number; halfTwists: number; feet: boolean; height: number; force: number; x: number } // into the foam at the end
   | { type: 'dive'; dive: Dive; speed: number; x: number } // into the water
+  | { type: 'step' } // a foot on the wall
+  | { type: 'off'; from: 'wall' | 'top'; good: boolean } // about to leave it
   | { type: 'back' }; // out of it and above the bed again
 
 /** A bad landing: what hit first and how hard, 0..1. */
@@ -80,9 +82,15 @@ export const STAND_COM = (() => {
 export class Trampoline {
   /** The spring floor, rather than the trampoline. */
   readonly hard: boolean = false;
-  phase: 'air' | 'bed' | 'flop' | 'water' | 'stand' | 'run' | 'link' | 'pit' = 'air'; // the last four only on the floor
+  phase: 'air' | 'bed' | 'flop' | 'water' | 'stand' | 'run' | 'link' | 'pit' | 'wall' | 'top' = 'air'; // the last ones only on the floor, and on the wall
   /** The next take-off goes over the edge of the cliff. */
   armed = false;
+  /** There is a wall at the end of it. */
+  readonly wall: boolean = false;
+  /** This jump came off the bed, and not off something else. */
+  get springs(): boolean {
+    return true;
+  }
   /** Off the cliff, on the way down to the water. */
   diving = false;
   x = 0;
@@ -855,6 +863,11 @@ export class Trampoline {
   }
 
   /** What the jump was, for naming it. */
+  /** What it is called here. */
+  protected nameOf(did: TrickInput): string {
+    return nameTrick(did);
+  }
+
   protected describe(from: Surface, to: Surface): { did: TrickInput; flips: number; halfTwists: number } {
     const quarters = Math.round(Math.abs(this.angle - this.startAngle) / (TAU / 4));
     const flips = Math.floor((quarters + 1) / 4);
@@ -1264,7 +1277,7 @@ export class Trampoline {
     }
 
     const { did, flips, halfTwists } = this.describe(from, to);
-    const trick = nameTrick(did);
+    const trick = this.nameOf(did);
     this.vIn = Math.max(2, -this.vy);
     // A turning body's feet meet the bed faster or slower than its middle does.
     const feet = this.before ? (lowest(this.before.joints) - lowest(this.joints)) / STEP : this.vIn;
@@ -1338,6 +1351,11 @@ export class Trampoline {
   /** A flat landing spreads out and stops short. */
   protected get give(): number {
     return this.surface === 'feet' ? 1 : 0.6;
+  }
+
+  /** m higher than the bed that this jump starts from. */
+  protected get above(): number {
+    return 0;
   }
 
   protected nextHeight(): number {
@@ -1530,7 +1548,7 @@ export class Trampoline {
     this.aim = null;
     this.steer = this.steerTo = 1;
     // Time until the feet, or a flat body, would meet the bed again.
-    const drop = (this.dropping ? 0.8 : 0) - (this.surface === 'feet' ? 0 : 0.8);
+    const drop = (this.dropping ? 0.8 : 0) - (this.surface === 'feet' ? 0 : 0.8) + this.above;
     this.flightTime = (vOut + Math.sqrt(vOut * vOut + 2 * T.gravity * drop)) / T.gravity;
     this.swung = this.lean !== 0;
     this.swingHeld = false;

@@ -7,10 +7,12 @@ import { Cliff } from './cliff';
 import { Figure } from './figure';
 import { glyph } from './brush';
 import { matArt, padArt } from './mats';
-import { BED, hourAt, mixColor, paletteAt, RIBBON, TRAIL, type Palette } from './palette';
+import { BED, hourAt, mixColor, paletteAt, RIBBON, TRAIL, WALL, type Palette } from './palette';
 import { Plate } from './plates';
 import { SCENE, texture } from './scenery';
 import { Track } from './track';
+import { WallFace } from './wall';
+import { WALL_H, WALL_X } from '../sim/wall';
 
 const GROUND = -1.2; // m, the grass; the bed is at 0
 const BED_R = 1.72; // m, half the length of the frame
@@ -20,6 +22,7 @@ const MAT_U = 0.86; // the mat's share of the length
 const SPLAY = 0.075; // the near edge looks this much longer than the middle
 const GRASS = 1.05; // m of ground kept below the trampoline's feet, where the hints go
 const LAWN = GROUND + 0.62; // m, the far edge of the ground the trampoline stands on
+const WALL_W = 1.2; // m, how far along the wall goes: just past the edge of the view
 const TURF_W = 7.6;
 const TURF_H = 2.1;
 
@@ -39,6 +42,7 @@ export class Scene {
   private camX = 0;
   private cliff = new Cliff();
   private track = new Track();
+  private face = new WallFace();
   /** Looking out to the cliff the meadow ends at, rather than just the trampoline. */
   high = false;
   private open = 0; // 0..1 how far the view has moved out there
@@ -188,7 +192,8 @@ export class Scene {
     this.prints = sim.hard || sim.phase !== 'flop' ? [] : JOINTS.filter((k) => now.joints[k].y < 0)
       .map((k) => ({ u: Math.max(-0.97, Math.min(0.97, now.joints[k].x / (BED_R * MAT_U))), deep: (k === 'head' ? 0.2 : 0.07) - now.joints[k].y * 1.05 }));
     if (sim.hard) this.track.under(c, sim.x, Math.max(0, now.y - 1), sag, this.glow, dt);
-    else this.bed(sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
+    else this.bed(sim.wall ? Math.min(sim.x, 1) : sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
+    if (sim.wall) this.wall(sim, now.y);
     this.trail();
     if (sim.phase === 'air') this.rush(sim, now.y);
     if (!sim.ragdoll) this.figure.bare = this.figure.dazed = false;
@@ -284,7 +289,7 @@ export class Scene {
   private follow(sim: Trampoline, y: number, dt: number, calm: boolean): void {
     const { diving } = sim, jump = diving ? 13 : sim.jumpHeight;
     // Frame the whole jump: closer when low, wider when high. On the cliff there is an edge to fit in.
-    const base = Math.min(this.w / (sim.hard ? 5 : 4.1 + 0.9 * this.open), this.h / 7.4);
+    const base = Math.min(this.w / (sim.hard ? 5 : sim.wall ? 4.9 : 4.1 + 0.9 * this.open), this.h / 7.4);
     const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
@@ -301,7 +306,7 @@ export class Scene {
     const dive = Math.max(-CLIFF + Math.min(half * 0.46, half - ((this.roomNow + 57) * this.css) / this.scale), y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
     this.camY = this.fresh ? to : this.camY + (to - this.camY) * ease(dt, 13);
     if (!diving) this.camY = Math.max(rest, this.camY);
-    const across = sim.hard ? sim.x + this.ahead() : !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
+    const across = sim.hard ? sim.x + this.ahead() : sim.wall ? 0.56 : !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
     this.camX = this.fresh || (!diving && !sim.hard) ? across : this.camX + (across - this.camX) * ease(dt, diving ? 7 : sim.hard ? 9 : 3);
     this.fresh = false;
     this.kick *= Math.exp(-dt * 9);
@@ -773,6 +778,45 @@ export class Scene {
     let low = Infinity;
     for (let k = 0; k <= 8; k++) low = Math.min(low, this.matY(u, k / 6 - 1));
     return low;
+  }
+
+  /** The wall at the end, standing on the grass as deep as the trampoline is. The jumper goes up the middle of its side. */
+  private wall(sim: Trampoline, y: number): void {
+    const { c } = this, near = WALL_X * (1 + SPLAY * 0.8), away = WALL_X * (1 - SPLAY * 0.8), foot = GROUND - 0.16, V = RIM_V * 0.8, end = near + WALL_W;
+    // Its shadow on the grass, then the side by the trampoline, the top, and the face.
+    c.globalAlpha = 0.3;
+    c.fillStyle = '#04142a';
+    c.beginPath();
+    c.ellipse(near + WALL_W * 0.45, foot + 0.02, WALL_W * 0.72, 0.16, 0, 0, 7);
+    c.fill();
+    c.globalAlpha = 1;
+    const quad = (color: string, ...p: number[]) => {
+      c.fillStyle = color;
+      c.beginPath();
+      for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+      c.fill();
+    };
+    const side = mixColor(WALL.face, '#10162e', 0.34);
+    quad(side, away, foot + V * 1.6, near + 0.01, foot, near + 0.01, WALL_H - V, away, WALL_H + V);
+    quad(WALL.top, away, WALL_H + V, near, WALL_H - V, end + 0.02, WALL_H - V, end * 0.93, WALL_H + V);
+    quad(mixColor(WALL.top, '#fff6e0', 0.45), near, WALL_H - V - 0.01, near, WALL_H - V + 0.03, end, WALL_H - V + 0.03, end, WALL_H - V - 0.01);
+    this.face.draw(c, near, foot, WALL_W, WALL_H - V - foot, this.scale);
+    // Where the feet are about to go, or are.
+    const on = sim.phase === 'wall' ? 0.3 : Math.max(0, 0.22 - Math.abs(WALL_X - 0.3 - sim.x) * 0.2);
+    if (sim.phase === 'top') {
+      c.globalAlpha = 0.28;
+      c.fillStyle = '#04090f';
+      c.beginPath();
+      c.ellipse(sim.x + 0.06, WALL_H - 0.02, 0.34, 0.06, 0, 0, 7);
+      c.fill();
+    } else if (on > 0.02 && y > 0 && y < WALL_H) {
+      c.globalAlpha = on;
+      c.fillStyle = '#04090f';
+      c.beginPath();
+      c.ellipse(WALL_X, y + 0.1, 0.05, 0.42, 0, 0, 7);
+      c.fill();
+    }
+    c.globalAlpha = 1;
   }
 
   private legs(far: boolean, flex: number): void {

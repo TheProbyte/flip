@@ -1,12 +1,13 @@
 import { PLACES, placeOf, type Place } from './asks';
 import { el } from './dom';
-import { BEDS, costOf, dress, GIFTS, had, keyOf, lay, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, type Clothes, type Fit, comesFrom, goFor, type Gift, type Look, type Part, type World } from './looks';
+import { BEDS, costOf, dress, GIFTS, had, keyOf, lay, nextGift, owns, PARTS, SCENES, SETS, surprise, TRACKS, TRAILS, WALL_LOOKS, type Clothes, type Fit, comesFrom, goFor, type Gift, type Look, type Part, type World } from './looks';
 import { Backdrop } from './render/backdrop';
 import { glyph } from './render/brush';
 import { Figure } from './render/figure';
 import { laneArt, matArt, padArt } from './render/mats';
 import { BED, mixColor, RIBBON, TRACK } from './render/palette';
 import { goTo, SCENE } from './render/scenery';
+import { paintWall } from './render/wall';
 import { store, type Save } from './save';
 import { placeJoints, POSES, shapeOf } from './sim/body';
 
@@ -37,10 +38,10 @@ export function leavePage(save: Save): void {
   looker.disconnect();
 }
 /** Where in the book a thing is. */
-export const isPlace = (key: string): boolean => /^(scene|bed|track|trail):/.test(key);
+export const isPlace = (key: string): boolean => /^(scene|bed|track|wall|trail):/.test(key);
 const partOf = (key: string): string[] => (key.startsWith('set:') ? ['Fits'] : PARTS.filter((p) => p.style && key.startsWith(`${p.style === 'legsPrint' ? 'print' : p.style}:`)).map((p) => p.title));
 
-export const PLACE_NAMES: Record<Place, string> = { bed: 'Trampoline', floor: 'Tumble track', cliff: 'Diving' };
+export const PLACE_NAMES: Record<Place, string> = { bed: 'Trampoline', wall: 'Wall', floor: 'Tumble track', cliff: 'Diving' };
 /** What a locked thing takes, and how far along it is when it is the one being gone for. */
 export function price(save: Save, g: Gift): HTMLElement {
   const from = g.place ?? placeOf(save), has = save.toward[from], all = costOf(g, save), on = nextGift(save, from) === g, box = el('div', { className: 'price' });
@@ -50,7 +51,7 @@ export function price(save: Save, g: Gift): HTMLElement {
 }
 
 /** Says so when a thing can't be unlocked just anywhere. */
-const onlyFrom = (g: Gift): Node[] => (g.place ? [el('span', { className: `from ${g.place}`, textContent: g.place === 'floor' ? 'Track only' : 'Dives only' })] : []);
+const onlyFrom = (g: Gift): Node[] => (g.place ? [el('span', { className: `from ${g.place}`, textContent: { floor: 'Track only', cliff: 'Dives only', wall: 'Wall only' }[g.place] })] : []);
 
 /** One thing to choose. What isn't unlocked yet can be picked as the next to go for. */
 function card(save: Save, kind: string, l: Look, on: boolean, choose: () => void, again: () => void, paint: (c: HTMLCanvasElement) => void): Node {
@@ -204,6 +205,7 @@ export class Places {
       ...grid('Place', 'scene', SCENES, drawScene),
       ...grid('Trampoline', 'bed', BEDS, (id, c) => { lay({ ...save, bed: id }); drawBed(c); lay(save); }),
       ...grid('Tumble track', 'track', TRACKS, (id, c) => { lay({ ...save, track: id }); drawLane(c); lay(save); }),
+      ...grid('Wall', 'wall', WALL_LOOKS, (id, c) => { lay({ ...save, wall: id }); drawWall(c); lay(save); }),
       ...grid('Trail', 'trail', TRAILS, drawTrail),
     );
     if (at >= 0) this.body.querySelectorAll('button')[at]?.focus({ preventScroll: true });
@@ -235,7 +237,7 @@ export class Picker {
       return b;
     }));
     const of = (k: string) => left.filter((g) => (k === ONLY ? g.place : g.what === k && !g.place));
-    const kinds = [...new Set([ONLY, 'Outfit', 'Place', 'Trampoline', 'Tumble track', 'Trail', ...left.map((g) => g.what)])].filter((k) => of(k).length);
+    const kinds = [...new Set([ONLY, 'Outfit', 'Place', 'Trampoline', 'Tumble track', 'Wall', 'Trail', ...left.map((g) => g.what)])].filter((k) => of(k).length);
     if (!kinds.includes(this.kind)) this.kind = kinds[0];
     const chips = el('div', { className: 'chips' }, ...kinds.map((k) => {
       const b = el('button', { textContent: k, onclick: () => { this.kind = k; const at = chips.scrollLeft; redo().scrollLeft = at; } });
@@ -255,12 +257,12 @@ export class Picker {
 
 /** What a gift looks like, whatever it is. */
 export function giftPicture(canvas: HTMLCanvasElement, g: Gift, save: Save): void {
-  const { scene, bed, track, trail } = g.world;
+  const { scene, bed, track, wall, trail } = g.world;
   if (scene) drawScene(scene, canvas);
   else if (trail) drawTrail(trail, canvas);
-  else if (bed || track) {
+  else if (bed || track || wall) {
     lay({ ...save, ...g.world });
-    if (bed) drawBed(canvas); else drawLane(canvas);
+    if (bed) drawBed(canvas); else if (track) drawLane(canvas); else drawWall(canvas);
     lay(save);
   } else {
     const key = Object.keys(g.change), part = key.length === 1 ? PARTS.find((p) => p.style === key[0]) : undefined;
@@ -412,6 +414,14 @@ function drawLane(canvas: HTMLCanvasElement): void {
   padArt(c, TRACK.padArt, TRACK.padInk, 0, W, lo - 0.12, 0.2, 0.24);
   c.fillStyle = mixColor(TRACK.pad, '#fff6e0', 0.42);
   c.fillRect(0, lo - 0.03, W, 0.03);
+}
+
+/** The side of the wall, trimmed to the card. */
+function drawWall(canvas: HTMLCanvasElement): void {
+  const [c, w, h] = fitTo(canvas), k = h / 2.9;
+  c.translate((w - 1.5 * k) / 2, h * 0.96);
+  c.scale(k, -k);
+  paintWall(c, 0, 0, 1.5, 2.7);
 }
 
 let painter: Backdrop | null = null;

@@ -112,10 +112,9 @@ export class Guide {
   follow(s: Trampoline): boolean {
     const { entry } = this, was = this.now;
     if (isClimb(entry)) {
-      const over = s.phase === 'air' && !s.springs, at = s.phase === 'wall' || s.phase === 'top' ? s.phase : over ? (s.outlook().good > 0.75 && s.airTime > 0.3 ? 'end' : 'off') : s.phase === 'bed' && s.surface === 'back' ? 'lie' : 'down';
+      const over = s.phase === 'air' && !s.springs, at = s.phase === 'top' ? 'top' : over ? (s.outlook().good > 0.75 && s.airTime > 0.3 ? 'end' : 'off') : s.phase === 'wall' || s.thrown ? 'go' : 'lie';
       const i = entry.steps.findIndex((q) => q.at === at);
       if (i >= 0) this.now = i;
-      else if (at !== 'end' && at !== 'off') this.now = Math.min(this.now, entry.steps.length - 1);
       return this.now !== was;
     }
     const { t } = entry;

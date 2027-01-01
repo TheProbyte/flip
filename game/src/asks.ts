@@ -38,14 +38,14 @@ export const DIVES = ['Classic', 'Gainer', 'Front layout', 'Front tuck', 'Webste
 
 /** By the wall, easy ones first, as the wall tricks landed so far unlock them. A trick off the wall starts on the back, and so does the run up it. */
 export const WALLS: [from: number, ...tricks: string[]][] = [
-  [0, 'Back drop', 'Wall walk'], [0, 'Wall walk', 'Drop in'], [1, 'Back drop', 'Wall flip'], [1, 'Wall walk', 'Back tuck'],
-  [2, 'Wall flip', 'Back drop', 'Wall walk'], [2, 'Wall walk', 'Drop in', 'Wall flip'], [2, 'Back drop', 'Wall layout'], [2, 'Wall walk', 'Front tuck'], [2, 'Drop in', 'Wall walk', 'Drop in'],
-  [3, 'Wall layout', 'Back drop', 'Wall flip'], [3, 'Drop in', 'Wall walk', 'Back tuck'], [3, 'Back tuck', 'Back drop', 'Wall walk'], [3, 'Wall flip', 'Back drop', 'Wall walk', 'Drop in'],
-  [4, 'Wall layout to back', 'Wall walk'], [4, 'Drop in', 'Wall full'], [4, 'Wall walk', 'Gainer layout'], [4, 'Wall flip', 'Back drop', 'Wall full'], [4, 'Wall layout to back', 'Wall flip'],
-  [5, 'Wall layout to back', 'Wall walk', 'Drop in', 'Wall flip'], [5, 'Wall full', 'Back drop', 'Wall walk', 'Back tuck'], [5, 'Wall walk', 'Cork'], [5, 'Drop in', 'Wall full', 'Back drop', 'Wall flip'],
-  [6, 'Wall flip', 'Back drop', 'Wall full', 'Back drop', 'Wall walk'], [6, 'Drop in', 'Wall double full'], [6, 'Wall layout to back', 'Wall full', 'Back drop', 'Wall flip'], [6, 'Back drop', 'Wall walk', 'Double back'],
+  [0, 'Wall walk', 'Drop in'], [0, 'Wall walk', 'Drop in', 'Wall walk'], [1, 'Drop in', 'Wall flip'], [1, 'Wall flip', 'Wall walk'],
+  [2, 'Wall flip', 'Wall flip'], [2, 'Wall walk', 'Back tuck'], [2, 'Front layout to top', 'Drop in'], [2, 'Wall layout', 'Wall walk', 'Drop in'], [2, 'Wall walk', 'Front tuck'],
+  [3, 'Front tuck to top', 'Back tuck'], [3, 'Wall layout', 'Wall flip', 'Wall walk'], [3, 'Front layout to top', 'Front tuck'], [3, 'Wall flip', 'Front tuck to top', 'Drop in'],
+  [4, 'Wall full', 'Wall walk'], [4, 'Wall walk', 'Gainer layout'], [4, 'Front tuck to top', 'Back tuck', 'Wall flip'], [4, 'Drop in', 'Wall full', 'Front layout to top'], [4, 'Wall walk', 'Cork'],
+  [5, 'Wall full', 'Front tuck to top', 'Gainer layout'], [5, 'Wall layout', 'Wall full', 'Wall flip'], [5, 'Front full to top', 'Drop in'], [5, 'Cork', 'Wall flip', 'Wall full'],
+  [6, 'Wall double full', 'Wall walk'], [6, 'Front full to top', 'Cork', 'Wall full'], [6, 'Wall walk', 'Double back'], [6, 'Wall full', 'Front full to top', 'Back tuck', 'Wall double full'], [6, 'Front tuck to top', 'Double back', 'Wall flip'],
 ];
-const WALL_TRICKS = ['Drop in', 'Wall flip', 'Wall layout', 'Wall layout to back', 'Wall full', 'Wall double full', 'Wall half', 'Wall double back'];
+const WALL_TRICKS = ['Drop in', 'Wall flip', 'Wall layout', 'Front layout to top', 'Front tuck to top', 'Wall full', 'Wall double full', 'Wall double back', 'Front full to top'];
 
 /** How many tricks a combo has, by how many have been landed. */
 const LONG: [from: number, lengths: number[]][] = [[120, [3, 4, 4, 5, 5]], [60, [3, 3, 4, 4, 5]], [25, [3, 3, 3, 4]], [8, [2, 3, 3, 4]], [0, [2, 2, 3]]];

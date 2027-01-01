@@ -92,12 +92,13 @@ const PASSES: { text: string; done: (e: GameEvent) => boolean }[] = [
 ];
 /** And what the wall is for. */
 const CLIMB: { text: string; done: (e: GameEvent) => boolean }[] = [
-  { text: 'In the air, quick flick up to land on your back by the wall', done: (e) => e.type === 'land' && e.surface === 'back' },
-  { text: 'Lying down, hold and let go at the lights. Your feet run up the wall', done: (e) => e.type === 'link' || e.type === 'off' },
+  { text: 'You land on your back here. Hold as you come down and let go at the lights to run up the wall', done: (e) => e.type === 'off' && e.from === 'wall' },
+  { text: 'Hold and swipe up, then let go at the lights, to run up and stand on top', done: (e) => e.type === 'link' && e.name === 'Wall walk' },
   { text: 'On top, touch and let go to drop back in', done: (e) => e.type === 'land' && e.trick === 'Drop in' },
-  { text: 'Running up the wall, swipe left to flip off it. Keep holding to tuck', done: (e) => e.type === 'land' && /^Wall /.test(e.trick) },
+  { text: 'Hold and swipe left to flip off the wall. Hold in the air to tuck', done: (e) => e.type === 'land' && /^Wall /.test(e.trick) && e.flips > 0 },
+  { text: 'Hold and swipe right to flip on to the top', done: (e) => e.type === 'link' && / to top$/.test(e.name) },
   { text: 'On top, swipe left or right to flip back in', done: (e) => e.type === 'land' && !sim.springs && e.flips > 0 && e.grade !== 'flop' && !/^Wall /.test(e.trick) },
-  { text: 'Flipped off it? Another quick flick up lands you on your back, ready to run up again', done: (e) => e.type === 'land' && / to back$/.test(e.trick) },
+  { text: 'Want your feet instead? Quick flick down in the air', done: (e) => e.type === 'flat' && e.to === 'feet' && !e.late },
 ];
 const tips = new Tips(3), floorTips = new Tips(GUIDED), wallTips = new Tips(3);
 const pass = new PassScore();
@@ -264,7 +265,7 @@ function showHint(): void {
   const text = !playing ? (save.floor ? 'Touch to run' : 'Touch to bounce') : sim.diving ? first : news || first || tip;
   const ask = theAsk(), done = progress(ask.tricks, combo.slice(tally.asked)), gift = nextGift(save, place);
   const line = playing && !text && !sim.diving && sim.phase !== 'water' && !school.watching && save.showLine && !ask.away
-    && (save.floor ? save.floorLessons >= GUIDED : save.atWall ? save.wallLessons >= 3 : save.lessons >= 4);
+    && (save.floor ? save.floorLessons >= GUIDED : save.atWall ? save.wallLessons >= 4 : save.lessons >= 4);
   hint.classList.toggle('line', line);
   const ready = gift && save.toward[place] + worth(ask.tricks) >= costOf(gift, save); // this one unlocks it
   hint.classList.toggle('slim', line && askSeen >= 4 && !done && !ready); // a small reminder once it has been read
@@ -740,7 +741,7 @@ function handle(e: GameEvent): void {
         showCombo(false);
         if (!sim.hard) save.streak = Math.max(save.streak, combo.length);
         if (!sim.hard && combo.length > 1 && combo.length > save.combo.length) save.combo = combo.slice();
-      } else if (!sim.hard) endCombo('');
+      } else if (!sim.hard && sim.springs) endCombo(''); // a run up the wall and back keeps it going
       if (!sim.hard && !sim.wall && e.height > save.best) save.best = Math.round(e.height * 10) / 10;
     }
     checkLooks();
@@ -922,7 +923,7 @@ function showFan(): void {
   const entry = lesson?.entry, t = entry && !isClimb(entry) ? entry.t : null, wanted = t && t.quarters > 1 ? THROWS[t.style ?? 'plain'][t.forward ? 1 : 0] : '';
   const known = (name: string) => (save.used[`pick ${name}`] ?? 0) >= 4;
   const upTo = save.atWall ? [0, 0, 0] : save.floor ? [4, 2, 4] : [CORKS + 1, 1, CORKS], far = save.floor ? save.floorLessons : save.lessons;
-  const names = !all ? [] : all.names.map((name, i) => (lesson ? name === wanted : far >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
+  const names = !all ? [] : all.names.map((name, i) => (entry && isClimb(entry) ? true : lesson ? name === wanted : far >= upTo[i % 3] && (!known(name) || i === all.now && !all.names.every(known))) ? name : '');
   const state = names.some(Boolean) ? `${names}|${all!.now}` : '';
   if (state === fanWas) return;
   if (state && !fanWas) fan.style.transform = `translate(${Math.max(142, Math.min(innerWidth - 142, from!.x))}px, ${Math.max(300, from!.y)}px)`;
@@ -931,7 +932,7 @@ function showFan(): void {
   if (state) names.forEach((name, i) => {
     const b = fan.children[(i % 3) * 2 + (i > 2 ? 1 : 0)];
     const arrow = Object.assign(document.createElement('i'), { textContent: '→' }); // turned to point the way, as some fonts mix up the slanted ones
-    arrow.style.rotate = `${i > 2 ? (i - 4) * 42 : 180 - (i - 1) * 42}deg`;
+    arrow.style.rotate = `${save.atWall && name === 'Up on top' ? -90 : i > 2 ? (i - 4) * 42 : 180 - (i - 1) * 42}deg`;
     b.replaceChildren(...(i > 2 ? [name, arrow] : [arrow, name]));
     b.className = `${name ? '' : 'off'} ${i === all!.now ? 'on' : ''}`;
   });
@@ -955,7 +956,7 @@ function showMoves(): void {
   if (lesson) { lesson.guide.follow(sim); lesson.row.show(isClimb(lesson.entry) ? 1 : phase === 'air' && lesson.guide.now > 1 ? sim.faced : sim.faces); }
   // A swipe can still change its mind until just after take-off.
   if (phase !== 'air' || sim.airTime > flatUntil) flatSaid = '';
-  const said = !save.guides || phase === 'flop' ? '' : flatSaid ? flatSaid : phase === 'wall' ? 'Swipe away to flip' : phase === 'top' && !sim.thrown && save.wallLessons !== 2 ? 'Touch to drop in' : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
+  const said = !save.guides || phase === 'flop' ? '' : flatSaid ? flatSaid : phase === 'wall' ? sim.thrown : phase === 'top' && !sim.thrown && save.wallLessons !== 2 ? 'Touch to drop in' : save.floor && phase !== 'bed' && floor.sending ? 'Send it!' : sim.closeCount >= 1 ? 'Hold!' : sim.next && !input.state.down ? `Next: ${sim.next}` : sim.waiting ? 'Low. Now across' : phase === 'air' && sim.airTime < 0.3 ? sim.thrown || (sim.diving ? 'Classic' : '') : phase === 'air' && sim.kicked && sim.kickedFor < 0.5 ? 'Kick' : '';
   // A move is named the first few times, and again whenever it is a new one.
   if (!said) naming = '';
   else if (said !== naming.slice(1)) {

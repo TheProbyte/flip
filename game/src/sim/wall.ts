@@ -1,20 +1,25 @@
-import { mixPose, pose, POSES, reach, shapeOf, sockets, type Joints, type Pose, type Vec } from './body';
+import { lowest, mixPose, pose, POSES, reach, shapeOf, sockets, type Joints, type Pose, type Vec } from './body';
+import { windUp, type Style } from './moves';
 import { clamp, offUpright, STEP, Trampoline, type Controls } from './trampoline';
-import { windUp } from './moves';
 import { nameTrick, type TrickInput } from './tricks';
+import type { Tuning } from './tuning';
 
 /** m along to the face of the wall, and up to the top of it. */
 export const WALL_X = 1.8;
-export const WALL_H = 3;
+export const WALL_H = 4.2;
 /** Where the middle of the body is when it lies on the bed with its feet by the wall. */
 const BY_WALL = WALL_X - 0.95;
+const ON_TOP = WALL_X + 0.34;
 const STANDING = 1.0;
 /** As high as the middle has to get to step over on to the top. */
 const OVER = WALL_H + 0.3;
-const STRIDE = 1.5; // m climbed between one foot's step and its next
-const CLIMB = 0.6; // share of its weight the legs leave it with on the way up
-const HANG = 0.75; // s it can wait near the top for a thumb that is still down
-const CROUCH = 0.34; // s from letting go to leaving the top
+const STRIDE = 1.6; // m climbed between one foot's step and its next
+const CROUCH = 0.3; // s from letting go to leaving the top
+/** What a run up the wall is for. '' comes straight back down. */
+type Aim = '' | 'off' | 'top' | 'over';
+/** How high the middle is when each leaves the wall, and m/s up by then. */
+const LEAVES: Record<Aim, [y: number, v: number]> = { '': [WALL_H - 0.25, 4.2], off: [WALL_H - 0.7, 4.8], top: [OVER, 4.4], over: [WALL_H - 0.35, 5.6] };
+const SAYS: Record<Aim, string> = { '': '', off: 'Flip off', top: 'Up on top', over: 'Flip on top' };
 
 const TAU = Math.PI * 2;
 const smooth = (t: number) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
@@ -28,47 +33,106 @@ const onWall = (y: number, off: number): Foot => ({ ankle: { x: WALL_X - 0.06 - 
 const onTop = (x: number): Foot => ({ ankle: { x: x - 0.09, y: WALL_H + 0.07 }, toe: { x: x + 0.04, y: WALL_H + 0.02 } });
 
 /**
- * The trampoline with a wall at the end of it. Land on your back by the wall and the bounce runs your feet up it.
- * Swipe away from it on the way for a flip off it, or go over on to the top and drop back in from there.
+ * The trampoline with a wall at the end of it. Here the back is home: whatever is thrown comes down on it by the wall, and
+ * the bounce from there runs the feet up. Which way the thumb swipes is where that goes: away for a flip off the wall, up to
+ * stand on top, toward the wall to flip on to the top, and with no swipe it drops back to the bed.
  */
 export class Wall extends Trampoline {
   override readonly wall = true;
   at = 0; // s on the wall, or on the top
   private left: 'bed' | 'wall' | 'top' = 'bed'; // where this jump began
+  private aimed: Aim = '';
+  private onto = false; // this flip comes down on the top
   private grip = 0; // 0..1 how much the feet are held where they should be
   private feet: { L: Foot; R: Foot } | null = null;
   private from = { x: 0, angle: 0 }; // off the usual way up when it set off, and fading
+  private speed = 0; // m/s it set off up the wall at
   private steps = [0, 0];
   private going = -1; // s since it was decided to leave the top
   private held2 = 0; // s the thumb has been down up there
   private swipedFor = 0;
-  private toTurn = 0; // radians left to turn back to the wall
-  private waited = 0; // s spent waiting near the top
+
+  constructor(tuning: Tuning) {
+    super(tuning);
+    this.goHome();
+  }
 
   override restart(): void {
     super.restart();
     this.at = this.grip = this.held2 = 0;
     this.going = -1;
     this.feet = null;
-    this.toTurn = 0;
     this.left = 'bed';
+    this.onto = false;
+    this.goHome();
+  }
+
+  /** Comes down on the back by the wall, unless told otherwise in the air. */
+  private goHome(): void {
+    this.flat = 'back';
+    this.flatAsked = 0;
+    this.meantFlat = Math.abs(this.momentum) < 0.5;
+  }
+
+  /** On its back, or on its way there. */
+  private get home(): boolean {
+    return this.phase === 'air' ? this.flat === 'back' && this.vy < 0 : this.phase === 'bed' && this.surface === 'back';
+  }
+
+  /** What the thumb has asked of the wall so far. */
+  private get wish(): Aim {
+    const { way, lift } = this.swing;
+    return way < 0 ? 'off' : lift > 0 || (way > 0 && this.slant < -0.5) ? 'top' : way > 0 ? 'over' : '';
   }
 
   override get springs(): boolean {
     return this.left === 'bed';
   }
 
-  /** Lying with the feet to the wall, so a bounce with nothing else in it runs up. */
+  /** Lying with the feet to the wall, so a bounce with a thumb in it runs up. */
   get byWall(): boolean {
     return this.surface === 'back' && this.faces > 0 && this.phase === 'bed';
   }
 
   protected override get above(): number {
-    return this.left === 'bed' ? 0 : this.y - STANDING;
+    return this.left === 'bed' ? 0 : this.y - STANDING - (this.onto ? WALL_H : 0);
   }
 
   protected override get canChoose(): boolean {
     return this.phase === 'top' ? this.going < 0 : super.canChoose;
+  }
+
+  override get thrown(): string {
+    return this.home || this.phase === 'wall' ? SAYS[this.phase === 'wall' ? this.aimed : this.wish] : super.thrown;
+  }
+
+  override get choices(): { names: string[]; now: number } | null {
+    if (!this.home && this.phase !== 'wall') return super.choices;
+    if (!this.loading || !this.wasDown) return null;
+    return { names: ['', SAYS.off, '', SAYS.top, SAYS.over, ''], now: { '': -1, off: 1, top: 3, over: 4 }[this.phase === 'wall' ? this.aimed : this.wish] };
+  }
+
+  /** A second finger does nothing here. */
+  protected override styleNow(): Style | undefined {
+    this.sideways = false;
+    return super.styleNow();
+  }
+
+  /** Lying here a swipe is for the wall, so it is chosen like a throw and waits for the lights. */
+  protected override get stillTime(): boolean {
+    return this.byWall ? this.bedPhase < this.tuning.sweetSpot - this.tuning.perfect : super.stillTime;
+  }
+
+  /** Nothing is thrown off the back: it stays flat and the wall does the rest. */
+  protected override throwOf(flight: number): number {
+    return this.surface === 'back' ? 0 : super.throwOf(flight);
+  }
+
+  protected override onBed(vOut: number, input: Controls): void {
+    const { lean } = this;
+    if (this.surface === 'back') this.lean = 0;
+    super.onBed(vOut, input);
+    this.lean = lean;
   }
 
   protected override place(): Joints {
@@ -86,13 +150,13 @@ export class Wall extends Trampoline {
   }
 
   protected override nameOf(did: TrickInput): string {
-    const { left } = this, flips = Math.floor((did.quarters + 1) / 4), down = did.to === 'back' || did.to === 'front';
-    if (left === 'bed' || did.to === 'seat') return nameTrick(did);
-    if (!flips && down) return left === 'top' && did.to === 'back' ? 'Drop in' : nameTrick(did);
-    // Landing flat is the same trick, and says so at the end.
-    const plain = nameTrick({ ...did, to: 'feet', quarters: flips * 4 }), end = down ? ` to ${did.to === 'back' ? 'back' : 'stomach'}` : '';
-    if (!plain) return '';
-    if (left === 'top') return plain + end;
+    const { left } = this, flips = Math.floor((did.quarters + 1) / 4), h = did.twists.reduce((a, b) => a + b, 0), home = did.to === 'back';
+    if (did.to === 'seat' || did.to === 'front' || (left === 'bed' && !flips)) return did.from === 'back' && home ? '' : nameTrick(did);
+    const turn = h ? ` ${h * 180}` : '';
+    if (!flips) return left === 'top' ? (home ? `Drop in${turn}` : '') : turn && `Wall${turn}`;
+    // Landing on the back is how it goes here, so only the feet are worth a word.
+    const plain = nameTrick({ ...did, from: 'feet', to: 'feet', quarters: flips * 4 }), end = home || left === 'bed' ? '' : ' to feet';
+    if (left !== 'wall' || !plain) return plain + end;
     const own = plain === 'Back tuck' ? 'flip' : plain === 'Coca-Cola' ? plain : plain.replace(/^Back (?!out)/, '').replace(/^./, (c) => c.toLowerCase());
     return `Wall ${own}${end}`;
   }
@@ -147,16 +211,16 @@ export class Wall extends Trampoline {
     this.feet = { L: feet[0], R: feet[1] };
   }
 
-  private climb(): void {
-    const { gravity } = this.tuning;
+  private climb(aim: Aim): void {
     this.phase = 'wall';
+    this.aimed = aim;
     this.at = this.grip = 0;
     this.surface = 'feet';
     this.momentum = this.sag = 0;
+    this.flat = '';
     this.meantFlat = this.dropping = false;
     this.cheer = '';
-    this.vy = Math.min(this.vy, Math.sqrt(2 * gravity * CLIMB * (OVER + 0.16 - this.y)));
-    this.waited = 0;
+    this.speed = clamp(this.vy * 1.1, 7.4, 11);
     const way = this.way();
     this.from = { x: this.x - way.x, angle: offUpright(this.angle - way.angle) };
     this.angle = way.angle + this.from.angle;
@@ -164,56 +228,49 @@ export class Wall extends Trampoline {
   }
 
   private stepWall(input: Controls, letGo: boolean): void {
-    const T = this.tuning, was = { x: this.x, angle: this.angle };
-    this.vy -= T.gravity * CLIMB * STEP;
-    if (this.loading && input.down && this.up > 0.72 && this.waited < HANG) { // a thumb that is down may still be choosing
-      this.waited += STEP;
-      this.vy += (0.35 - this.vy) * (1 - Math.exp(-9 * STEP));
+    const was = { x: this.x, angle: this.angle };
+    if (!this.aimed && this.loading && (input.down || letGo) && this.trackSwing(input.dx, input.dy)) {
+      if (this.wish) {
+        this.aimed = this.wish;
+        this.events.push({ type: 'pick', name: this.thrown, early: false });
+      } else this.startSwing(input.dx, input.dy);
     }
+    if (letGo) this.loading = false;
+    // A sprint: quick off the bed, and only a little slower by the top.
+    const [leave, v] = LEAVES[this.aimed], gone = clamp((this.y - 0.3) / (leave - 0.3), 0, 1);
+    this.vy += (this.speed + (v - this.speed) * gone - this.vy) * (1 - Math.exp(-24 * STEP));
     this.y += this.vy * STEP;
-    const way = this.way(), fade = Math.exp(-5 * this.at);
+    const way = this.way(), fade = Math.exp(-9 * this.at);
     this.x = way.x + this.from.x * fade;
     this.angle = way.angle + this.from.angle * fade;
     this.vx = (this.x - was.x) / STEP;
     this.angVel = (this.angle - was.angle) / STEP;
-    this.grip = smooth(this.at / 0.14);
+    this.grip = smooth(this.at / 0.09);
     this.walk();
     const s = Math.sin(((this.y - 0.3) / STRIDE) * TAU);
-    this.shapeTo(pose({ hip: 1.05 - 0.55 * this.up, knee: 0.9, shoulder: 0.9 + 0.5 * (1 - this.up), elbow: 1.1, spine: 0.3 - 0.15 * this.up, swing: 0.75 * s, look: -0.1, wide: 0.15 }), 15);
+    this.shapeTo(pose({ hip: 1.05 - 0.55 * this.up, knee: 0.9, shoulder: 0.9 + 0.5 * (1 - this.up), elbow: 1.1, spine: 0.3 - 0.15 * this.up, swing: 0.95 * s, look: -0.1, wide: 0.15 }), 20);
     this.twistVel = 0;
     this.joints = this.place();
-    if (this.loading && (input.down || letGo)) {
-      this.trackSwing(input.dx, input.dy);
-      if (this.swing.way < 0) this.swipedFor += STEP;
-      // A thumb that has slowed down or gone has made its mind up.
-      if (this.swing.way < 0 && (letGo || this.swipedFor > 0.1 || Math.abs(this.pace) < 120)) return this.shove(input);
-      if (this.swing.way > 0 || this.swing.lift) this.startSwing(input.dx, input.dy); // there is only the wall that way
-      if (letGo) this.loading = false;
-    }
-    if (this.y >= OVER) return this.overTop();
-    if (this.vy < 0 && this.y < 1.3) { // ran out of steam: back down on to the back
-      this.phase = 'air';
-      this.feet = null;
-      this.left = 'bed';
-      this.startAngle = 0;
-      this.startTwist = this.twist;
-      this.flat = 'back';
-      this.meantFlat = true;
-      this.flatAsked = 0;
-      this.momentum = this.angVel * this.size();
-    }
+    if (this.y < leave) return;
+    if (this.aimed === 'top') this.overTop();
+    else this.shove(input);
   }
 
-  /** Off the wall with both feet, and round backwards. The highest point is the best. */
+  /** Off the wall with both feet. */
   private shove(input: Controls): void {
-    const good = this.up > 0.6, lean = this.lean;
-    this.events.push({ type: 'off', from: 'wall', good });
+    const { aimed } = this, more = 0.14 * (this.speed - 7.4) + 0.9 * (this.timing - 0.4);
+    this.events.push({ type: 'off', from: 'wall', good: true });
     this.slant = 0;
-    this.sideways = false;
-    this.timing = good ? 1 : 0.8;
     this.left = 'wall';
-    this.fly(Math.max(0, this.vy) * 0.55 + (good ? 3.5 : 2.9), input, lean);
-    this.vx = -1.5;
+    this.onto = aimed === 'over';
+    this.fly(aimed === 'over' ? 5.5 : aimed ? 4.4 + more : 2.2 + more, input, aimed ? (aimed === 'off' ? -1 : 1) : 0);
+    this.vx = this.onto ? 0 : aimed ? -1.5 : -0.9;
+    if (this.onto) this.comeRound();
+  }
+
+  /** Just enough to come round on to the top once by itself. A tuck gets there sooner, or twice. */
+  private comeRound(): void {
+    this.momentum = ((TAU - this.angle) / this.timeToBed()) * 0.8;
   }
 
   /** Into the air from the wall or the top, at `v` m/s up. */
@@ -231,18 +288,35 @@ export class Wall extends Trampoline {
     if (input.down) this.toTuck(input); // still down: it goes on to tuck
     else this.loading = false;
     this.touch.air = false;
+    this.touch.idle = !lean; // but there is nothing to tuck on the way back down
+    if (this.style === 'cork' && lean > 0) this.flat = ''; // a B-twist comes round on to the feet
+    else if (!this.onto) this.goHome();
   }
 
   // The top
 
-  private overTop(): void {
+  private overTop(name = 'Wall walk'): void {
     this.phase = 'top';
     this.at = this.held2 = 0;
     this.going = -1;
-    this.loading = this.picked = false;
-    this.jumpHeight = WALL_H + 0.6;
+    this.loading = this.picked = this.onto = false;
     this.line += 1;
-    this.events.push({ type: 'touch', speed: 2.5 }, { type: 'link', name: 'Wall walk' });
+    this.events.push({ type: 'touch', speed: name === 'Wall walk' ? 2.5 : 6 }, { type: 'link', name });
+  }
+
+  /** Down on the top, out of a flip. */
+  private landTop(): void {
+    const { did } = this.describe('feet', 'feet');
+    this.angVel = this.spinRate * 0.3;
+    this.angle = offUpright(this.angle);
+    const square = Math.round(this.twist / TAU) * TAU;
+    this.turned += this.twist - square;
+    this.twist = square;
+    this.twistVel = this.momentum = 0;
+    this.flat = '';
+    this.overTop(`${nameTrick({ ...did, quarters: Math.max(4, Math.round(did.quarters / 4) * 4) })} to top`);
+    this.at = 1; // both feet are there already
+    this.grip = 0;
   }
 
   private stepTop(input: Controls, letGo: boolean): void {
@@ -275,10 +349,10 @@ export class Wall extends Trampoline {
     };
     this.feet = { L: step(first, WALL_X + 0.36, WALL_H - 0.1), R: step(second, WALL_X + 0.46, WALL_H - 0.4) };
     const lift = this.going >= 0 ? smooth((p - 0.5) * 2) : 0;
-    this.grip = 1;
+    this.grip = Math.min(1, this.grip + STEP / 0.07);
     const high = WALL_H + STANDING + 0.02 - 0.24 * sink * (1 - lift) + 0.05 * lift, k = this.going >= 0 ? 24 : 11;
     const pull = (now: number, v: number, to: number, w: number) => v + ((to - now) * w * w - 2 * w * v) * STEP;
-    this.vx = pull(this.x, this.vx, WALL_X + 0.34, 9);
+    this.vx = pull(this.x, this.vx, ON_TOP, 9);
     this.vy = pull(this.y, this.vy, high, k);
     this.angVel = pull(this.angle, this.angVel, 0, 10);
     this.x += this.vx * STEP;
@@ -289,75 +363,120 @@ export class Wall extends Trampoline {
   }
 
   private hop(input: Controls): void {
-    const { lift, way } = this.swing, { gravity } = this.tuning, lean = this.dropping ? 0 : this.lean;
+    const { lift } = this.swing, { gravity } = this.tuning, lean = this.dropping ? 0 : this.lean;
     const more = lift > 0 ? 0.9 : lift < 0 ? 0.25 : 0.5 + 0.5 * clamp(this.held2 / 0.5, 0, 1) + (lean ? 0.35 + 0.5 * this.big : 0);
     this.left = 'top';
     this.timing = 0.8;
     this.dropping = false;
     this.feet = null;
     this.fly(Math.sqrt(2 * gravity * more), input, lean);
-    this.jumpHeight = WALL_H + more;
     this.vx = -2.3;
-    if (!way || !lean) { // nothing thrown: lie back on to the bed
-      this.flat = 'back';
-      this.meantFlat = true;
-      this.flatAsked = 0;
-    }
   }
 
   // The air
 
   protected override launch(vOut: number, input: Controls): void {
-    const climbs = this.byWall && !this.lean && this.swing.lift >= 0 && (this.released || this.loading) && this.timing > 0;
+    const climbs = this.byWall && this.swing.lift >= 0 && this.timing > 0, aim = this.wish;
+    if (this.surface === 'back') {
+      this.lean = 0;
+      this.dropping = false;
+    }
     this.left = 'bed';
+    this.onto = false;
     super.launch(vOut, input);
-    if (climbs) return this.climb();
-    this.toTurn = this.surface === 'feet' && !this.lean && this.faces < 0 ? Math.PI : 0;
+    if (climbs) {
+      if (this.loading && aim) this.picked = false;
+      return this.climb(aim);
+    }
     this.vx = 0;
+    if (this.surface !== 'front') this.goHome();
   }
 
   protected override nextHeight(): number {
     return this.left === 'bed' || this.phase === 'bed' ? super.nextHeight() : this.jumpHeight;
   }
 
-  /** A plain jump that faces away from the wall turns back to it, which is no trick. */
+  /** Up for the back, which it is for already, and down for the feet. */
+  protected override goFlat(input: Controls, toBed: number): boolean {
+    if (this.onto) return false;
+    const to = input.dy < 0 ? 'back' : '';
+    if (this.flat !== to) return super.goFlat({ ...input, dy: -Math.abs(input.dy) }, toBed);
+    return false;
+  }
+
+  /** With the flip done, or none to do, the thumb is free for the wall from the top of the jump. */
+  protected override get loadTime(): number {
+    const round = Math.abs(this.angle - this.startAngle) > 4.5 && super.timeToBed() < 0.9;
+    return this.home && (!this.flipping || round) ? 9 : super.loadTime;
+  }
+
+  /** On the way down a swipe down is for the feet. */
+  protected override pick(input: Controls, letGo: boolean, toBed: number): void {
+    super.pick(input, letGo, toBed);
+    if (!this.home || this.onto || this.swing.lift >= 0 || this.swing.way || toBed < 0.2) return;
+    this.touch.air = true;
+    this.touch.age = 0;
+    this.loading = false;
+    super.goFlat({ down: false, dx: 0, dy: -60 }, toBed);
+    this.touch.air = false;
+    this.startSwing(0);
+  }
+
+  /** Always with the feet to the wall. */
+  protected override get flatTurn(): number {
+    return this.flat ? -Math.PI / 2 : 0;
+  }
+
+  /** Once thrown backwards it goes round, and does not just lie back. */
+  protected override get least(): number {
+    return this.momentum < 0 ? 1 : 0;
+  }
+
+  /** By the wall every twist ends facing it. */
   protected override settleTwist(): void {
-    if (!this.toTurn) return super.settleTwist();
-    const by = Math.min(this.toTurn, (1.5 + 9 * Math.sin(this.toTurn)) * STEP);
-    this.toTurn -= by;
-    this.twist += by;
-    this.startTwist += by;
-    this.twistVel = 0;
+    if (!this.flat && !this.onto) return super.settleTwist();
+    const to = this.twist + this.twistVel * 0.1, aim = Math.sign(to) * Math.round(Math.abs(to) / TAU + 0.12) * TAU; // on round, rather than back
+    this.twistVel += (clamp((aim - this.twist) * 130, -150, 150) - this.twistVel * 21) * STEP;
+  }
+
+  protected override timeToBed(): number {
+    if (!this.onto) return super.timeToBed();
+    const g = this.tuning.gravity, over = this.y - WALL_H - STANDING;
+    return Math.max(0, this.vy + Math.sqrt(Math.max(0, this.vy * this.vy + 2 * g * over))) / g;
+  }
+
+  protected override steerRange(): [lo: number, hi: number] {
+    return this.onto ? [0.2, 2.6] : super.steerRange();
   }
 
   protected override stepAir(input: Controls, pressed: boolean, letGo: boolean): void {
-    if (this.toTurn && this.doing === 'twist') { // twisting on from there
-      this.startTwist += this.toTurn;
-      this.toTurn = 0;
-    }
-    super.stepAir(input, pressed, letGo);
+    // On to the top it always opens up in time.
+    const ready = this.onto && this.vy < 0 && this.timeToBed() < 0.3;
+    super.stepAir(ready ? { ...input, down: false } : input, pressed && !ready, letGo && !ready);
     if (this.phase !== 'air') return void (this.grip = 0);
+    if (this.onto) this.offBy = 0;
+    else if (this.left === 'wall' && !this.aimed && this.momentum > 0.5) { // a swipe that came just too late to be chosen: it still goes over
+      [this.aimed, this.onto, this.flat, this.meantFlat] = ['over', true, '', false];
+      this.vy = Math.max(this.vy, 5.2);
+      this.comeRound();
+    }
     if (this.grip) { // the feet let go of where they were
       this.grip *= Math.exp(-22 * STEP);
       if (this.grip < 0.01) [this.grip, this.feet] = [0, null];
     }
-    // Over to the wall for a landing that can use it, and clear of it for the rest.
-    const flat = this.flat === 'back' || (this.meantFlat && !this.flat && this.momentum * this.facing < 0);
-    const to = flat && this.flatTurnsIn ? BY_WALL : -0.1, w = this.left === 'bed' ? 2.6 : 2.3;
+    const low = lowest(this.joints);
+    if (this.onto && this.vy < 0 && low <= WALL_H && this.x > WALL_X) return this.landTop();
+    // Over to the wall for a landing that can use it, and clear of it for the rest. Over the top once the legs are.
+    const to = this.onto ? (low > WALL_H - 0.1 || this.x > WALL_X - 0.1 ? ON_TOP : 1.05) : this.flat ? BY_WALL : -0.1, w = this.onto ? 6 : this.left === 'bed' ? 2.6 : 2.3;
     this.vx += ((to - this.x) * w * w - 2 * w * this.vx) * STEP;
     // Nothing goes through the wall.
     let far = 0;
-    for (const p of Object.values(this.joints)) if (p.y < WALL_H) far = Math.max(far, p.x - (WALL_X - 0.05));
+    for (const p of Object.values(this.joints)) if (p.y < WALL_H - (this.onto ? 0.12 : 0)) far = Math.max(far, p.x - (WALL_X - 0.05));
     if (far > 0 && this.grip < 0.3) {
       const by = Math.min(far, 3 * STEP);
       this.x -= by;
       this.vx = Math.min(this.vx, 0);
       this.joints = this.place();
     }
-  }
-
-  /** Coming down on its back with the feet to the wall, and not the head. */
-  private get flatTurnsIn(): boolean {
-    return Math.cos(Math.round((this.twist + this.twistVel * 0.1) / Math.PI) * Math.PI) > 0;
   }
 }

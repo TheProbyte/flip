@@ -5,7 +5,7 @@ import { DEFAULTS, type Tuning } from './sim/tuning';
 
 /** Everything kept between plays. Bump VERSION and add a step in `load` when the shape changes. */
 const KEY = 'flip-save';
-const VERSION = 17;
+const VERSION = 18;
 
 export interface Save {
   version: number;
@@ -168,6 +168,15 @@ export function upgrade(old: Save): Save {
   }
   if (old.version < 16 && old.asks?.floor && !PASSES.some((p) => p.slice(1).join() === old.asks.floor!.tricks.join())) old.asks.floor = makeAsk('floor', old.asks.floor.n, old); // it couldn't be done
   if (old.version < 16 && old.asks?.cliff && !DIVES.includes(old.asks.cliff.tricks[0])) old.asks.cliff = makeAsk('cliff', old.asks.cliff.n, old);
+  if (old.version < 18) { // by the wall the back is home now, and the swipes mean other things
+    old.wallLessons = 0;
+    if (old.asks) delete old.asks.wall;
+    for (const [t, n] of Object.entries(old.tricks)) if (/^Wall .* to back$/.test(t)) {
+      const now = t.replace(/ to back$/, '');
+      old.tricks[now] = (old.tricks[now] ?? 0) + n;
+      delete old.tricks[t];
+    }
+  }
   return { ...old, version: VERSION };
 }
 

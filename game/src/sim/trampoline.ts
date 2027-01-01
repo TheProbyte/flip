@@ -470,6 +470,11 @@ export class Trampoline {
     return Math.abs(this.momentum) > 0.5 && !this.meantFlat;
   }
 
+  /** s before touching down that a thumb starts to be about the next bounce. */
+  protected get loadTime(): number {
+    return this.tuning.loadBuffer;
+  }
+
   /** How far an open body can float or hurry. Less off a drop; a tight twist can hurry more, so a full fits a low jump. */
   protected steerRange(): [lo: number, hi: number] {
     const help = (this.tuning.assist / 24) * (this.lying ? 0.8 : 1);
@@ -496,7 +501,7 @@ export class Trampoline {
     }
     const [lo, hi] = this.steerRange();
     let best = { n: 1, flips: 1, steer: 1, err: Infinity }, cost = Infinity;
-    for (let n = this.flat ? 0 : 1; n < 16; n++) {
+    for (let n = this.flat ? this.least : 1; n < 16; n++) {
       const need = n * TAU + flat - dir * this.angle - fixed;
       if (this.flat && need + fixed < 0.1) continue; // gone past already
       const want = need / Math.max(open, 1e-3), steer = clamp(want, lo, hi);
@@ -504,6 +509,11 @@ export class Trampoline {
       if (c < cost) [cost, best] = [c, { n, flips: this.flat ? Math.floor((Math.round((n * TAU + flat - dir * this.startAngle) / (TAU / 4)) + 1) / 4) : n, steer, err }];
     }
     return best;
+  }
+
+  /** The fewest times round that count, when coming down flat. */
+  protected get least(): number {
+    return 0;
   }
 
   /** Once opened up, head for one landing and keep to it. Letting go at a good moment lands it dead upright. */
@@ -643,13 +653,13 @@ export class Trampoline {
     const toBed = this.timeToBed();
 
     if (pressed) {
-      const coming = this.vy < 0 && !this.diving, spare = coming && (this.flipping ? !this.roomForAnother(toBed) : toBed < T.loadBuffer + 0.25);
+      const coming = this.vy < 0 && !this.diving, spare = coming && (this.flipping ? !this.roomForAnother(toBed) : toBed < this.loadTime + 0.25);
       this.kept = coming && this.loading && this.swipedAlready;
       this.picking = false;
       this.dxRef = this.dyRef = 0;
-      this.touch = { age: 0, second: false, twisted: false, idle: spare && toBed >= T.loadBuffer, twist: this.twist, air: false, was: { ...this.held, folds: this.folds, stalls: this.stalls, open: this.openTime } };
+      this.touch = { age: 0, second: false, twisted: false, idle: spare && toBed >= this.loadTime, twist: this.twist, air: false, was: { ...this.held, folds: this.folds, stalls: this.stalls, open: this.openTime } };
       if (!this.kept && !this.ahead) {
-        this.loading = spare && toBed < T.loadBuffer;
+        this.loading = spare && toBed < this.loadTime;
         this.swingHeld = this.vy > 0 && this.airTime < 0.16 && !this.swung;
         this.startSwing(0);
         this.timing = 0;
@@ -691,7 +701,7 @@ export class Trampoline {
     touch.second ||= !!input.second && input.down;
     if (letGo && !this.goFlat(input, toBed)) this.flick(input);
     this.flatAsked += STEP;
-    if (this.vy < 0 && !this.diving && !this.loading && toBed < T.loadBuffer) {
+    if (this.vy < 0 && !this.diving && !this.loading && toBed < this.loadTime) {
       // A thumb that is still, in a jump with nothing left to do, turns into getting ready, so holding early is never wrong.
       // One that has twisted stays with this jump until it lifts or comes back to rest in the middle.
       const free = input.down && (upright || touch.idle) && this.doing !== 'twist' && input.dy - this.dyRef < T.twistSlide && (!touch.twisted || this.still > 0.06);
@@ -775,7 +785,7 @@ export class Trampoline {
         const drawn = clamp(this.foldFor / 0.32, 0, 1);
         if (drawn < 1) this.tucked = Math.max(this.tucked, 0.75 * Math.min(1, this.foldFor / 0.07) * (1 - drawn * drawn));
         this.shapeTo(kickOver(this.folded(shape, toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed * (0.5 + 0.5 * drawn));
-      } else if (this.loading && this.vy < 0 && upright) this.shapeTo(this.picked && this.lean ? this.setFor() : POSES.ready, T.poseSpeed * 0.8);
+      } else if (this.loading && this.vy < 0 && upright && !this.flat) this.shapeTo(this.picked && this.lean ? this.setFor() : POSES.ready, T.poseSpeed * 0.8);
       else {
         this.shapeTo(kickOver(this.diving ? this.divePose() : this.restingPose(toBed), this.kickOut, upright, this.style === 'gainer'), T.poseSpeed * (this.folds ? 0.6 + 0.4 * clamp(this.openTime / 0.25, 0, 1) : 1), swinging ? 1.5 : undefined);
         if (this.folds) this.openTime += STEP;

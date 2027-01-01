@@ -126,10 +126,12 @@ export class Book extends Panel {
       [{ icon: 'swipe', way: [0, -1] }, 'Quick flick up in the air', 'Land on your back. Down is for your stomach, and the same flick again puts you back on your feet. Works in the middle of a flip'],
     ];
     const WALL: typeof MOVES = [
-      [{ icon: 'swipe', way: [0, -1] }, 'Quick flick up in the air', 'Land on your back with your feet to the wall'],
-      [{ icon: 'up' }, 'On your back, let go at the lights', 'Your feet run up the wall. Touch nothing else and you end up on top'],
-      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left while running up', 'Flip off the wall. Keep holding to tuck, or slide to twist'],
+      [{ icon: 'up' }, 'Hold, let go at the lights', 'You land on your back here, so your feet run up the wall. Then you drop back down'],
+      [{ icon: 'swipe', way: [0, -1] }, 'Swipe up first', 'Run up and stand on top'],
+      [{ icon: 'swipe', way: [1, 0] }, 'Swipe right first', 'Flip on to the top'],
+      [{ icon: 'swipe', way: [-1, 0] }, 'Swipe left first', 'Flip off the wall. Hold in the air to tuck, or slide to twist'],
       [{ icon: 'down' }, 'On top, touch and let go', 'Drop back in. Swipe left or right instead to flip in, and slant it for a cork or a gainer'],
+      [{ icon: 'swipe', way: [0, 1] }, 'Quick flick down in the air', 'Land on your feet instead'],
     ];
     const OTHER: typeof MOVES = [
       [{ icon: 'both' }, 'Both down when you swipe', 'Side flips: aerial, raiz, butterfly kick'],

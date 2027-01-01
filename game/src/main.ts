@@ -58,7 +58,7 @@ const LESSONS: { text: string; done: (e: GameEvent) => boolean }[] = [
   { text: 'Now pick a flip on the way down: hold and swipe left or right', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping },
   { text: 'Pick a flip and keep holding to tuck. Let go at Single, or hold on for a Double', done: (e) => e.type === 'land' && e.flips > 0 && e.grade !== 'flop' },
   { text: 'Pick a flip and let go at the lights for a bigger one. Hold again in the air to tuck', done: (e) => e.type === 'launch' && e.lean !== 0 && !e.dropping && e.timing >= 0.8 },
-  { text: 'Slide left or right in the air to twist. Slide further to twist faster', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
+  { text: 'Slide left or right in the air to twist, further for faster. Let go when it says what you want', done: (e) => e.type === 'land' && e.halfTwists > 0 && e.grade !== 'flop' },
   { text: 'Slide down in the air to pike', done: (e) => e.type === 'land' && /pike|seat/i.test(e.trick) },
   { text: 'Quick flick up in the air to land on your back, or down for your stomach', done: (e) => e.type === 'land' && (e.surface === 'back' || e.surface === 'front') },
   { text: 'On the way down, swipe back and down at a slant to pick a cork', done: (e) => e.type === 'land' && /cork|b-twist/i.test(e.trick) },
@@ -161,8 +161,23 @@ let place: Place = placeOf(save);
 /** To the trampoline, the cliff at the end of the meadow or the spring floor. */
 function moveTo(to: Place): void {
   if (place === to) return;
-  const cliff = to === 'cliff';
-  if ([to, place].some((p) => p === 'floor' || p === 'wall')) {
+  const cliff = to === 'cliff', walled = to === 'wall';
+  if ((walled || place === 'wall') && to !== 'floor' && place !== 'floor') {
+    // The wall slides in or out while the bouncing goes on.
+    if (sim.diving) {
+      scene.rise();
+      sim.restart();
+    }
+    wall.letGo();
+    const next = walled ? wall : bed;
+    next.take(sim);
+    sim = next;
+    newRun();
+    showCombo(false);
+    tape.endRun();
+    tape.cut(sim, cliff, false);
+    sound.slide(walled);
+  } else if ([to, place].some((p) => p === 'floor' || p === 'wall')) {
     // Nothing to travel across between these, so one picture melts into the other.
     melt();
     school.stop();
@@ -178,6 +193,7 @@ function moveTo(to: Place): void {
     scene.high = cliff;
     scene.cut();
   }
+  scene.walled = walled;
   place = to;
   askSeen = 0;
   if (to === 'floor' && playing) showPass();
@@ -565,6 +581,7 @@ function echo(e: GameEvent, ghost: Trampoline): void {
 const replay = new Replay($('#replay'), save, scene, echo, () => {
   document.body.classList.remove('watching');
   scene.high = save.cliff;
+  scene.walled = save.atWall;
   makeRoom();
   scene.cut();
   easing = 0.9;
@@ -887,6 +904,7 @@ if (version && save.lastVersion !== version) {
 if (bridge() && save.autoCheck && Date.now() - save.lastCheck > 864e5) bridge()!.checkForUpdate();
 
 scene.high = save.cliff;
+scene.walled = save.atWall;
 showBest();
 dressUp();
 if (save.unseen.length) $('#book-dot').hidden = false;
@@ -986,7 +1004,7 @@ function showMoves(): void {
 }
 
 let tricked = false; // this landing is a trick's
-let swelled = false, turns = 0, rising = false;
+let swelled = false, turns = 0, halved = 0, rising = false;
 /** What can be heard and felt coming: the moment to let go, each time round, and the launch pad. */
 function anticipate(): void {
   const { countdown } = sim, left = (1 - countdown) * COUNT;
@@ -997,6 +1015,9 @@ function anticipate(): void {
   const round = sim.phase === 'air' ? Math.floor(sim.turned360 + 0.04) : 0;
   if (round > turns) buzz(FEELS.turn(round));
   turns = round;
+  const halves = sim.thumb?.now === 'twist' ? sim.twistSoon : 0;
+  if (halves > halved && halves > 1) buzz(FEELS.half());
+  halved = halves;
   const now = sim === floor && floor.sending;
   if (now && !rising) {
     sound.send(left + 0.2);
@@ -1021,17 +1042,21 @@ let lifted = false, frozen = 0, slowed = 0; // s left of a crash's stop and slow
 let last = performance.now();
 let owed = 0;
 let touchedAt = last;
-let shown = '';
+let shown = '', shownAt = 0;
 function frame(now: number): void {
+  if (panelOpen() || hidden) { // nothing is drawn behind a sheet, so only look now and then whether it has gone
+    last = now;
+    setTimeout(() => requestAnimationFrame(frame), 60);
+    return;
+  }
   requestAnimationFrame(frame);
   // Drawing is what warms a phone. 60 frames a second is plenty for most, and 30 when nobody is playing.
   if (input.state.down || replay.isOpen) touchedAt = now;
-  const gap = now - touchedAt > 40000 ? 30 : save.smooth ? 0 : 10.5;
+  const gap = now - touchedAt > (playing ? 15000 : 6000) ? 30 : save.smooth ? 0 : 10.5;
   if (now - last < gap) return;
   // The first frame can be stamped slightly before `last` was read, so never go backwards.
   const real = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
-  if (panelOpen() || hidden) return;
   if (replay.isOpen) {
     replay.frame(real);
     if (replay.isOpen) sound.follow(replay.sim, scene.high ? 'cliff' : replay.sim.hard ? 'floor' : 'bed', replay.passed, replay.rate, true);
@@ -1091,7 +1116,10 @@ function frame(now: number): void {
   if (now - timingShown < 1200) timing.style.top = `${Math.min(scene.bedOnScreen() + (sim.hard ? 62 : 50), innerHeight - 90)}px`;
   if (playing) { if (!school.watching) showMoves(); showJump(); }
   const text = save.floor ? points(count(pass.total, now)) : sim.height.toFixed(1);
-  if (text !== shown) heightNow.textContent = shown = text;
+  if (text !== shown && (now - shownAt > 90 || save.floor)) { // no eye reads it faster, and each change costs the phone
+    heightNow.textContent = shown = text;
+    shownAt = now;
+  }
 }
 requestAnimationFrame(frame);
 

@@ -190,6 +190,8 @@ export class Trampoline {
   protected startAngle = 0;
   protected startTwist = 0;
   protected twistVel = 0;
+  protected twistTo: number | null = null; // where it is coming to rest, once the thumb has let it go
+  protected topTwist = 99; // rad/s it had then
   protected twistMarks: number[] = []; // twist so far at the end of each flip
   protected held = { tuck: 0, pike: 0 }; // seconds in each shape
   protected assistLeft = 0;
@@ -463,7 +465,25 @@ export class Trampoline {
   /** Half twists this jump would land with if the twist stopped now. */
   get halfTwists(): number {
     if (this.phase !== 'air') return 0;
-    return Math.max(0, Math.round(Math.abs(this.twist + this.twistVel * 0.1 - this.startTwist) / Math.PI) - this.flatHalves);
+    return Math.max(0, Math.abs(this.restHalves(0.1)) - this.flatHalves);
+  }
+
+  /** The same for somebody to read and then let go: a moment ahead, as eyes and thumbs take one. */
+  get twistSoon(): number {
+    return this.doing !== 'twist' ? this.halfTwists : Math.max(0, Math.abs(this.restHalves(0.2)) - this.flatHalves);
+  }
+
+  /**
+   * The half turn a twist would come to rest on, looking this many s ahead. A slow one stops at the nearest. A fast one is over in a
+   * blink, so it goes on to a whole twist for a back flip, or a whole and a half for a front, unless it is let go right on another.
+   */
+  protected restHalves(ahead: number): number {
+    const so = (this.twist + this.twistVel * ahead - this.startTwist) / Math.PI, way = Math.sign(so), at = Math.abs(so);
+    const fast = clamp((Math.abs(this.twistVel) - 7) / 6, 0, 1) * clamp((at - 1.4) / 0.6, 0, 1) * clamp((this.timeToBed() - 0.25) * 5, 0, 1);
+    if (!fast || this.flat || this.diving || !this.flipping) return Math.round(so);
+    const { path, twists } = wayOf(this.style, this.throwsBack), odd = path ? twists % 2 : this.throwsBack ? 0 : 1;
+    const before = 2 * Math.floor((at - odd) / 2) + odd, past = at - before;
+    return way * Math.max(0, past < 0.5 + 0.1 * fast ? before : past < 1.5 - 0.6 * fast ? before + 1 : before + 2);
   }
 
   protected get flipping(): boolean {
@@ -482,7 +502,8 @@ export class Trampoline {
     const hurry = 0.66 + 0.28 * help + 0.3 * twisting + 0.2 * this.threwBig;
     // In a low jump an open body may hurry enough for one flip. A tuck gets nothing extra, so doubles still take height.
     const enough = this.lying ? 0 : (this.tuning.lowSpin * help * TAU) / this.flightTime / Math.max(1, Math.abs(this.momentum));
-    const lo = 0.5 - 0.4 * Math.min(help, 1.2), hi = Math.max(hurry, Math.min(1.7, enough));
+    // The longer the fall, the slower an open body can take it, so one flip fits any height.
+    const lo = (0.5 - 0.4 * Math.min(help, 1.2)) * clamp(2.6 / this.flightTime, 0.3, 1), hi = Math.max(hurry, Math.min(1.7, enough));
     return this.flat ? [lo * 0.5, hi * 1.35] : [lo, hi]; // a quarter turn off is a long way, and the arms and legs do a lot
   }
 
@@ -505,7 +526,8 @@ export class Trampoline {
       const need = n * TAU + flat - dir * this.angle - fixed;
       if (this.flat && need + fixed < 0.1) continue; // gone past already
       const want = need / Math.max(open, 1e-3), steer = clamp(want, lo, hi);
-      const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY - 0.4 * this.threwBig) - more * n;
+      // The fewest flips that fit, so from high up it is the tuck that makes it two and not the length of the swipe. A huge one still asks for more.
+      const err = Math.abs(need - steer * open), c = err * 10 + Math.abs(steer - EASY - 0.4 * this.threwBig) + (0.6 * (1 - this.threwBig) - more) * n;
       if (c < cost) [cost, best] = [c, { n, flips: this.flat ? Math.floor((Math.round((n * TAU + flat - dir * this.startAngle) / (TAU / 4)) + 1) / 4) : n, steer, err }];
     }
     return best;
@@ -525,7 +547,7 @@ export class Trampoline {
       const { n, steer } = this.plan(0.03); // let go just as the count goes up: take the higher one
       this.aim = n;
       this.steerTo = steer;
-      this.offBy = this.flat ? 0 : clamp((steer - EASY) / 0.6, -1, 1) * 26 * DEG;
+      this.offBy = this.flat ? 0 : clamp((steer - EASY) / 0.6, -0.6, 1) * 26 * DEG;
     } else if (this.ticks++ % 4 === 0) {
       const dir = Math.sign(this.momentum), left = Math.max(this.flat ? this.timeToFlat() : this.timeToBed(), 0.02);
       const size = this.size(), none = Math.abs(this.turnRate(size, 0)), all = Math.abs(this.turnRate(size, 1));
@@ -757,6 +779,8 @@ export class Trampoline {
     if (twisting) {
       touch.twisted = true;
       this.freeTwist = false;
+      this.twistTo = null;
+      this.topTwist = 99;
       // Further is faster, and a quick flick counts for more. Tight arms go with a fast twist.
       const slid = clamp((Math.abs(across) - T.twistSlide) / 85, 0, 1), flicked = clamp((Math.abs(this.pace) - 250) / 900, 0, 1);
       this.power = Math.max(slid, this.power * Math.exp(-1.2 * STEP), flicked);
@@ -951,7 +975,7 @@ export class Trampoline {
     this.blendFrom = this.before = null;
     this.phase = 'air';
     this.diving = this.closing = this.armed = this.loading = this.swingHeld = this.dropping = this.picked = this.picking = false;
-    this.flatAt = null;
+    this.flatAt = this.twistTo = null;
     this.flat = '';
     this.flatAsked = 9;
     this.meantFlat = false;
@@ -967,6 +991,24 @@ export class Trampoline {
     this.held = { tuck: 0, pike: 0 };
     this.joints = this.place();
     this.events.push({ type: 'back' });
+  }
+
+  /** Goes on with what another one was in the middle of, as when the place changes around it. */
+  take(from: Trampoline): void {
+    const { tuning, hard, wall } = this;
+    Object.assign(this, Object.fromEntries([...Object.keys(new Trampoline(tuning)), 'style'].map((k) => [k, from[k as keyof Trampoline]])), { tuning, hard, wall, events: [] });
+    // A throw that was being made was meant for the other place.
+    if (this.phase === 'bed' || this.vy < 0) {
+      this.loading = this.picked = this.picking = this.dropping = this.kept = false;
+      if (!this.flipping || this.phase === 'bed') this.lean = this.timing = 0;
+      this.startSwing(0);
+    }
+    // On its way down to the middle again, and on its feet if there is time for that.
+    if (this.phase === 'air') this.vx = -this.x / Math.max(0.3, this.timeToBed());
+    if (this.phase !== 'air' || this.flipping || this.flat !== 'back' || Math.abs(this.momentum) > 0.3 || Math.abs(offUpright(this.angle)) > 1.6 * this.timeToBed()) return;
+    this.flat = '';
+    this.meantFlat = false;
+    this.flatAsked = 0;
   }
 
   protected get throwsBack(): boolean {
@@ -1046,8 +1088,12 @@ export class Trampoline {
   protected settleTwist(): void {
     // Lying flat in a dive, only a whole twist leaves the belly down.
     const whole = this.diving && !this.flipping ? TAU : Math.PI, from = whole === TAU ? this.startTwist : 0;
-    const aim = from + Math.round((this.twist + this.twistVel * 0.1 - from) / whole) * whole;
-    this.twistVel += ((aim - this.twist) * 130 - this.twistVel * 21) * STEP;
+    if (whole === TAU) this.twistTo = null;
+    else this.twistTo ??= this.phase === 'air' ? this.startTwist + this.restHalves(0.1) * Math.PI : null;
+    const aim = this.twistTo ?? from + Math.round((this.twist + this.twistVel * 0.1 - from) / whole) * whole;
+    // With a way still to go it keeps its pace, and does not speed up.
+    this.topTwist = Math.max(12, Math.min(this.topTwist, Math.abs(this.twistVel) + 3));
+    this.twistVel += (clamp((aim - this.twist) * 130, -21 * this.topTwist, 21 * this.topTwist) - this.twistVel * 21) * STEP;
   }
 
   /** Hidden help toward feet, or toward flat for a meant drop, within a budget per jump. A stomp is up to the player. */
@@ -1120,6 +1166,7 @@ export class Trampoline {
     this.freeTwist = this.freeTwist && !touch.twisted;
     // Whatever twist it had begun swings back.
     const most = 1.2 - Math.abs(this.twist - touch.twist);
+    this.twistTo = null;
     this.twistVel = clamp(this.twistVel, -Math.max(0, most) / 0.1, Math.max(0, most) / 0.1);
     this.events.push({ type: 'pick', name: this.thrown, early: true });
   }
@@ -1235,7 +1282,7 @@ export class Trampoline {
     // Already lying down, a short swipe has nothing to add: just swing back up.
     this.dropping = size >= 0.18 && size < dropSwipe && !this.lying;
     // Going well past a normal swipe is a big throw: harder, and heading for one flip more if there is room.
-    this.big = clamp((Math.abs(dx) - slideRange * 1.15) / (slideRange * 0.55), 0, 1);
+    this.big = clamp((Math.abs(dx) - slideRange * 1.5) / (slideRange * 0.6), 0, 1);
     this.lean = size < (this.lying ? dropSwipe : 0.18) ? 0 : Math.sign(dx) * (this.dropping ? 0.35 : minLean + (1 - minLean) * size + 0.35 * this.big);
   }
 
@@ -1349,6 +1396,7 @@ export class Trampoline {
     this.turned += this.twist - square; // what is left of the twist unwinds on the bed
     this.twist = square;
     this.twistVel = 0;
+    this.twistTo = null;
     // Contact falls part-way through a step: start that far into the dip instead of snapping back to the surface.
     const under = -lowest(this.place());
     this.sag = clamp(under, 0, 0.06);
@@ -1552,6 +1600,7 @@ export class Trampoline {
     this.airTime = 0;
     this.startAngle = this.restAngle;
     this.startTwist = this.twist;
+    this.twistTo = null;
     this.twistMarks = [];
     this.held = { tuck: 0, pike: 0 };
     this.assistLeft = T.assist * DEG;

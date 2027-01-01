@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { add, between, bubble, buf, choir, filter, gain, hit, hz, loop, mix, noise, pink, reverb, ring, shape, sine, soft, spread, SR, swell, type Buf, type Rand } from './dsp';
+import { add, between, bubble, buf, choir, filter, gain, hit, hz, loop, mix, noise, pink, reverb, ring, shape, sine, soft, spread, SR, swell, TAU, type Buf, type Rand } from './dsp';
 
 export interface Recipe {
   /** How many different takes, so nothing repeats exactly. */
@@ -8,6 +8,8 @@ export interface Recipe {
   level: number;
   wide?: boolean; // left and right differ
   loop?: boolean;
+  /** The recording it goes in, when it is one only some places need. */
+  pack?: string;
   make: (r: Rand, take: number) => Buf | [Buf, Buf];
 }
 
@@ -68,6 +70,20 @@ const song = (name: string, from: number, to: number): Buf => {
   return mix(s, [y, 0.7], [reverb(mix(s, [y]), 1.4, 0.3, 2), 0.8]);
 };
 const SONGS: [string, number, number][] = [['thrush', 0.05, 1.8], ['lark', 0.1, 1.9], ['robin', 0.1, 2.5], ['sparrow', 0, 2.8], ['thrush', 3.75, 5.5], ['lark', 9.7, 11.5], ['robin', 7.1, 9.2], ['sparrow', 11, 13.4], ['lark', 19.2, 21.0], ['robin', 16.4, 19.1]];
+/** Something alive calling a good way off. `low` and `high` keep what else was going on that day out of it. */
+const call = (name: string, [from, to, low, high, rate = 1]: number[], tail = 1.4, s2 = 0.8): Buf => {
+  const x = level(paced(filter(filter(filter(wild(name, from, to)[0], 'high', low), 'high', low), 'low', high), rate)), n = x.length, y = x.map((v, i) => v * Math.min(1, i / 4800) * Math.min(1, (n - i) / 9600));
+  return mix(n / SR + s2, [y, 0.6], [reverb(mix(n / SR + s2, [y]), tail, 0.3, 3), 0.9]);
+};
+/** How strong the air is at each moment of something `s` long that goes round: slow, and never twice the same. */
+const breeze = (s: number, n: number, deep: number) => (t: number) => 1 - deep * (0.5 + 0.3 * Math.sin((TAU * n * t) / s) + 0.2 * Math.sin((TAU * (n * 2 + 1) * t) / s + 1.3));
+/** Calls: where each is in its recording, what of it to keep, and how fast. */
+const LOONS = [[2.4, 6, 500, 3200], [11.3, 14.6, 500, 3200], [19.4, 23.6, 500, 3200]];
+const GULLS = [[0.9, 2.3, 750, 4800], [2.5, 3.8, 750, 4800], [4, 6.6, 750, 4800], [7.2, 9.7, 750, 4800], [18.8, 21.5, 750, 4800]];
+const CHICKADEES = [[0.9, 2.8, 1500, 7500], [15, 16.3, 1500, 7500], [25.4, 27.9, 1500, 7500]];
+const RAVENS = [[0.3, 2, 450, 3600], [2.1, 3.7, 450, 3600], [3.8, 5.6, 450, 3600], [6.6, 8.6, 450, 3600]];
+const GEESE = [[6.1, 9.3, 450, 4200], [9.6, 12.7, 450, 4200], [13.6, 16, 450, 4200]], CROWS = [[0.8, 3.1, 600, 4200], [16, 17.9, 600, 4200], [31.4, 33.8, 600, 4200]];
+const WHALES = [[0.7, 2.7, 130, 1500, 0.8], [5.5, 7.6, 130, 1500, 0.8], [16.2, 17.4, 130, 1500, 0.72], [19.8, 23.3, 130, 1500, 0.85]];
 /** Voices holding a note, coming up softly out of nothing. Nothing is struck. */
 const hum = (r: Rand, s: number, note: number, up: number, half: number): Buf => { const x = choir(PADS, hz(note), (h) => 1 / h ** 2.3, 14, r); return new Float32Array(Math.round(s * SR)).map((_, i) => x[i % PADS] * hit(up, half)(i / SR)); };
 
@@ -119,11 +135,11 @@ export const RECIPES: Record<string, Recipe> = {
   surface: { level: -25, wide: true, make: (r) => both((k) => mix(1.8, [splash(3 + k, 1.6, 0.8), 1], [bubbles(r, 0.9, 14, 240, 800, (u) => u), 0.25])) },
   under: { level: -27, wide: true, loop: true, make: (r) => both((k) => loop(mix(8, [filter(level(wild('waves', 2 + k, 10 + k)[k]), 'low', 230), 1.8], [bubbles(r, 8, 22, 190, 620, (u) => u), 0.1]), 1.2)) },
   // Out there, as it is
-  meadow: { level: -35, wide: true, loop: true, make: () => both((k) => loop(mix(28.5, [filter(level(wild('wind', 0, 28.5)[k]), 'low', 5200), 1], [filter(level(wild('trickle', 0, 28.5)[k]), 'low', 4200), 0.34]), 2.5)) },
-  dusk: { level: -39, wide: true, loop: true, make: () => both((k) => loop(mix(18.5, [filter(level(wild('crickets', 0, 18.5)[k]), 'low', 5600), 0.8], [filter(level(wild('frogs', 0, 18.5)[k]), 'low', 3600), 0.22], [filter(level(wild('wind', 0, 18.5)[k]), 'low', 1500), 0.7]), 2)) },
-  sea: { level: -31, wide: true, loop: true, make: () => both((k) => loop(filter(level(wild('waves', 0, 23.5)[k]), 'low', 5200), 2.5)) },
+  meadow: { pack: 'lake', level: -35, wide: true, loop: true, make: () => both((k) => loop(mix(28.5, [filter(level(wild('wind', 0, 28.5)[k]), 'low', 5200), 1], [filter(level(wild('trickle', 0, 28.5)[k]), 'low', 4200), 0.34]), 2.5)) },
+  dusk: { pack: 'lake', level: -39, wide: true, loop: true, make: () => both((k) => loop(mix(18.5, [filter(level(wild('crickets', 0, 18.5)[k]), 'low', 5600), 0.8], [filter(level(wild('frogs', 0, 18.5)[k]), 'low', 3600), 0.22], [filter(level(wild('wind', 0, 18.5)[k]), 'low', 1500), 0.7]), 2)) },
+  sea: { pack: 'shore', level: -31, wide: true, loop: true, make: () => both((k) => loop(filter(level(wild('waves', 0, 23.5)[k]), 'low', 5200), 2.5)) },
   wind: { level: -23, wide: true, loop: true, make: () => both((k) => loop(level(wild('wind', 14, 24)[k]), 1.5)) }, // shaped as it plays
-  bird: { takes: SONGS.length, level: -33, make: (_, take) => song(...SONGS[take]) },
+  bird: { pack: 'lake', takes: SONGS.length, level: -33, make: (_, take) => song(...SONGS[take]) },
   leaves: { takes: 4, level: -28, make: (_, take) => filter(crunch([5.02, 11.0, 17.0, 32.45][take], 0.8, 0.9), 'low', 4200) }, // stirred up by a good landing
   // Warmth, never struck
   pad: { takes: 2, level: -27, wide: true, loop: true, make: (r, take) => both(() => choir(PADS, hz([50, 62][take]), (h) => (h % 2 ? 1 : 0.6) / h ** 2.1, 19, r)) }, // D3 D4, held for ever
@@ -134,5 +150,30 @@ export const RECIPES: Record<string, Recipe> = {
   tap: { takes: 4, level: -32, make: (r) => filter(mix(0.14, [ring(0.14, [[between(r, 300, 330), 1, 0.016], [between(r, 720, 790), 0.4, 0.009]], r)], [puff(r, 0.08, 1300, 300, 0.007), 0.7]), 'low', 2800) },
   paper: { takes: 3, level: -32, make: (r) => filter(mix(0.4, [shape(filter(gust(r, 0.36), 'band', (t) => 700 + 2600 * t, 0.7), swell(0.34, 0.5)), 1], [rustle(r, 0.26, 22, 900, 3000, (u) => u), 0.35]), 'low', 4000) },
   // A soft shower on leaves: drops too small to tell apart, and some near ones that are not
-  rain: { level: -33, wide: true, loop: true, make: (r) => both(() => loop(mix(11.5, [filter(filter(pink(11.5, r), 'high', 420), 'low', 3400), 0.5], [rustle(r, 11.5, 900, 700, 2600, (u) => u), 0.5], [bubbles(r, 11.5, 70, 500, 1500, (u) => u), 0.05]), 1.5)) },
+  rain: { pack: 'rain', level: -33, wide: true, loop: true, make: (r) => both(() => loop(mix(11.5, [filter(filter(pink(11.5, r), 'high', 420), 'low', 3400), 0.5], [rustle(r, 11.5, 900, 700, 2600, (u) => u), 0.5], [bubbles(r, 11.5, 70, 500, 1500, (u) => u), 0.05]), 1.5)) },
+  // And each other place, as it would be there
+  loon: { pack: 'lake', takes: LOONS.length, level: -36, make: (_, take) => call('loon', LOONS[take], 2.2, 1.4) },
+  blossomAir: { pack: 'blossom', level: -33, wide: true, loop: true, make: () => both((k) => loop(mix(26, [filter(level(wild('trickle', 2, 28)[1 - k]), 'low', 5200), 0.8], [filter(level(wild('wind', 2, 28)[1 - k]), 'low', 2600), 0.6]), 2.5)) }, // a brook under the trees
+  blossomBird: { pack: 'blossom', takes: 4, level: -35, make: (_, take) => song(...([['robin', 0.1, 2.5], ['thrush', 0.05, 1.8], ['robin', 16.4, 19.1], ['thrush', 3.75, 5.5]] as [string, number, number][])[take]) },
+  gull: { pack: 'beach', takes: GULLS.length, level: -34, make: (_, take) => call('gulls', GULLS[take], 1.2) },
+  snowAir: { pack: 'snow', level: -36, wide: true, loop: true, make: () => both((k) => loop(filter(level(wild('ridge', 0, 23.9)[k]), 'low', 2400), 2.5)) },
+  snowBird: { pack: 'snow', takes: CHICKADEES.length, level: -38, make: (_, take) => call('chickadee', CHICKADEES[take], 0.9) },
+  cityAir: { pack: 'city', level: -35, wide: true, loop: true, make: () => both((k) => loop(mix(18.4, [filter(level(filter(wild('city', 2, 20.4)[k], 'high', 90)), 'low', 2400), 1], [filter(level(wild('crickets', 0, 18.4)[1 - k]), 'low', 5000), 0.3]), 2)) },
+  canyonAir: { pack: 'canyon', level: -35, wide: true, loop: true, make: () => both((k) => loop(filter(level(filter(wild('ledge', 0, 23.9)[k], 'high', 130)), 'low', 3000), 2.5)) },
+  raven: { pack: 'canyon', takes: RAVENS.length, level: -36, make: (_, take) => call('raven', RAVENS[take], 2.4, 1.6) }, // off the rock on the far side
+  sweetsAir: { pack: 'sweets', level: -36, wide: true, loop: true, make: (r) => both(() => loop(mix(18, [filter(filter(pink(18, r), 'high', 1800), 'low', 5600), 0.35], [bubbles(r, 18, 150, 900, 2600, (u) => u), 0.1], [bubbles(r, 18, 46, 260, 760, (u) => u), 0.2]), 1.5)) }, // a glass of something fizzy
+  plop: { pack: 'sweets', takes: 5, level: -36, make: (r) => mix(1, [bubbles(r, 0.6, 4, 240, 620, (u) => u), 1]) },
+  autumnAir: { pack: 'autumn', level: -33.5, wide: true, loop: true, make: (r) => both((k) => loop(mix(26, [filter(level(wild('wind', 1, 27)[k]), 'low', 3600), 1], [filter(shape(rustle(r, 26, 1500, 900, 2800, (u) => u), breeze(26, 3, 1)), 'low', 3200), 0.5]), 2.5)) }, // dry leaves along the ground
+  autumnBird: { pack: 'autumn', takes: 6, level: -36, make: (_, take) => (take % 2 ? call('crow', CROWS[take >> 1], 2, 1.2) : call('geese', GEESE[take >> 1], 1.6, 1)) },
+  moonAir: { pack: 'moon', level: -40, wide: true, loop: true, make: (r) => both(() => loop(mix(22, [shape(filter(pink(22, r), 'low', 320, 0.5), breeze(22, 2, 0.8)), 0.7], [shape(filter(pink(22, r), 'band', 700, 1.6), breeze(22, 5, 1)), 0.25], [hum(r, 22, 38, 2, 1e9), 0.35], [shape(hum(r, 22, 57, 2, 1e9), breeze(22, 3, 1)), 0.16]), 2)) }, // next to nothing
+  jungleAir: { pack: 'jungle', level: -32.5, wide: true, loop: true, make: () => both((k) => loop(filter(filter(level(filter(wild('rainforest', 0, 23.9)[k], 'high', 220)), 'low', 4600), 'low', 5200), 2.5)) },
+  waveAir: { pack: 'wave', level: -37, wide: true, loop: true, make: (r) => both(() => loop(mix(22, [shape(hum(r, 22, 50, 1.5, 1e9), breeze(22, 2, 0.8)), 0.6], [shape(hum(r, 22, 57, 1.5, 1e9), breeze(22, 3, 1)), 0.4], [shape(filter(pink(22, r), 'low', 900), breeze(22, 4, 1)), 0.5]), 2)) }, // a warm machine, and surf that might be one too
+  reefAir: { pack: 'reef', level: -33, wide: true, loop: true, make: (r) => both((k) => loop(mix(22, [filter(level(wild('waves', k * 0.8, 22 + k * 0.8)[k]), 'low', 320), 1.5], [filter(filter(level(filter(wild('shrimp', k, 22 + k)[0], 'high', 900)), 'high', 1200), 'low', 4200), 0.2], [bubbles(r, 22, 46, 220, 760, (u) => u), 0.1]), 2)) },
+  whale: { pack: 'reef', takes: WHALES.length, level: -35, make: (_, take) => call('whale', WHALES[take], 3, 2) },
+  lavenderAir: { pack: 'lavender', level: -36, wide: true, loop: true, make: () => both((k) => loop(mix(15.9, [filter(level(filter(wild('bees', 0, 15.9)[k], 'high', 120)), 'low', 2600), 0.8], [filter(level(wild('wind', 6, 21.9)[k]), 'low', 2400), 0.7], [filter(level(wild('crickets', 1, 16.9)[k]), 'low', 4600), 0.16]), 2)) },
+  lavenderBird: { pack: 'lavender', takes: 3, level: -36, make: (_, take) => song('lark', ...([[0.1, 1.9], [9.7, 11.5], [19.2, 21]] as [number, number][])[take]) },
+  volcanoAir: { pack: 'volcano', level: -31, wide: true, loop: true, make: () => both((k) => loop(mix(22, [filter(level(filter(wild('mud', k * 1.9, 22 + k * 1.9)[0], 'high', 130)), 'low', 2600), 0.9], [filter(level(wild('steam', k * 1.5, 22 + k * 1.5)[0]), 'low', 700), 0.5]), 2)) },
+  // What a good landing stirs up where there are no leaves
+  dust: { takes: 4, level: -30, make: (r) => filter(mix(0.7, [shape(filter(gust(r, 0.7), 'band', (t) => 900 * Math.exp(-t * 2.5) + 260, 0.7), hit(0.02, 0.13)), 1.2], [rustle(r, 0.4, 26, 500, 1900, (u) => u * u), 0.2]), 'low', 2600) },
+  fizz: { takes: 4, level: -32, make: (r) => mix(0.9, [bubbles(r, 0.7, 16, 320, 1300, (u) => u ** 1.4), 1]) },
 };

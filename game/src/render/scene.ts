@@ -47,6 +47,10 @@ export class Scene {
   private face = new WallFace();
   /** Looking out to the cliff the meadow ends at, rather than just the trampoline. */
   high = false;
+  /** The wall stands at the end of the trampoline. */
+  walled = false;
+  private wallAt = 0; // 0..1 how far it is in, before easing and after
+  private wallIn = 0;
   private open = 0; // 0..1 how far the view has moved out there
   private outAt = 0; // the same, before easing
   private left = { x: 0, y: 0, scale: 1 }; // where the view was when it set off back up from the water
@@ -159,8 +163,11 @@ export class Scene {
     this.time += dt;
     this.weather.step(dt);
     const now = sim.view(t);
-    this.outAt = this.fresh ? +this.high : Math.max(0, Math.min(1, this.outAt + (this.high ? dt : -dt) / 1.5));
+    this.outAt = this.fresh ? +this.high : Math.max(0, Math.min(1, this.outAt + (!this.high ? -dt : this.wallAt < 0.5 ? dt : 0) / 1.5));
+    // One thing makes way for the other: the edge of the cliff and the wall are in the same place.
+    this.wallAt = this.fresh ? +this.walled : Math.max(0, Math.min(1, this.wallAt + (!this.walled ? -dt : this.outAt < 0.45 ? dt : 0) / 0.8));
     this.open = smooth(this.outAt);
+    this.wallIn = smooth(this.wallAt);
     this.follow(sim, now.y, dt, opts.calm);
     const { c, w, h } = this;
     // A crash pulls the view in on the bed, which stays where it is on screen.
@@ -173,7 +180,8 @@ export class Scene {
     c.setTransform(1, 0, 0, 1, 0, 0);
     const pal = paletteAt(this.camY);
     const up = (this.camY - GROUND + GRASS) * this.scale - h / 2;
-    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up, open: this.open, ...(sim.hard && { pan: this.camX * this.scale * 0.22, lift: 1.02 * this.scale }) }, pal, dt, opts.title);
+    const near = !sim.hard && !this.open ? { floor: h / 2 + (this.camY - LAWN + 0.12) * this.scale } : {};
+    this.backdrop.draw(c, { w, h, scale: this.scale, camY: this.camY, up, open: this.open, ...near, ...(sim.hard && { pan: this.camX * this.scale * 0.22, lift: 1.02 * this.scale }) }, pal, dt, opts.title);
 
     // From here on, metres with y up.
     c.setTransform(this.scale, 0, 0, -this.scale, w / 2 - this.camX * this.scale + (opts.calm ? 0 : this.kick * 0.5 * Math.sin(this.time * 47) * this.scale), h / 2 + this.camY * this.scale);
@@ -203,8 +211,8 @@ export class Scene {
     this.prints = sim.hard || sim.phase !== 'flop' ? [] : JOINTS.filter((k) => now.joints[k].y < 0)
       .map((k) => ({ u: Math.max(-0.97, Math.min(0.97, now.joints[k].x / (BED_R * MAT_U))), deep: (k === 'head' ? 0.2 : 0.07) - now.joints[k].y * 1.05 }));
     if (sim.hard) this.track.under(c, sim.x, Math.max(0, now.y - 1), sag, this.glow, dt);
-    else this.bed(sim.wall ? Math.min(sim.x, 1) : sim.x, sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
-    if (sim.wall) this.wall(sim, now.y);
+    else this.bed(sim.diving ? sim.x : Math.min(sim.x, 1), sag, sim.surface, sim.diving ? 99 : Math.max(0, now.y - 1));
+    if (this.wallAt) this.wall(sim, now.y);
     this.trail();
     if (sim.phase === 'air') this.rush(sim, now.y);
     if (!sim.ragdoll) this.figure.bare = this.figure.dazed = false;
@@ -259,7 +267,7 @@ export class Scene {
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.weather.draw(c, seen, high, true);
     c.restore();
-    this.word(out.good > 0.8 && !opts.title ? out.flips : 0, opts.glow && !opts.title ? sim.halfTwists : 0, sim.x, now.y, dt);
+    this.word(out.good > 0.8 && !opts.title ? out.flips : 0, opts.glow && !opts.title ? sim.twistSoon : 0, sim.x, now.y, dt);
     Object.assign(this, steady);
   }
 
@@ -304,7 +312,7 @@ export class Scene {
   private follow(sim: Trampoline, y: number, dt: number, calm: boolean): void {
     const { diving } = sim, jump = diving ? 13 : sim.jumpHeight;
     // Frame the whole jump: closer when low, wider when high. On the cliff there is an edge to fit in.
-    const base = Math.min(this.w / (sim.hard ? 5 : sim.wall ? 4.9 : 4.1 + 0.9 * this.open), this.h / 7.4);
+    const base = Math.min(this.w / (sim.hard ? 5 : 4.1 + Math.max(0.9 * this.open, 0.8 * this.wallIn)), this.h / 7.4);
     const wide = base / (1 + Math.min(1, Math.max(0, jump - 4) / 16) * 0.5);
     if (!this.scale) this.scale = wide;
     this.scale += (wide - this.scale) * ease(dt, 1.2);
@@ -321,7 +329,7 @@ export class Scene {
     const dive = Math.max(-CLIFF + Math.min(half * 0.46, half - ((this.roomNow + 57) * this.css) / this.scale), y - half * 0.28), to = target + (dive - target) * this.down ** 1.5;
     this.camY = this.fresh ? to : this.camY + (to - this.camY) * ease(dt, 13);
     if (!diving) this.camY = Math.max(rest, this.camY);
-    const across = sim.hard ? sim.x + this.ahead() : sim.wall ? 0.56 : !diving ? 0.5 * this.open : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
+    const across = sim.hard ? sim.x + this.ahead() : !diving ? Math.max(0.5 * this.open, 0.56 * this.wallIn) : Math.max(0.5, sim.x - (this.w / this.scale / 2) * 0.12);
     this.camX = this.fresh || (!diving && !sim.hard) ? across : this.camX + (across - this.camX) * ease(dt, diving ? 7 : sim.hard ? 9 : 3);
     this.fresh = false;
     this.kick *= Math.exp(-dt * 9);
@@ -801,6 +809,8 @@ export class Scene {
   /** The wall at the end, standing on the grass as deep as the trampoline is. The jumper goes up the middle of its side. */
   private wall(sim: Trampoline, y: number): void {
     const { c } = this, near = WALL_X * (1 + SPLAY * 0.8), away = WALL_X * (1 - SPLAY * 0.8), foot = GROUND - 0.16, V = RIM_V * 0.8, end = near + WALL_W;
+    c.save();
+    c.translate((1 - this.wallIn) * (this.w / this.scale / 2 + this.camX - away + 0.5), 0); // it slides in over the grass from the side
     // Its shadow on the grass, then the side by the trampoline, the top, and the face.
     c.globalAlpha = 0.3;
     c.fillStyle = '#04142a';
@@ -820,7 +830,7 @@ export class Scene {
     quad(mixColor(WALL.top, '#fff6e0', 0.45), near, WALL_H - V - 0.01, near, WALL_H - V + 0.03, end, WALL_H - V + 0.03, end, WALL_H - V - 0.01);
     this.face.draw(c, near, foot, WALL_W, WALL_H - V - foot, this.scale);
     // Where the feet are about to go, or are.
-    const on = sim.phase === 'wall' ? 0.3 : Math.max(0, 0.22 - Math.abs(WALL_X - 0.3 - sim.x) * 0.2);
+    const on = !sim.wall ? 0 : sim.phase === 'wall' ? 0.3 : Math.max(0, 0.22 - Math.abs(WALL_X - 0.3 - sim.x) * 0.2);
     if (sim.phase === 'top') {
       c.globalAlpha = 0.28;
       c.fillStyle = '#04090f';
@@ -835,6 +845,7 @@ export class Scene {
       c.fill();
     }
     c.globalAlpha = 1;
+    c.restore();
   }
 
   private legs(far: boolean, flex: number): void {

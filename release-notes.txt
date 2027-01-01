@@ -1,5 +1,5 @@
-The wall is easier. You land on your back by itself now, feet to the wall, ready to run up again
-Hold as you come down, swipe to choose, and let go at the lights. Up: run up and stand on top. Right: flip and land on top. Left: flip off the wall. No swipe: run up and drop back
-Flips on to the top are new tricks, with new combos to match
-The wall is over a metre taller and the run up it is a quick sprint, with no more hanging near the top
-Quick flick down in the air if you want to land on your feet instead
+Every map has its own sounds now. Gulls at the beach, ravens in the canyon, whales in the reef, bubbling mud at the volcano, and next to nothing on the moon. No more birds where there are none
+Big jumps are easier to keep small. A normal swipe is one flip from any height, so small then big works. Hold the tuck for more, or swipe really long
+Twists are easier to stop on time. Front flips settle on the half, like a Frydolph, and back flips on the full. You feel a tick for each half
+The wall slides in and out while you keep bouncing, and the same to and from the cliff
+Lighter on your phone. About a fifth less drawing each frame, less memory for sound, and it rests sooner when you stop

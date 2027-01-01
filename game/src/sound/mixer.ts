@@ -1,5 +1,3 @@
-import closeFile from './close.ogg?url';
-import wideFile from './wide.ogg?url';
 import { LIST, type SoundName, type Take } from './list';
 
 const RATE = 48000; // what the list counts in
@@ -19,18 +17,32 @@ export interface How {
 /** A sound that goes on for as long as it is wanted. */
 export interface Held { level(to: number, slowly?: number): void; rate(to: number): void; tone?: BiquadFilterNode; stop(slowly: number): void }
 
-let files: Promise<[AudioBuffer, AudioBuffer]> | null = null;
-/** Unpacks the recordings. No touch is needed for that, so it is done long before the first sound is. */
-export function fetchSounds(): Promise<[AudioBuffer, AudioBuffer]> {
-  return files ??= Promise.all([closeFile, wideFile].map(async (f) =>
-    new OfflineAudioContext(1, 1, RATE).decodeAudioData(await (await fetch(f)).arrayBuffer()))) as Promise<[AudioBuffer, AudioBuffer]>;
+const FILES = import.meta.glob<string>('./*.ogg', { query: '?url', import: 'default', eager: true });
+const ALWAYS = ['close', 'wide'], packs = new Map<string, AudioBuffer | Promise<void>>();
+/** Unpacks a recording. Unpacked they are large, so one that only some places need is fetched when it is needed. */
+function unpack(pack: string): Promise<void> {
+  const had = packs.get(pack);
+  if (had) return had instanceof Promise ? had : Promise.resolve();
+  const on: Promise<void> = fetch(FILES[`./${pack}.ogg`]).then((f) => f.arrayBuffer()).then((b) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(b)).then((b) => {
+    if (packs.get(pack) === on) packs.set(pack, b); // unless it was let go of meanwhile
+  });
+  packs.set(pack, on);
+  return on;
 }
+const unpacked = (name: SoundName): AudioBuffer | null => {
+  const b = packs.get(LIST[name].pack);
+  return b && !(b instanceof Promise) ? b : null;
+};
+/** The ones that are always wanted. No touch is needed for that, so it is done long before the first sound is. */
+export const fetchSounds = (): Promise<unknown> => Promise.all(ALWAYS.map(unpack));
 
 /** Plays the recordings, and says how each part of the whole sounds together. */
 export class Mixer {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' });
   readonly buses: Record<Bus, GainNode>;
-  private packs: [AudioBuffer, AudioBuffer] | null = null;
+  /** Hz: how much of everything gets through here when nothing else is in the way. */
+  open = 20000;
+  ready = false;
   private out = this.ctx.createGain();
   private lid = this.ctx.createBiquadFilter(); // under water, or with the ears ringing, only the low part comes through
   private room = this.ctx.createConvolver();
@@ -53,12 +65,9 @@ export class Mixer {
     this.room.buffer = this.valley();
     this.room.connect(wet).connect(this.out);
     wet.gain.value = 0.9;
-    void fetchSounds().then((p) => { this.packs = p; ready(); }, () => { /* no sound is better than no game */ });
+    void fetchSounds().then(() => { this.ready = true; ready(); }, () => { /* no sound is better than no game */ });
   }
 
-  get ready(): boolean {
-    return !!this.packs;
-  }
   get now(): number {
     return this.ctx.currentTime;
   }
@@ -81,13 +90,13 @@ export class Mixer {
 
   private source(name: SoundName, take: number, rate: number): { node: AudioBufferSourceNode; from: number; long: number; wide: boolean } {
     const { takes, wide } = LIST[name] as Take, [from, n] = takes[take % takes.length], node = this.ctx.createBufferSource();
-    node.buffer = this.packs![wide ? 1 : 0];
+    node.buffer = unpacked(name);
     node.playbackRate.value = rate;
     return { node, from: from / RATE, long: n / RATE, wide: !!wide };
   }
 
   play(name: SoundName, { gain = 1, rate = 1, pan = 0, after = 0, from = 0, wet = 0.12, bus = 'world', take }: How = {}): void {
-    if (!this.packs || gain < 0.004 || this.live >= VOICES || this.ctx.state !== 'running') return;
+    if (gain < 0.004 || !unpacked(name) || this.live >= VOICES || this.ctx.state !== 'running') return;
     const n = (LIST[name] as Take).takes.length;
     // Never the same one twice running.
     if (take === undefined) take = n < 2 ? 0 : ((this.last[name] ?? 0) + 1 + Math.floor(Math.random() * (n - 1))) % n;
@@ -116,24 +125,54 @@ export class Mixer {
     s.node.start(at, s.from + from, s.long - from);
   }
 
-  /** Starts it from silence. */
+  /** Lets go of a recording nobody needs for now. */
+  forget(pack: string): void {
+    packs.delete(pack);
+  }
+
+  /** Something to have going on. It only runs while it can be heard, and its recording is fetched the first time it should be. */
   hold(name: SoundName, bus: Bus, { rate = 1, take = 0, tone }: { rate?: number; take?: number; tone?: number } = {}): Held {
-    const { ctx } = this, s = this.source(name, take, rate), g = ctx.createGain(), filter = tone ? ctx.createBiquadFilter() : undefined;
-    s.node.loop = true;
-    s.node.loopStart = s.from;
-    s.node.loopEnd = s.from + s.long;
+    const { ctx } = this, g = ctx.createGain(), filter = tone ? ctx.createBiquadFilter() : undefined, into = filter ?? g;
+    let node: AudioBufferSourceNode | null = null, aim = 0, hushed = 0, over = false;
     g.gain.value = 0;
-    (filter ? s.node.connect(filter) : s.node).connect(g).connect(this.buses[bus]);
+    filter?.connect(g);
+    g.connect(this.buses[bus]);
     if (filter) filter.frequency.value = tone!;
-    s.node.start(0, s.from + Math.random() * s.long);
     return {
       tone: filter,
-      level: (to, slowly = 0.1) => { g.gain.setTargetAtTime(to, ctx.currentTime, slowly); },
-      rate: (to) => { s.node.playbackRate.setTargetAtTime(to, ctx.currentTime, 0.08); },
+      level: (to, slowly = 0.1) => {
+        if (over) return;
+        if (to < 0.002) {
+          if (node && aim) {
+            g.gain.setTargetAtTime(0, ctx.currentTime, slowly);
+            [aim, hushed] = [0, ctx.currentTime + slowly * 7];
+          } else if (node && ctx.currentTime > hushed) {
+            node.stop();
+            node = null;
+          }
+          return;
+        }
+        if (!node) {
+          if (!unpacked(name)) return void unpack(LIST[name].pack).catch(() => { /* this one stays quiet */ });
+          const s = this.source(name, take, rate);
+          node = s.node;
+          node.loop = true;
+          node.loopStart = s.from;
+          node.loopEnd = s.from + s.long;
+          node.connect(into);
+          node.start(0, s.from + Math.random() * s.long);
+          aim = 0;
+        }
+        if (Math.abs(to - aim) < aim * 0.03) return; // nobody could tell
+        g.gain.setTargetAtTime((aim = to), ctx.currentTime, slowly);
+      },
+      rate: (to) => { node?.playbackRate.setTargetAtTime((rate = to), ctx.currentTime, 0.08); },
       stop: (slowly) => {
+        over = true;
         g.gain.setTargetAtTime(0, ctx.currentTime, slowly);
-        s.node.stop(ctx.currentTime + slowly * 6);
-        s.node.onended = () => g.disconnect();
+        if (!node) return g.disconnect();
+        node.stop(ctx.currentTime + slowly * 6);
+        node.onended = () => g.disconnect();
       },
     };
   }

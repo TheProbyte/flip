@@ -18,6 +18,8 @@ export const FEELS = {
   kick: (): Feel => ({ knocks: [['tick', 0.8]], old: 6 }),
   /** Once round, felt but hardly noticed. */
   turn: (n: number): Feel => ({ knocks: [['low', at(0.18 + 0.09 * n)]], old: 0 }),
+  /** Another half twist, to count by and let go on. */
+  half: (): Feel => ({ knocks: [['tick', 0.3]], old: 0 }),
   stomp: (size: number): Feel => ({ knocks: [['thud', at(0.6 + 0.1 * size)], ['click', 0.7, 30], ['tick', 0.4, 60]], old: 22 }),
   clean: (): Feel => ({ knocks: [['click', 0.75], ['low', 0.4, 40]], old: 10 }),
   sketchy: (): Feel => ({ knocks: [['tick', 0.8], ['tick', 0.5, 50], ['tick', 0.7, 35]], old: 10 }),

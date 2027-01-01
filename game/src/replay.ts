@@ -64,6 +64,7 @@ export class Replay {
     this.title.textContent = clip.name;
     this.sheet(clip);
     this.scene.high = clip.cliff;
+    this.scene.walled = clip.start.wall;
     this.scene.room = (this.root.querySelector('.deck') as HTMLElement).offsetHeight + 72;
     this.again();
   }

@@ -67,6 +67,31 @@ export class Wall extends Trampoline {
     this.goHome();
   }
 
+  override take(from: Trampoline): void {
+    super.take(from);
+    this.at = this.grip = this.held2 = 0;
+    this.going = -1;
+    this.feet = null;
+    this.left = 'bed';
+    this.onto = false;
+    if (this.phase === 'air' && !this.flipping && !this.flat && this.surface === 'feet' && this.timeToBed() > 0.75) this.goHome();
+  }
+
+  /** The wall is about to go: off it, or off the top of it, and back over the bed. */
+  letGo(): void {
+    const nothing: Controls = { down: false, dx: 0, dy: 0 };
+    if (this.phase === 'wall') this.fly(Math.max(2.4, Math.min(5, this.vy)), nothing, 0);
+    else if (this.phase === 'top') {
+      this.angle = offUpright(this.angle);
+      this.fly(3.4, nothing, 0);
+      this.flat = '';
+      this.meantFlat = false;
+    }
+    this.onto = false;
+    this.feet = null;
+    this.grip = 0;
+  }
+
   /** Comes down on the back by the wall, unless told otherwise in the air. */
   private goHome(): void {
     this.flat = 'back';

@@ -744,7 +744,7 @@ describe('book', () => {
       for (let i = 0; i < 3000 && !d.landed; i++) d.step();
       return d.landed;
     };
-    expect([go(-60), go(-120)]).toEqual(['Back layout', 'Double layout']);
+    expect([go(-95), go(-150)]).toEqual(['Back layout', 'Double layout']);
   });
 });
 
@@ -1226,7 +1226,7 @@ describe('choosing a height', () => {
     expect(heights(2, 0, 60).out[0]).toBeLessThanOrEqual(2.01); // already low: no higher
   });
   it('an ordinary flip holds the height, a long swipe climbs, and so does a plain bounce', () => {
-    const flip = heights(5, -65, 0).out[0], long = heights(5, -120, 0).out[0], plain = heights(5, 0, 0).out[0], up = heights(5, 0, -60).out[0];
+    const flip = heights(5, -65, 0).out[0], long = heights(5, -140, 0).out[0], plain = heights(5, 0, 0).out[0], up = heights(5, 0, -60).out[0];
     expect(flip).toBeGreaterThan(4.9);
     expect(flip).toBeLessThan(5.2);
     expect(long).toBeGreaterThan(5.3);

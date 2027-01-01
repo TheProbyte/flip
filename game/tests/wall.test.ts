@@ -3,7 +3,7 @@ import { makeAsk, WALLS } from '../src/asks';
 import { fresh } from '../src/save';
 import { Climber, CLIMBS, type Go } from '../src/sim/climb';
 import { Playback, Tape } from '../src/sim/tape';
-import { STEP, type Controls } from '../src/sim/trampoline';
+import { STEP, Trampoline, type Controls } from '../src/sim/trampoline';
 import { DEFAULTS } from '../src/sim/tuning';
 import { Wall, WALL_H } from '../src/sim/wall';
 
@@ -119,4 +119,31 @@ describe('the wall', () => {
     }
     expect(seen).toEqual(way);
   });
+});
+
+it('takes over from the trampoline and hands back to it at any moment, without a jump or a fall', () => {
+  const none = { down: false, dx: 0, dy: 0 }, spare = (s: Trampoline) => Object.assign(Object.create(Object.getPrototypeOf(s) as object) as Trampoline, structuredClone({ ...s, events: [] }));
+  const goesOn = (to: Trampoline, from: Trampoline) => {
+    const was = { ...from.drawJoints().pelvis };
+    if (from instanceof Wall) from.letGo();
+    to.take(from);
+    const now = to.drawJoints().pelvis;
+    expect(Math.hypot(now.x - was.x, now.y - was.y)).toBeLessThan(0.05);
+    for (let i = 0; i < 240 * 3; i++) {
+      to.step(none);
+      for (const e of to.events.splice(0)) if (e.type === 'land') expect(e.grade).not.toBe('flop');
+    }
+    expect(Math.abs(to.x)).toBeLessThan(1.1);
+  };
+  for (const dx of [0, -90]) {
+    const bed = new Trampoline({ ...DEFAULTS }), wall = new Wall({ ...DEFAULTS });
+    for (let i = 0; i < 240 * 8; i++) {
+      for (const s of [bed, wall]) {
+        const at = s.countdown;
+        s.step(at > 0.3 && at < 1 ? { down: true, dx: dx * Math.min(1, (at - 0.3) / 0.2), dy: 0 } : none);
+        s.events.length = 0;
+        if (i % 53 === 0 && !s.ragdoll && s.phase !== 'flop') goesOn(s === wall ? new Trampoline({ ...DEFAULTS }) : new Wall({ ...DEFAULTS }), spare(s));
+      }
+    }
+  }
 });

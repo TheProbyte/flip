@@ -51,7 +51,7 @@ export class Sound {
   behind(away: boolean): void {
     if (away === this.away) return;
     this.away = away;
-    this.mix?.close(away ? 700 : 20000, 0.12);
+    this.mix?.close(away ? 700 : this.mix.open, 0.12);
     this.levels(0.12);
   }
 
@@ -59,6 +59,7 @@ export class Sound {
     const { mix, on, away } = this;
     if (!mix) return;
     if (on && !document.hidden) void mix.ctx.resume();
+    else if (!on) setTimeout(() => { if (!this.on) void mix.ctx.suspend(); }, 400); // nothing to work out while it is off
     mix.level(on ? LOUD : 0, slowly);
     mix.level(this.tuneful ? MUSIC * (away ? 0.7 : 1) : 0, slowly, 'music');
     mix.level(away ? 0 : 1, slowly, 'world');
@@ -115,15 +116,15 @@ export class Sound {
     this.run = run;
     this.music.trick(run);
     if (grade < 0.5) return;
-    this.mix.play('leaves', { gain: (0.35 + 0.12 * Math.min(5, size)) * (grade === 1 ? 1 : 0.6), rate: about(1, 0.08), after: 0.03, wet: 0.25 });
+    this.foley?.stir((0.35 + 0.12 * Math.min(5, size)) * (grade === 1 ? 1 : 0.6), about(1, 0.08), 0.03);
     if (grade === 1) this.mix.play('slam', { gain: 0.32 + 0.09 * Math.min(4, size), rate: 0.8, wet: 0.2 }); // stomped
   }
-  /** Something to be proud of: the whole wood joins in. */
+  /** Something to be proud of: the whole place joins in. */
   cheer(): void {
     if (!this.mix) return;
     this.music.cheer();
     this.mix.play('bloom', { gain: 0.7, bus: 'near', wet: 0.4 });
-    this.mix.play('leaves', { gain: 0.65, after: 0.1, wet: 0.3 });
+    this.foley?.stir(0.65, 1, 0.1);
     for (const after of [0.35, 1.3]) this.foley?.sing(0.7, after);
   }
   ended(): void {
@@ -142,6 +143,12 @@ export class Sound {
     if (push) this.mix?.play('swish', { gain: 0.3, rate: about(0.9 * this.slow), wet: 0.12 });
   }
 
+  /** The wall coming or going. */
+  slide(here: boolean): void {
+    this.mix?.play('swish', { gain: 0.3, rate: 0.55, pan: 0.5, wet: 0.15 });
+    if (here) this.mix?.play('slam', { gain: 0.22, rate: 0.8, pan: 0.4, after: 0.72, wet: 0.15 });
+  }
+
   kick(): void {
     this.mix?.play('kick', { rate: about(this.slow) });
   }
@@ -156,7 +163,7 @@ export class Sound {
     this.music.fall();
     this.foley?.hush();
     mix.close(420, 0.03, 0.04);
-    mix.close(20000, 0.35, 0.25 + 0.4 * force);
+    mix.close(mix.open, 0.35, 0.25 + 0.4 * force);
     if (this.tuneful) mix.duck('music', 0.12, 0.7 + 0.5 * force, 0.8, MUSIC);
   }
 

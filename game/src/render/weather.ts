@@ -73,7 +73,8 @@ export class Weather {
   /** The light, over everything behind the jumper. */
   light(c: Ctx, { w, h }: Seen): void {
     if (!this.on) return;
-    const t = this.time, warm = 0.1 * Math.max(0, Math.sin(t / 31)), cool = 0.13 * Math.max(0, Math.sin(t / 31 + 3.14)) * (1 - SCENE.night);
+    // It comes and goes, and in between there is nothing to lay over the view.
+    const turn = Math.sin(this.time / 31), some = Math.max(0, Math.abs(turn) - 0.45) / 0.55, warm = turn > 0 ? 0.1 * some : 0, cool = turn < 0 ? 0.13 * some * (1 - SCENE.night) : 0;
     const wash = (color: string, a: number) => { if (a > 0.006) { c.globalAlpha = a; c.fillStyle = color; c.fillRect(0, 0, w, h); } };
     const grey = 0.24 * SKY.rain + 0.07 * SKY.snow;
     wash('#233a5e', grey);

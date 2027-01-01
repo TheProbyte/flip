@@ -25,11 +25,10 @@ export interface Scenery {
   flying: 'balloons' | 'donuts' | 'saucers' | 'jellies' | 'lanterns' | 'none';
   flock: 'birds' | 'fish' | 'none';
   clouds: boolean;
-  sound: 'meadow' | 'sea' | 'night' | 'wind';
 }
 
 const LONG = [1, 0.72, 0.45, 0.22, 0.08], DARK = [1, 0.94, 0.84, 0.74, 0.64];
-const base: Scenery = { hold: LONG, range: 'peaks', trees: ['pine'], ground: 'grass', blooms: ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'], bloom: 'flower', sun: 'sun', night: 0, flying: 'balloons', flock: 'birds', clouds: true, sound: 'meadow' };
+const base: Scenery = { hold: LONG, range: 'peaks', trees: ['pine'], ground: 'grass', blooms: ['#fff6e0', '#ff7a66', '#ffc04f', '#d9a6ff'], bloom: 'flower', sun: 'sun', night: 0, flying: 'balloons', flock: 'birds', clouds: true };
 
 export const SCENERY: Record<string, Partial<Scenery>> = {
   lake: {},
@@ -44,17 +43,17 @@ export const SCENERY: Record<string, Partial<Scenery>> = {
       water: ['#ffc985', '#b89a7a', '#4a6a7a'], bank: ['#5a2f28', '#a8552c'], lawn: ['#d3a84a', '#6a5a2c'], cloud: ['#ffffff', '#ffe6c8', '#cdb6b0'], leaf: ['#c8481f', '#ff9a34'] },
   },
   snow: {
-    ground: 'snow', bloom: 'none', blooms: ['#ffffff', '#dcefff', '#bcdcf6', '#ffffff'], drift: { shape: 'dot', colors: ['#ffffff'], fall: 0.55, size: 0.021 }, sound: 'wind',
+    ground: 'snow', bloom: 'none', blooms: ['#ffffff', '#dcefff', '#bcdcf6', '#ffffff'], drift: { shape: 'dot', colors: ['#ffffff'], fall: 0.55, size: 0.021 },
     low: { sky: ['#4a7fb8', '#82b4dc', '#bcdcf0', '#f0e8f0', '#ffd8cc'], sun: ['#fffdf4', '#ffc09a'], haze: '#eaf0f8', rock: ['#b8d0e8', '#7fa4cc', '#8fb0d0'], lit: ['#ffffff', '#f6fbff'], snow: ['#ffffff', '#cfe2f6'],
       water: ['#eaf4fb', '#a9d0e6', '#5a94bc'], bank: ['#3f6a8a', '#eef7ff'], lawn: ['#ffffff', '#a9c8e4'], cloud: ['#ffffff', '#eef4fb', '#b8cfe6'], leaf: ['#3a6a80', '#f4faff'] },
   },
   beach: {
-    range: 'isles', trees: ['palm'], ground: 'sand', bloom: 'shell', blooms: ['#fff6ea', '#ffb0a0', '#ffd9a0', '#ff8a7a'], drift: { shape: 'dot', colors: ['#ffffff', '#fff3c8'], fall: -0.02, size: 0.013 }, sound: 'sea',
+    range: 'isles', trees: ['palm'], ground: 'sand', bloom: 'shell', blooms: ['#fff6ea', '#ffb0a0', '#ffd9a0', '#ff8a7a'], drift: { shape: 'dot', colors: ['#ffffff', '#fff3c8'], fall: -0.02, size: 0.013 },
     low: { sky: ['#1688c4', '#42b4dc', '#92dce6', '#d8f3e2', '#fff0c4'], sun: ['#fffef0', '#ffd873'], haze: '#e0f5ea', rock: ['#8fd0d0', '#4fae9f', '#2f9a80'], lit: ['#c8ecc8', '#a4dc8a'], snow: ['#ffffff', '#cdeeee'],
       water: ['#9df0e0', '#30c4cc', '#0f86b4'], bank: ['#c99a5c', '#f0cf8a'], lawn: ['#ffe9b4', '#e0b06a'], cloud: ['#ffffff', '#f4fbff', '#b0dcea'], leaf: ['#1f7a5a', '#58c06a'] },
   },
   canyon: {
-    range: 'mesa', trees: ['cactus', 'cactus', 'rock'], ground: 'sand', bloom: 'stone', blooms: ['#d88a5a', '#ff7aa0', '#b8683f', '#ffc98a'], dry: true, drift: { shape: 'dot', colors: ['#ffd9a0'], fall: 0.02, size: 0.013 }, sound: 'wind',
+    range: 'mesa', trees: ['cactus', 'cactus', 'rock'], ground: 'sand', bloom: 'stone', blooms: ['#d88a5a', '#ff7aa0', '#b8683f', '#ffc98a'], dry: true, drift: { shape: 'dot', colors: ['#ffd9a0'], fall: 0.02, size: 0.013 },
     low: { sky: ['#2f7fb4', '#6fb4c8', '#cfdcc0', '#ffd99a', '#ffa86a'], sun: ['#fffbe0', '#ff9a4a'], haze: '#ffcf9a', rock: ['#d48a78', '#b4553f', '#a0482f'], lit: ['#ffb58a', '#f08a55'], snow: ['#ffe0b8', '#d08060'],
       water: ['#a0e0d0', '#38b0b0', '#12728a'], bank: ['#7a3020', '#d06a3c'], lawn: ['#f4b070', '#a8552f'], cloud: ['#ffffff', '#ffe4c4', '#e0b8a8'], leaf: ['#2f6f4a', '#6fae5a'] },
   },
@@ -74,27 +73,27 @@ export const SCENERY: Record<string, Partial<Scenery>> = {
       water: ['#ffe8d0', '#d8a078', '#8a5038'], bank: ['#d8709c', '#ff9cc0'], lawn: ['#c8f4dc', '#6fc8b4'], cloud: ['#ffffff', '#ffe8f4', '#e0c4f0'], leaf: ['#ff5d8a', '#ffc0d4'] },
   },
   city: {
-    range: 'city', trees: ['lamp', 'round', 'round'], hold: DARK, night: 0.55, sun: 'moon', flying: 'lanterns', flock: 'none', blooms: ['#ffd98a', '#ff8ac0', '#8ae0ff', '#ffffff'], drift: { shape: 'dot', colors: ['#ffe09a', '#ff9ad0', '#9ae4ff'], fall: -0.05, size: 0.014 }, sound: 'night',
+    range: 'city', trees: ['lamp', 'round', 'round'], hold: DARK, night: 0.55, sun: 'moon', flying: 'lanterns', flock: 'none', blooms: ['#ffd98a', '#ff8ac0', '#8ae0ff', '#ffffff'], drift: { shape: 'dot', colors: ['#ffe09a', '#ff9ad0', '#9ae4ff'], fall: -0.05, size: 0.014 },
     low: { sky: ['#0b1038', '#1b1f5c', '#3f2f7c', '#8a4690', '#e0708c'], sun: ['#fff8e4', '#ffd9b0'], haze: '#a04f90', rock: ['#4a3f88', '#2a2a68', '#1a1c4c'], lit: ['#ffd98a', '#8ae4ff'], snow: ['#ffffff', '#c0c0ff'],
       water: ['#c0608c', '#4a3888', '#161a4c'], bank: ['#0f1238', '#2a2f6c'], lawn: ['#3f6a78', '#12203c'], cloud: ['#8a6ab0', '#5a4890', '#2f2a68'], leaf: ['#173a4c', '#2f6a70'] },
   },
   wave: {
-    range: 'wire', trees: ['palm'], ground: 'grid', bloom: 'none', hold: DARK, night: 0.4, sun: 'bands', flying: 'none', flock: 'none', clouds: false, dry: true, drift: { shape: 'dot', colors: ['#ff7ae0', '#6af0ff'], fall: -0.12, size: 0.014 }, sound: 'night',
+    range: 'wire', trees: ['palm'], ground: 'grid', bloom: 'none', hold: DARK, night: 0.4, sun: 'bands', flying: 'none', flock: 'none', clouds: false, dry: true, drift: { shape: 'dot', colors: ['#ff7ae0', '#6af0ff'], fall: -0.12, size: 0.014 },
     low: { sky: ['#12063a', '#2f0f6a', '#7a1f9c', '#e0389c', '#ff8a6a'], sun: ['#fff07a', '#ff2f8f'], haze: '#d83aa4', rock: ['#4a1f8a', '#2a1064', '#1a0a48'], lit: ['#ff5ac8', '#5ae8ff'], snow: ['#ffd0f4', '#a07aff'],
       water: ['#ff6ab0', '#7a2fb0', '#1f1060'], bank: ['#12083a', '#5a1f8c'], lawn: ['#4a1580', '#14083c'], cloud: ['#ff9ae0', '#b04ac0', '#4a2090'], leaf: ['#160a44', '#c83ab0'] },
   },
   volcano: {
-    range: 'volcano', trees: ['rock'], ground: 'ash', bloom: 'stone', blooms: ['#ff7a2e', '#ffc04a', '#5a3a44', '#e0452a'], hold: DARK, night: 0.2, sun: 'sun', flying: 'none', flock: 'none', drift: { shape: 'dot', colors: ['#ffb04a', '#ff6a2e', '#ffe08a'], fall: -0.55, size: 0.018 }, sound: 'wind',
+    range: 'volcano', trees: ['rock'], ground: 'ash', bloom: 'stone', blooms: ['#ff7a2e', '#ffc04a', '#5a3a44', '#e0452a'], hold: DARK, night: 0.2, sun: 'sun', flying: 'none', flock: 'none', drift: { shape: 'dot', colors: ['#ffb04a', '#ff6a2e', '#ffe08a'], fall: -0.55, size: 0.018 },
     low: { sky: ['#2a1030', '#5a1f3a', '#a0373a', '#ee6a35', '#ffb050'], sun: ['#ffeaa0', '#ff5a2a'], haze: '#d85a3a', rock: ['#7a3a4c', '#4a2438', '#331a2c'], lit: ['#c0503f', '#a03f38'], snow: ['#ffd060', '#ff7a2a'],
       water: ['#ffd05a', '#ff7a28', '#c0301a'], bank: ['#241424', '#5a2f38'], lawn: ['#6a4450', '#2a1828'], cloud: ['#c08078', '#8a4a50', '#4a2838'], leaf: ['#2a1626', '#6a3a40'] },
   },
   moon: {
-    range: 'craters', trees: ['rock'], ground: 'dust', bloom: 'stone', blooms: ['#c8cfe4', '#8f98bc', '#aab4d4', '#dfe4f4'], hold: [1, 1, 1, 0.96, 0.9], night: 1, sun: 'planet', flying: 'saucers', flock: 'none', clouds: false, dry: true, drift: { shape: 'star', colors: ['#ffffff', '#bcd4ff'], fall: 0.02, size: 0.018 }, sound: 'night',
+    range: 'craters', trees: ['rock'], ground: 'dust', bloom: 'stone', blooms: ['#c8cfe4', '#8f98bc', '#aab4d4', '#dfe4f4'], hold: [1, 1, 1, 0.96, 0.9], night: 1, sun: 'planet', flying: 'saucers', flock: 'none', clouds: false, dry: true, drift: { shape: 'star', colors: ['#ffffff', '#bcd4ff'], fall: 0.02, size: 0.018 },
     low: { sky: ['#02030f', '#050a22', '#0b1236', '#161c4c', '#2a2f68'], sun: ['#7fd8ff', '#2f7fe0'], haze: '#3a4280', rock: ['#5a6494', '#7a84ae', '#646e9a'], lit: ['#8f9ac8', '#c0c8e4'], snow: ['#ffffff', '#c0c8e4'],
       water: ['#6af0e0', '#2fb0d0', '#123a78'], bank: ['#3a4270', '#8f98c0'], lawn: ['#c4cbe2', '#5a6492'], cloud: ['#dfe6ff', '#8f9acc', '#4a5490'], leaf: ['#4a527e', '#a4aed0'] },
   },
   reef: {
-    range: 'reef', trees: ['coral', 'coral', 'rock'], ground: 'seabed', bloom: 'shell', blooms: ['#ffb0c8', '#fff0d8', '#ffc46a', '#c8a0ff'], hold: [1, 0.97, 0.9, 0.82, 0.74], flying: 'jellies', flock: 'fish', clouds: false, dry: true, drift: { shape: 'ring', colors: ['#dffaff'], fall: -0.5, size: 0.03 }, sound: 'sea',
+    range: 'reef', trees: ['coral', 'coral', 'rock'], ground: 'seabed', bloom: 'shell', blooms: ['#ffb0c8', '#fff0d8', '#ffc46a', '#c8a0ff'], hold: [1, 0.97, 0.9, 0.82, 0.74], flying: 'jellies', flock: 'fish', clouds: false, dry: true, drift: { shape: 'ring', colors: ['#dffaff'], fall: -0.5, size: 0.03 },
     low: { sky: ['#0a4a94', '#1470b4', '#1f98c4', '#48c4cc', '#a0ecd8'], sun: ['#f4fffa', '#b0f4e4'], haze: '#6adccc', rock: ['#3aa8c0', '#1f7aa4', '#18608a'], lit: ['#7ae0d0', '#58c0c0'], snow: ['#ffffff', '#a0e8e0'],
       water: ['#8ae8dc', '#2a9cc0', '#0f4f90'], bank: ['#0f4f80', '#2a8aa4'], lawn: ['#f0dca0', '#5a9aa0'], cloud: ['#ffffff', '#c0f4ec', '#58b8cc'], leaf: ['#e04a7a', '#ff9a8a'] },
   },

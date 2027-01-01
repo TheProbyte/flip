@@ -11,6 +11,7 @@ export interface View {
   scale: number; // px per metre
   camY: number; // m, the height at the middle of the screen
   up: number; // px the view has climbed
+  floor?: number; // px down the screen from where the ground in front hides everything
   pan?: number; // px everything near has slid to the left
   lift?: number; // px the near shore stands higher
   open?: number; // 0..1 how far the view has moved out to the cliff, where there is no near shore
@@ -136,8 +137,8 @@ export class Backdrop {
   // Sky and glows are worked out point by point and kept as small images. As live gradients with this many
   // colours they crashed the graphics of Google's Android emulator, and they cost more.
   private air!: Plate;
-  private halo = new Plate(256, 256, (c, p) => light(c, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]]));
-  private glow = new Plate(256, 256, (c, p) => light(c, [[0, p.sun[1], 0.34], [0.3, p.sun[1], 0.24], [0.6, p.sun[1], 0.09], [1, p.sun[1], 0]]));
+  private halo = new Plate(256, 256, (c, p) => light(c, [[0.48, p.sun[0], 0.7], [0.62, blend(p.sun[0], p.sun[1], 0.5), 0.3], [1, p.sun[1], 0]]), false, true);
+  private glow = new Plate(256, 256, (c, p) => light(c, [[0, p.sun[1], 0.34], [0.37, p.sun[1], 0.24], [0.73, p.sun[1], 0.088], [1, p.sun[1], 0]]), false, true);
   private hills!: Plate;
   private bankPlate!: Plate;
   private cloudPlates: Plate[] = [];
@@ -215,7 +216,7 @@ export class Backdrop {
         c.fillStyle = blend(p.sky[i], p.sky[i + 1], clamp((u - at[i]) / (at[i + 1] - at[i])));
         c.fillRect(0, y, c.canvas.width, 1);
       }
-    }, true);
+    }, true, true);
     this.hills = new Plate(w, h * RISE, (c, p) => {
       const shore = h * RISE;
       if (SCENE.range !== 'peaks') return paintRange(c, w, h, shore, p, seeded(13));
@@ -261,10 +262,15 @@ export class Backdrop {
     this.prepare(w, h);
     // The far shore of the lake: the line everything hangs from.
     const shore = h * 0.705 + v.up * 0.1;
-    this.sky(c, v, p, hour, shore, night);
+    const top = shore - h * RISE;
+    this.sky(c, v, p, hour, shore, night, Math.min(shore + 2, top + this.hills.solid(hour) * h * RISE + 2));
     if (SCENE.sun === 'sun') rainbow(c, w, shore);
-    this.hills.draw(c, hour, 0, shore - h * RISE, w, h * RISE);
-    this.lake(c, v, p, hour, shore, night);
+    c.fillStyle = p.water[0]; // the line where they meet
+    c.fillRect(0, Math.floor(shore) - 1, w, 3);
+    this.hills.draw(c, hour, 0, top, w, h * RISE);
+    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55 - (v.lift ?? 0), ground = Math.min(h + 1, v.floor ?? Infinity);
+    const banked = !((v.open ?? 0) >= 0.97 || base - h * 0.24 >= h || hour.from >= 2);
+    this.lake(c, v, p, hour, shore, night, banked ? Math.min(ground, base - h * 0.24 + this.bankPlate.solid(hour) * h * 0.3 + 2) : ground);
     this.bloom(c, v, hour, night);
     if (SCENE.flock === 'birds') this.birds(c, v, p);
     else if (SCENE.flock === 'fish') this.fish(c, v);
@@ -272,8 +278,7 @@ export class Backdrop {
     if (SCENE.flying === 'balloons') this.balloons(c, v, p);
     else if (SCENE.flying !== 'none') this.floaters(c, v, p);
     if (SCENE.clouds) this.cloudSea(c, v, p, hour);
-    const base = h - 1.62 * v.scale + v.up * 0.5 + (v.open ?? 0) * h * 0.55 - (v.lift ?? 0);
-    if ((v.open ?? 0) >= 0.97 || base - h * 0.24 >= h || hour.from >= 2) return;
+    if (!banked) return;
     // Going along the shore: every other length is turned round, so the ends always meet.
     const pan = v.pan ?? 0;
     for (let i = Math.floor(pan / w); i * w < pan + w; i++) {
@@ -281,7 +286,7 @@ export class Backdrop {
       c.save();
       c.translate((back ? i + 1 : i) * w - pan, 0);
       if (back) c.scale(-1, 1);
-      this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3);
+      this.bankPlate.draw(c, hour, 0, base - h * 0.24, w, h * 0.3, ground);
       c.restore();
     }
   }
@@ -326,14 +331,14 @@ export class Backdrop {
     return { x: v.w * SUN, y: v.h * 0.44 + (Math.max(1.5, v.camY) - 3) * v.h * 0.0165, R: Math.min(v.w * 0.25, v.h * 0.17) };
   }
 
-  private sky(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
-    this.air.draw(c, hour, 0, 0, v.w, shore + 2);
-    if (night > 0) this.heavens(c, v, p, night);
+  private sky(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number, to: number): void {
+    this.air.draw(c, hour, 0, 0, v.w, shore + 2, to);
+    if (night > 0) this.heavens(c, v, p, night, to);
 
     const { x, y, R } = this.sunAt(v);
     if (y - R * 1.1 > shore + v.h * 0.02) return;
     const veil = 1 - 0.62 * SKY.rain - 0.3 * SKY.snow; // behind cloud
-    this.shine(c, this.halo, hour, x, y, R * 2, veil * (1 - (SCENE.sun === 'bands' ? 0 : night) * 0.4));
+    this.shine(c, this.halo, hour, x, y, R * 2, veil * (1 - (SCENE.sun === 'bands' ? 0 : night) * 0.4), to);
     if (SCENE.sun === 'sun') c.globalAlpha = veil;
     const face = c.createLinearGradient(0, y - R, 0, y + R);
     face.addColorStop(0, p.sun[0]);
@@ -378,14 +383,15 @@ export class Backdrop {
   }
 
   /** Stars, the Milky Way, northern lights and a moon. */
-  private heavens(c: Ctx, v: View, p: Palette, night: number): void {
+  private heavens(c: Ctx, v: View, p: Palette, night: number, to: number): void {
     const { w, h, camY } = v, slide = camY * h * 0.006;
     c.globalCompositeOperation = 'screen';
     const deep = clamp((night - 0.35) / 0.65);
     if (deep > 0) {
       c.globalAlpha = deep * 0.9;
       const size = Math.max(w * 1.5, h * 0.95);
-      if (this.heaven) c.drawImage(this.heaven, w * 0.5 - size / 2, h * 0.3 - size / 2 + slide - h * 0.12, size, size);
+      const t = this.heaven, top = h * 0.3 - size / 2 + slide - h * 0.12, part = clamp((to - top) / size);
+      if (t && part) c.drawImage(t, 0, 0, t.width, t.height * part, w * 0.5 - size / 2, top, size, size * part);
       if (camY > 11) this.aurora(c, v, clamp((camY - 14) / 6));
     }
     c.globalCompositeOperation = 'source-over';
@@ -492,7 +498,7 @@ export class Backdrop {
   }
 
   /** Still water: the sky upside down, the hills' dark edge, and a path of light under the sun. */
-  private lake(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number): void {
+  private lake(c: Ctx, v: View, p: Palette, hour: Hour, shore: number, night: number, to: number): void {
     const { w, h } = v;
     if (shore > h) return;
     const deep = h * 0.17 + (v.up < 0 ? v.up * -0.07 : v.up * 0.16);
@@ -502,7 +508,7 @@ export class Backdrop {
     g.addColorStop(0.5, p.water[1]);
     g.addColorStop(1, p.water[2]);
     c.fillStyle = g;
-    c.fillRect(0, shore, w, h - shore + 1);
+    c.fillRect(0, shore, w, Math.max(0, to - shore));
     // The mountains stand on their heads in it, broken up by ripples.
     c.save();
     c.beginPath();
@@ -708,14 +714,14 @@ export class Backdrop {
   /** Glow round the sun, spilling over the edges of whatever stands in front of it. */
   private bloom(c: Ctx, v: View, hour: Hour, night: number): void {
     const { x, y, R } = this.sunAt(v);
-    this.shine(c, this.glow, hour, x, y, R * 2.7, 1 - night * 0.6);
+    this.shine(c, this.glow, hour, x, y, R * 2.2, 1 - night * 0.6);
   }
 
   /** A round light, added to what is there. */
-  private shine(c: Ctx, light: Plate, hour: Hour, x: number, y: number, reach: number, power: number): void {
+  private shine(c: Ctx, light: Plate, hour: Hour, x: number, y: number, reach: number, power: number, to = Infinity): void {
     c.globalCompositeOperation = 'screen';
     c.globalAlpha = power;
-    light.draw(c, hour, x - reach, y - reach, reach * 2, reach * 2);
+    light.draw(c, hour, x - reach, y - reach, reach * 2, reach * 2, to);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }

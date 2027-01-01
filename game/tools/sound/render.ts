@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { db, gain, loudness, peak, rand, SR, type Buf } from './dsp';
 import { RECIPES } from './recipes';
 
-// `npm run sounds` makes every sound in the game, by itself and from nothing, and packs them into one narrow and one wide
-// recording with a list of where each begins. Names after it make only those, as separate files to look at in $OUT.
+// `npm run sounds` makes every sound in the game, by itself and from nothing, and packs them into a narrow and a wide
+// recording, and one for each place, with a list of where each begins. Names after it make only those, as separate files to look at in $OUT.
 const only = process.argv.slice(2), out = process.env.OUT ?? join(tmpdir(), 'flip-sounds');
 mkdirSync(out, { recursive: true });
 
@@ -19,11 +19,11 @@ function wav(file: string, chans: Buf[]): void {
 }
 
 const GAP = Math.round(0.03 * SR); // of quiet between two, or of a loop going on, so packing blurs nothing
-const packs: { chans: Buf[][]; at: number }[] = [{ chans: [], at: 0 }, { chans: [], at: 0 }];
-const list: Record<string, { wide?: true; loop?: true; takes: [from: number, length: number][] }> = {};
+const packs: Record<string, { chans: Buf[][]; at: number; wide: boolean }> = {};
+const list: Record<string, { pack: string; wide?: true; loop?: true; takes: [from: number, length: number][] }> = {};
 Object.entries(RECIPES).forEach(([name, q], id) => {
   if (only.length && !only.includes(name)) return;
-  const takes: [number, number][] = [], pack = packs[q.wide ? 1 : 0];
+  const takes: [number, number][] = [], to_ = q.pack ?? (q.wide ? 'wide' : 'close'), pack = (packs[to_] ??= { chans: [], at: 0, wide: to_ !== 'close' });
   for (let i = 0; i < (q.takes ?? 1); i++) {
     const made = q.make(rand(id * 100 + i + 1), i);
     let chans = made instanceof Float32Array ? [made] : (made as Buf[]);
@@ -40,6 +40,7 @@ Object.entries(RECIPES).forEach(([name, q], id) => {
     console.log(`${name.padEnd(9)}${i} ${(n / SR).toFixed(2)} s  loud ${loudness(chans).toFixed(1)}  peak ${(20 * Math.log10(peak(chans))).toFixed(1)}`);
     takes.push([pack.at + GAP, n]);
     pack.at += n + 2 * GAP;
+    if (pack.wide && chans.length < 2) chans = [chans[0], chans[0]];
     pack.chans.push(chans.map((c) => {
       const o = new Float32Array(n + 2 * GAP);
       o.set(c, GAP);
@@ -47,21 +48,21 @@ Object.entries(RECIPES).forEach(([name, q], id) => {
       return o;
     }));
   }
-  list[name] = { ...(q.wide && { wide: true as const }), ...(q.loop && { loop: true as const }), takes };
+  list[name] = { pack: to_, ...(q.wide && { wide: true as const }), ...(q.loop && { loop: true as const }), takes };
 });
 if (!only.length) {
-  packs.forEach((p, k) => {
-    const all = Array.from({ length: k + 1 }, (_, c) => { const o = new Float32Array(p.at); let at = 0; for (const s of p.chans) { o.set(s[c], at); at += s[c].length; } return o; });
-    const file = join(out, `${k}.wav`), to = new URL(`../../src/sound/${k ? 'wide' : 'close'}.ogg`, import.meta.url).pathname;
+  Object.entries(packs).forEach(([k, p]) => {
+    const all = Array.from({ length: p.wide ? 2 : 1 }, (_, c) => { const o = new Float32Array(p.at); let at = 0; for (const s of p.chans) { o.set(s[c], at); at += s[c].length; } return o; });
+    const file = join(out, `${k}.wav`), to = new URL(`../../src/sound/${k}.ogg`, import.meta.url).pathname;
     mkdirSync(join(to, '..'), { recursive: true });
     wav(file, all);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-c:a', 'libopus', '-b:a', k ? '64k' : '48k', '-vbr', 'on', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', to]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-c:a', 'libopus', '-b:a', k === 'wide' ? '64k' : p.wide ? '56k' : '48k', '-vbr', 'on', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', to]);
     console.log(to, (p.at / SR).toFixed(1), 's', Math.round(readFileSync(to).length / 1024), 'KB');
     rmSync(file);
   });
-  const row = (v: object) => JSON.stringify(v).replace(/"(\w+)":/g, '$1: ').replace(/,/g, ', ');
+  const row = (v: object) => JSON.stringify(v).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").replace(/,/g, ', ');
   writeFileSync(new URL('../../src/sound/list.ts', import.meta.url), `/** Made by \`npm run sounds\`: where each sound is in its recording, in samples at 48 kHz. */
-export interface Take { wide?: true; loop?: true; takes: [from: number, length: number][] }
+export interface Take { pack: string; wide?: true; loop?: true; takes: [from: number, length: number][] }
 export const LIST = {
 ${Object.entries(list).map(([k, v]) => `  ${k}: ${row(v)},`).join('\n')}
 } satisfies Record<string, Take>;
